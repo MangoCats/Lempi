@@ -8,6 +8,20 @@
 #     build/restart-local.sh                  # both: the console stopped, the player rebuilt, the console started
 #     build/restart-local.sh --console-only   # the console alone -- a change to tools/ needs no more
 #     build/restart-local.sh --player-only    # the player alone, as build/deploy-local.sh
+#     build/restart-local.sh --rebuild-if-needed   # both, the player rebuilt only if its sources changed
+#     build/restart-local.sh --help           # this text
+#
+# Options combine: `--player-only --rebuild-if-needed` restarts the player
+# alone, without a build when none is needed.
+#
+# **`--rebuild-if-needed`**: every commit, a docs-only one too, makes cargo
+# recompile the player, because its build stamp watches git `[REQ-VIS-200]`.
+# With this option the build is skipped when the binary on disk already holds
+# what the player compiles -- by content against the commit it names, or by
+# file times when it was built from an edited tree -- and the output says which
+# test decided, or what changed. Anything it cannot show is a rebuild. It is
+# `LEMPI_DEPLOY_BUILD=if-needed` to build/deploy-local.sh, whose header says
+# more.
 #
 # Safe, which means four things:
 #
@@ -35,13 +49,19 @@ say() { echo "restart-local: $*"; }
 
 DO_CONSOLE=1
 DO_PLAYER=1
-case "${1:-}" in
-    "") ;;
-    --console-only) DO_PLAYER=0 ;;
-    --player-only) DO_CONSOLE=0 ;;
-    -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
-    *) die "unknown option $1 -- see --help" ;;
-esac
+BUILD=always
+for opt in "$@"; do
+    case "$opt" in
+        --console-only) DO_PLAYER=0 ;;
+        --player-only) DO_CONSOLE=0 ;;
+        --rebuild-if-needed) BUILD=if-needed ;;
+        # The comment block at the top, whatever its length, without its `#`.
+        -h|--help) sed -n '2,/^[^#]/{/^#/!d;s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
+        *) die "unknown option $opt -- see --help" ;;
+    esac
+done
+[ "$DO_CONSOLE$DO_PLAYER" = 00 ] && die "--console-only and --player-only together leave nothing to restart"
+[ "$BUILD" = if-needed ] && [ "$DO_PLAYER" = 0 ] && say "--rebuild-if-needed has no effect with --console-only; the console is never built"
 
 # One number, read from where it is defined, not written again here.
 DEFAULT_CONSOLE_PORT=$(sed -n 's/^DEFAULT_PORT = \([0-9][0-9]*\).*/\1/p' "$ROOT/tools/console.py" | head -1)
@@ -101,8 +121,12 @@ fi
 # ---- the player ----------------------------------------------------------------
 player_failed=0
 if [ "$DO_PLAYER" = 1 ]; then
-    say "the player: build/deploy-local.sh (stop, rebuild, start, verify)"
-    if "$ROOT/build/deploy-local.sh"; then
+    if [ "$BUILD" = always ]; then
+        say "the player: build/deploy-local.sh (stop, rebuild, start, verify)"
+    else
+        say "the player: build/deploy-local.sh (stop, rebuild only if needed, start, verify)"
+    fi
+    if LEMPI_DEPLOY_BUILD=$BUILD "$ROOT/build/deploy-local.sh"; then
         PLOG="$ROOT/player/target/release/lempi-local.log"
         # What it did about playback, in its own words.
         for _ in $(seq 1 10); do
