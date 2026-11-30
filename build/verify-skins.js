@@ -31,6 +31,17 @@ try {
 
 const ROOT = path.join(__dirname, '..', 'player', 'src', 'web');
 
+// A passage's uid, from a small number a fixture can be read by. Every page
+// names a passage by its uid since 2026-11-16 -- the snapshot, every row, and
+// every route, which refuses a number `[IMPL-UID-072]` -- and the pages match
+// one only as 32 hex characters, so a fixture still naming `passage_id: 22`
+// renders as nothing playing. That is how this file went two weeks failing.
+// The number leads, in decimal digits (which are hex too), so the eight
+// characters a page shows a person (`Lempi.shortUid`) read as the fixture's
+// own number: U(999) is shown as 00000999.
+const U = n => String(n).padStart(8, '0') + 'f'.repeat(24);
+const UIDS = '[0-9a-f]{32}';
+
 // An optional live capture, for checking a skin against real library data:
 //   node build/verify-skins.js snapshot.json
 // The built-in fixtures below are what actually gates the check, so that it
@@ -65,7 +76,7 @@ const SPARSE = {
   playing: false, title: null, position_ms: 0, duration_ms: 0,
   // Nothing named, nothing counted: the branch where every connecting word and
   // the cover must disappear rather than dangle [REQ-VIS-170].
-  passage_id: null, artist: null, album: null, plays: 0, last_played: null,
+  passage_uid: null, artist: null, album: null, plays: 0, last_played: null,
   title_source: 'unknown', artist_source: 'unknown', album_source: 'unknown',
   queue_len: 0, queue: [], volume_db: -72.0, fader_min_db: -72.0,
   // The slot fields under their names since 2026-11-01, and the older names
@@ -109,16 +120,16 @@ const RICH = {
   playing: true, title: 'A Passage With Reasons', position_ms: 61000, duration_ms: 244000,
   // MusicBrainz for the recording and the artist, the file's tag for the album
   // -- which is exactly the mixed provenance the live library produces today.
-  passage_id: 4242, artist: 'Some Performer', album: 'Some Release',
+  passage_uid: U(4242), artist: 'Some Performer', album: 'Some Release',
   plays: 12, last_played: 1735689600,
   title_source: 'musicbrainz', artist_source: 'musicbrainz', album_source: 'tags',
   queue_len: 3,
   // No shutdown queued [SPEC059]: the fields are carried, and every entry is
   // music, so the queue checks below count both rows.
   shutdown_queued: false,
-  queue: [{ qid: 101, passage_id: 1, title: 'Next One', artist: 'Another', duration_ms: 180000,
+  queue: [{ qid: 101, passage_uid: U(1), title: 'Next One', artist: 'Another', duration_ms: 180000,
             is_shutdown: false },
-          { qid: 102, passage_id: 2, title: 'The One After', artist: null, duration_ms: 205000,
+          { qid: 102, passage_uid: U(2), title: 'The One After', artist: null, duration_ms: 205000,
             is_shutdown: false }],
   volume_db: -12.5,
   // UTC-05:00, from the OS [SPEC-DIR-183].
@@ -227,7 +238,7 @@ async function run(skin) {
     if (/^\/art\//.test(url)) return Promise.reject(new Error('no art in a test DOM'));
     // An explanation for a queued passage, so the panel's fetch path is
     // exercised rather than only its failure path.
-    if (/^\/why\/\d+$/.test(url)) {
+    if (new RegExp(`^/why/${UIDS}$`).test(url)) {
       return Promise.resolve({ ok: true, json: () => Promise.resolve(
         { ...RICH.why, slot: 'Queued Reasons', program: 'Queued Reasons' }) });
     }
@@ -307,7 +318,7 @@ async function run(skin) {
         // about a third of the library -- and must fall back to the mark
         // rather than to an empty box. Driven by pushing a snapshot, so what
         // is under test is the path the skin really takes.
-        sock.onmessage({ data: JSON.stringify({ ...RICH, passage_id: 999 }) });
+        sock.onmessage({ data: JSON.stringify({ ...RICH, passage_uid: U(999) }) });
         const second = layers(art).find(i => i !== first);
         check(second && second.getAttribute('src'),
               'the incoming cover must load on the OTHER layer, or there is no fade');
@@ -334,7 +345,7 @@ async function run(skin) {
     const front = art && requested(art) && requested(art).getAttribute('src');
     const bimg = requested(back);
     const bsrc = bimg && bimg.getAttribute('src');
-    check(/\/art\/\d+\/back$/.test(bsrc || ''),
+    check(new RegExp(`/art/${UIDS}/back$`).test(bsrc || ''),
           `back cover should come from the back route, got ${bsrc}`);
     check(bsrc !== front, 'front and back must not be the same image');
     // Absent is the common case, so it must fall back to the mark rather than
@@ -885,16 +896,19 @@ async function runBrowse() {
   // The second is credited to a guest, as a compilation's tracks each are,
   // so an album opened from Steely Dan opens with it unticked [SPEC-ALB-025].
   const TRACKS = [
-    { passage_id: 11, title: 'Black Cow', artist: 'Steely Dan', album: 'Aja', plays: 4, track_no: 1, disc_no: 1,
-      album_passage: 21 },
-    { passage_id: 12, title: 'Aja', artist: 'Wayne Shorter', album: 'Aja', plays: 2, track_no: 2, disc_no: 1,
-      album_passage: 22 },
-    { passage_id: 13, title: 'Deacon Blues', artist: 'Steely Dan', album: 'Aja', plays: 0, track_no: 3, disc_no: 1,
-      album_passage: 23, album_hold: 'damaged rip', stand_in: { passage_id: 33, album: 'Gold' } },
-    { passage_id: 14, title: 'Peg', artist: 'Steely Dan', album: 'Aja', plays: 0, track_no: 4, disc_no: 1,
-      album_passage: 24, album_hold: 'damaged rip' },
-    { passage_id: 15, title: 'Home at Last', artist: 'Steely Dan', album: 'Aja', plays: 0, track_no: 5, disc_no: 1 },
+    // `album_passage` is a uid on the wire, under its old name.
+    { passage_uid: U(11), title: 'Black Cow', artist: 'Steely Dan', album: 'Aja', plays: 4, track_no: 1, disc_no: 1,
+      album_passage: U(21) },
+    { passage_uid: U(12), title: 'Aja', artist: 'Wayne Shorter', album: 'Aja', plays: 2, track_no: 2, disc_no: 1,
+      album_passage: U(22) },
+    { passage_uid: U(13), title: 'Deacon Blues', artist: 'Steely Dan', album: 'Aja', plays: 0, track_no: 3, disc_no: 1,
+      album_passage: U(23), album_hold: 'damaged rip', stand_in: { passage_uid: U(33), album: 'Gold' } },
+    { passage_uid: U(14), title: 'Peg', artist: 'Steely Dan', album: 'Aja', plays: 0, track_no: 4, disc_no: 1,
+      album_passage: U(24), album_hold: 'damaged rip' },
+    { passage_uid: U(15), title: 'Home at Last', artist: 'Steely Dan', album: 'Aja', plays: 0, track_no: 5, disc_no: 1 },
   ];
+  // What is ticked, or sent, as the fixture's numbers.
+  const us = (...ns) => ns.map(U).join(',');
 
   const posted = [];
   const asked = [];                      // every /browse/tracks request, as sent
@@ -958,7 +972,7 @@ async function runBrowse() {
   // all would tick them: Black Cow, and Deacon Blues by its stand-in. Not
   // the guest's track, the held one with no stand-in, or the join.
   const ticked = () => [...window.document.querySelectorAll('.pick:checked')].map(b => b.value).join(',');
-  check(ticked() === '21,33', `opened from Steely Dan, want 21,33 ticked, got ${ticked()}`);
+  check(ticked() === us(21, 33), `opened from Steely Dan, want 21,33 ticked, got ${ticked()}`);
   check(!$('v-now').disabled && !$('v-none').disabled, 'an album opened ticked arms the verbs');
   check(!$('v-all').disabled, 'Select all still offers the whole album');
 
@@ -968,7 +982,7 @@ async function runBrowse() {
   check($('v-none').disabled, 'Unselect all is disabled with nothing ticked');
   // The album's sleeve, front and back, through its first track's passage.
   const sleeve = [...window.document.querySelectorAll('#rows li.sleeves img')].map(i => i.getAttribute('src'));
-  check(sleeve.join(' ') === '/art/11 /art/11/back',
+  check(sleeve.join(' ') === `/art/${U(11)} /art/${U(11)}/back`,
         `an opened album shows its sleeve through its first track, got ${sleeve.join(' ') || 'none'}`);
   // Album order, so the number leads and the alphabet is gone.
   check(rows()[0].textContent.includes('1. Black Cow'), 'track number should lead in album order');
@@ -979,7 +993,7 @@ async function runBrowse() {
   // ticking the row's checkbox underneath it.
   const info = rows()[0].querySelector('a.info');
   check(!!info, 'each track row must carry an info link');
-  check(info && info.getAttribute('href') === '/passage/11',
+  check(info && info.getAttribute('href') === `/passage/${U(11)}`,
         `the info link must name this row's own passage, got ${info && info.getAttribute('href')}`);
   // Not a real dispatched click -- jsdom attempts actual navigation for an
   // `<a href>`'s default action, which it does not implement and would log
@@ -1004,7 +1018,7 @@ async function runBrowse() {
   $('v-next').onclick();
   await settle();
   check(posted.length === 1, `one request, got ${posted.length}`);
-  check(posted[0] === '/queue/21,22/next',
+  check(posted[0] === `/queue/${us(21, 22)}/next`,
         `must send the album passages in listing order, got ${posted[0]}`);
   check(window.document.querySelectorAll('.pick:checked').length === 0, 'queueing clears the selection');
 
@@ -1020,7 +1034,7 @@ async function runBrowse() {
         `what it leaves out is counted, got "${$('picked').textContent}"`);
   $('v-last').onclick();
   await settle();
-  check(posted[1] === '/queue/21,22,33/last', `Select all must send 21,22,33, got ${posted[1]}`);
+  check(posted[1] === `/queue/${us(21, 22, 33)}/last`, `Select all must send 21,22,33, got ${posted[1]}`);
 
   // Unselect all after Select all; a held track ticked by hand is the held
   // passage itself, which a person may still choose.
@@ -1030,7 +1044,7 @@ async function runBrowse() {
   rows()[3].onclick();
   $('v-now').onclick();
   await settle();
-  check(posted[2] === '/queue/24/now', `a held track ticked by hand is itself, got ${posted[2]}`);
+  check(posted[2] === `/queue/${U(24)}/now`, `a held track ticked by hand is itself, got ${posted[2]}`);
 
   // From the Album tab, an album opens wholly ticked, guest and all, and its
   // trail leads back to the albums rather than naming an artist.
@@ -1054,7 +1068,7 @@ async function runBrowse() {
   await settle();
   rows()[0].onclick();
   await settle();
-  check(ticked() === '21,22,33', `from the Album tab, want 21,22,33 ticked, got ${ticked()}`);
+  check(ticked() === us(21, 22, 33), `from the Album tab, want 21,22,33 ticked, got ${ticked()}`);
   check($('v-all').disabled, 'opened whole, Select all has nothing left to do');
   check(/^All albums › Aja$/.test($('crumbs').textContent),
         `the trail leads back to the albums, got "${$('crumbs').textContent}"`);
@@ -1094,9 +1108,9 @@ async function runBrowse() {
         "a track's artist must be a link too");
   on && on.onclick({ stopPropagation() {}, preventDefault() {} });
   await settle();
-  check(asked[asked.length - 1] === '/browse/tracks?album_of=11' && $('q').value === '',
+  check(asked[asked.length - 1] === `/browse/tracks?album_of=${U(11)}` && $('q').value === '',
         `the album opens whole, not searched, got ${asked[asked.length - 1]} q="${$('q').value}"`);
-  check(ticked() === '21,22,33', `followed from all tracks, it opens wholly ticked, got ${ticked()}`);
+  check(ticked() === us(21, 22, 33), `followed from all tracks, it opens wholly ticked, got ${ticked()}`);
   check(/^All albums › Aja$/.test($('crumbs').textContent),
         `followed from all tracks, the trail leads to the albums, got "${$('crumbs').textContent}"`);
   window.document.querySelector('[data-kind="tracks"]').onclick();
@@ -1141,27 +1155,27 @@ async function runReview() {
   const QUEUE = {
     progress: { ran: true, checked: 8078, confirmed: 6500, contradicted: 2, decided: 0 },
     items: [
-      { passage_id: 21, stored_mbid: 'rec-wrong', title: 'Wrong Song',
+      { passage_uid: U(21), stored_mbid: 'rec-wrong', title: 'Wrong Song',
         artist: 'Some Band', album: 'Some Record', score: 0.97,
         severity: 'wrong-song', rank: 0,
         suggested: [{ mbid: 'rec-real', title: 'Right Song', artist: 'A Band', score: 0.97 }] },
       // A real MusicBrainz id -- the artist-fix panel is only offered
       // against one of these, never a placeholder [SPEC-SUI-197].
-      { passage_id: 22, stored_mbid: 'aaaaaaaa-0000-0000-0000-000000000022',
+      { passage_uid: U(22), stored_mbid: 'aaaaaaaa-0000-0000-0000-000000000022',
         title: 'Another', artist: null,
         album: null, score: 0.93, severity: 'wrong-song', rank: 0, suggested: [] },
       // The bulk of a real library, and off by default: if these render
       // without being asked for, the serious cases are buried again.
-      { passage_id: 23, stored_mbid: 'rec-press', title: 'Why Worry',
+      { passage_uid: U(23), stored_mbid: 'rec-press', title: 'Why Worry',
         artist: 'Dire Straits', album: 'Brothers in Arms', score: 0.99,
         severity: 'different-id', rank: 3,
         suggested: [{ mbid: 'rec-51', title: 'Why Worry (5.1 mix)',
                       artist: 'Dire Straits', score: 0.99 }] },
-      { passage_id: 24, stored_mbid: 'rec-unk', title: 'Obscure', artist: null,
+      { passage_uid: U(24), stored_mbid: 'rec-unk', title: 'Obscure', artist: null,
         album: null, score: null, severity: 'unverified', rank: 5, suggested: [] },
       // Already judged in an earlier session, and already written into the
       // library -- the case undo must refuse rather than silently drop.
-      { passage_id: 25, stored_mbid: 'rec-done', title: 'Settled', artist: 'Someone',
+      { passage_uid: U(25), stored_mbid: 'rec-done', title: 'Settled', artist: 'Someone',
         album: null, score: 0.95, severity: 'wrong-song', rank: 1, suggested: [],
         decision: 'reassigned', chosen_mbid: 'rec-new', applied: true },
     ],
@@ -1177,7 +1191,7 @@ async function runReview() {
   window.fetch = (url, opts) => {
     if (opts && opts.method === 'POST') {
       posted.push(url);
-      if (/\/25\/reopen$/.test(url)) {
+      if (url.endsWith(`/${U(25)}/reopen`)) {
         // What the server says about withdrawing an applied decision.
         return Promise.resolve({ ok: false, status: 409,
           text: () => Promise.resolve('already applied to the library; use --revert') });
@@ -1220,7 +1234,7 @@ async function runReview() {
   // cases are 41 against 526, so anything that renders the bulk by default
   // buries them.
   check(cards().length === 2, `${cards().length} cards shown, want the 2 serious ones`);
-  check(!cards().some(c => c.dataset.passage === '23'),
+  check(!cards().some(c => c.dataset.passage === U(23)),
         'a different-pressing case must not show until asked for');
   check(/8,?078/.test($('tally').textContent), 'the tally should report what was checked');
 
@@ -1257,7 +1271,7 @@ async function runReview() {
   // real library are like this, and no-mbid leads the queue, so it is the
   // first thing a reviewer meets. A control that can never work must not be
   // offered: greyed says "not yet", and the truth is "not ever, here".
-  const noCand = cards().find(c => c.dataset.passage === '22');
+  const noCand = cards().find(c => c.dataset.passage === U(22));
   const noCandUse = [...noCand.querySelectorAll('button')]
                       .find(b => b.textContent === 'Use the match');
   check(noCandUse && noCandUse.hidden,
@@ -1298,7 +1312,7 @@ async function runReview() {
 
   // Auditioning goes through the ordinary queue verb rather than a new route.
   btn('Play now').onclick();
-  check(posted[0] === '/queue/21/now', `audition should queue the passage, got ${posted[0]}`);
+  check(posted[0] === `/queue/${U(21)}/now`, `audition should queue the passage, got ${posted[0]}`);
 
   // A real click, not a synthesised change event: dispatching `change` by
   // hand proves the handler works, which is not the same as proving a person
@@ -1321,7 +1335,7 @@ async function runReview() {
 
   btn('Use the match').onclick();
   await settle();
-  check(posted[1] === '/review/21/reassigned?mbid=rec-real&release=rel-2',
+  check(posted[1] === `/review/${U(21)}/reassigned?mbid=rec-real&release=rel-2`,
         `reassignment must carry recording and album, got ${posted[1]}`);
   check(first.classList.contains('done'), 'a settled card should read as settled');
 
@@ -1330,8 +1344,8 @@ async function runReview() {
   check(undo() && !undo().hidden, 'a settled card must offer an undo');
   undo().onclick();
   await settle();
-  check(posted[2] === '/review/21/reopen', `undo should reopen, got ${posted[2]}`);
-  const reopened = cards().find(c => c.dataset.passage === '21');
+  check(posted[2] === `/review/${U(21)}/reopen`, `undo should reopen, got ${posted[2]}`);
+  const reopened = cards().find(c => c.dataset.passage === U(21));
   check(reopened && !reopened.classList.contains('done'),
         'after undo the card must be answerable again');
 
@@ -1341,7 +1355,7 @@ async function runReview() {
   // index check above: this itself posts, and would shift them. Re-fetched
   // fresh rather than reusing the `noCand` captured earlier: passage 21's
   // own undo just called `showCards()`, which rebuilds every card's DOM.
-  const freshNoCand = cards().find(c => c.dataset.passage === '22');
+  const freshNoCand = cards().find(c => c.dataset.passage === U(22));
   const fixPanel = freshNoCand.querySelector('.artistfix');
   check(fixPanel, 'a card with a real MusicBrainz id must offer the artist-fix panel');
   const fixSearchIn = fixPanel.querySelector('.search input');
@@ -1355,7 +1369,7 @@ async function runReview() {
   if (confirmBtn) {
     confirmBtn.onclick();
     await settle();
-    check(posted.some(u => u.startsWith('/review/22/artist/correct')),
+    check(posted.some(u => u.startsWith(`/review/${U(22)}/artist/correct`)),
           `expected an artist correction to post, got ${JSON.stringify(posted)}`);
     check(/corrected to/i.test(fixPanel.textContent),
           'a confirmed correction must read back as corrected');
@@ -1365,7 +1379,7 @@ async function runReview() {
     if (undoBtn) {
       undoBtn.onclick();
       await settle();
-      check(posted.some(u => u === '/review/22/artist/reopen'),
+      check(posted.some(u => u === `/review/${U(22)}/artist/reopen`),
             `expected the correction to be withdrawn, got ${JSON.stringify(posted)}`);
       check(!/corrected to/i.test(fixPanel.textContent),
             'after undo the panel must offer the search again, not the corrected state');
@@ -1373,14 +1387,14 @@ async function runReview() {
   }
 
   // Decided cards from earlier sessions are off by default and reachable.
-  check(!cards().some(c => c.dataset.passage === '25'),
+  check(!cards().some(c => c.dataset.passage === U(25)),
         'a previously-decided card must not clutter the working queue');
   const decidedChip = [...window.document.querySelectorAll('.chip')]
                         .find(b => b.className.includes('decided'));
   check(decidedChip, 'no chip for decided');
   decidedChip.onclick();
   await settle();
-  const settled = cards().find(c => c.dataset.passage === '25');
+  const settled = cards().find(c => c.dataset.passage === U(25));
   check(settled, 'the decided chip must reveal earlier judgements');
   if (settled) {
     check(/applied/.test(settled.textContent),
@@ -1415,7 +1429,7 @@ async function runReview() {
 // be present before the page's own script ever runs.
 async function runReviewHandoff() {
   const html = fs.readFileSync(path.join(ROOT, 'review.html'), 'utf8');
-  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/review?passage=22' });
+  const dom = new JSDOM(html, { runScripts: 'dangerously', url: `http://localhost/review?passage=${U(22)}` });
   const { window } = dom;
   const errors = [];
   window.console.error = (...a) => errors.push(a.join(' '));
@@ -1429,16 +1443,16 @@ async function runReviewHandoff() {
   const QUEUE = {
     progress: { ran: true, checked: 10, confirmed: 8, contradicted: 2, decided: 0 },
     items: [
-      { passage_id: 22, stored_mbid: 'rec-other', title: 'Another', artist: null,
+      { passage_uid: U(22), stored_mbid: 'rec-other', title: 'Another', artist: null,
         album: null, score: 0.93, severity: 'wrong-song', rank: 0, suggested: [] },
-      { passage_id: 23, stored_mbid: 'rec-press', title: 'Why Worry',
+      { passage_uid: U(23), stored_mbid: 'rec-press', title: 'Why Worry',
         artist: 'Dire Straits', album: 'Brothers in Arms', score: 0.99,
         severity: 'different-id', rank: 3, suggested: [] },
     ],
   };
   // A passage the queue never carries at all -- never fingerprinted -- but
   // that the on-demand route `[SPEC-SUI-199]` still has a real card for.
-  const ON_DEMAND = { passage_id: 30, stored_mbid: 'aaaaaaaa-0000-0000-0000-000000000030',
+  const ON_DEMAND = { passage_uid: U(30), stored_mbid: 'aaaaaaaa-0000-0000-0000-000000000030',
     checked_at: 'never', title: 'Opened By Hand', artist: 'Some Artist', album: null,
     score: null, suggested: [], severity: 'on-demand', rank: 6, decision: null,
     chosen_mbid: null, chosen_release_mbid: null, applied: false,
@@ -1447,7 +1461,7 @@ async function runReviewHandoff() {
     if (url === '/skins') return Promise.resolve({ json: () => Promise.resolve([]) });
     if (url === '/review/queue')
       return Promise.resolve({ ok: true, json: () => Promise.resolve(QUEUE) });
-    if (url === '/review/passage/30')
+    if (url === `/review/passage/${U(30)}`)
       return Promise.resolve({ ok: true, json: () => Promise.resolve(ON_DEMAND) });
     return Promise.resolve({ ok: false, status: 404 });
   };
@@ -1464,7 +1478,7 @@ async function runReviewHandoff() {
   const cards = () => [...window.document.querySelectorAll('.card')];
 
   check(cards().length === 1, `a handoff should show exactly one card, got ${cards().length}`);
-  check(cards()[0] && cards()[0].dataset.passage === '22',
+  check(cards()[0] && cards()[0].dataset.passage === U(22),
         `the one card shown must be the named passage, got ${cards()[0] && cards()[0].dataset.passage}`);
   check(window.document.getElementById('filters').hidden,
         'the grade filters belong to the whole-queue view, not a handoff');
@@ -1473,7 +1487,7 @@ async function runReviewHandoff() {
 
   // A passage the queue does not carry -- confirmed, unchecked, or simply not
   // this library's numbering -- must explain itself, not render as empty.
-  const dom2 = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/review?passage=999' });
+  const dom2 = new JSDOM(html, { runScripts: 'dangerously', url: `http://localhost/review?passage=${U(999)}` });
   dom2.window.console.error = (...a) => errors.push('(999) ' + a.join(' '));
   const create2 = dom2.window.document.createElement.bind(dom2.window.document);
   dom2.window.document.createElement = tag => {
@@ -1498,7 +1512,7 @@ async function runReviewHandoff() {
   // A passage never in the queue at all, but reachable on demand
   // `[SPEC-SUI-199]` -- the case `profile.html`'s "Review in Lempi" button
   // could not actually serve before this route existed.
-  const dom3 = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/review?passage=30' });
+  const dom3 = new JSDOM(html, { runScripts: 'dangerously', url: `http://localhost/review?passage=${U(30)}` });
   dom3.window.console.error = (...a) => errors.push('(30) ' + a.join(' '));
   const create3 = dom3.window.document.createElement.bind(dom3.window.document);
   dom3.window.document.createElement = tag => {
@@ -1641,7 +1655,7 @@ function runSnapshotFixture() {
 // sitting blank.
 async function runEdit() {
   const html = fs.readFileSync(path.join(ROOT, 'edit.html'), 'utf8');
-  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/edit/22' });
+  const dom = new JSDOM(html, { runScripts: 'dangerously', url: `http://localhost/edit/${U(22)}` });
   const { window } = dom;
   const errors = [];
   window.console.error = (...a) => errors.push(a.join(' '));
@@ -1652,7 +1666,7 @@ async function runEdit() {
     return el;
   };
 
-  const INFO = { passage_id: 22, start_ms: 1000, end_ms: 181000, file_ms: 200000,
+  const INFO = { passage_uid: U(22), start_ms: 1000, end_ms: 181000, file_ms: 200000,
                  lead_in_ms: 5, lead_out_ms: 946, gain_db: -1.2,
                  fade_in_ms: 20, fade_out_ms: 20,
                  fade_in_curve: 'exponential', fade_out_curve: 'exponential',
@@ -1664,13 +1678,13 @@ async function runEdit() {
   window.fetch = (url, opts) => {
     if (opts && opts.method === 'POST') { posted.push(url); return Promise.resolve({ ok: true }); }
     if (url === '/skins') return Promise.resolve({ json: () => Promise.resolve([]) });
-    if (url === '/edit/22/info')
+    if (url === `/edit/${U(22)}/info`)
       return Promise.resolve({ ok: true, json: () => Promise.resolve(INFO) });
     if (url === '/boundary-params.json')
       return Promise.resolve({ ok: true, json: () => Promise.resolve(JSON.parse(BOUNDARY_PARAMS)) });
     // A windowed request now, not the bare route -- `from_ms`/`to_ms`
     // query params around the passage, never the whole file [SPEC-SUI-224].
-    if (url.startsWith('/edit/22/audio?')) {
+    if (url.startsWith(`/edit/${U(22)}/audio?`)) {
       audioUrl = url;
       return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) });
     }
@@ -1696,7 +1710,7 @@ async function runEdit() {
   // the bare file. `start_ms=1000` padded 60s under clamps to 0; `end_ms=
   // 181000` padded 60s over would exceed `file_ms=200000`, so it clamps
   // there instead.
-  check(audioUrl === '/edit/22/audio?from_ms=0&to_ms=200000',
+  check(audioUrl === `/edit/${U(22)}/audio?from_ms=0&to_ms=200000`,
         `expected a padded, clamped window, got ${audioUrl}`);
 
   // The precise ms fields `[SPEC-SUI-219]` populate from the same `/info`
@@ -1811,7 +1825,7 @@ async function runEdit() {
   // A second instance for the passage the server does not have -- its own
   // fixture, since the query differs before the page's own script ever runs.
   const dom2 = new JSDOM(fs.readFileSync(path.join(ROOT, 'edit.html'), 'utf8'),
-    { runScripts: 'dangerously', url: 'http://localhost/edit/999' });
+    { runScripts: 'dangerously', url: `http://localhost/edit/${U(999)}` });
   dom2.window.console.error = (...a) => errors.push('(999) ' + a.join(' '));
   const create2 = dom2.window.document.createElement.bind(dom2.window.document);
   dom2.window.document.createElement = tag => {
@@ -1860,16 +1874,16 @@ async function runConsoleFlagsPending() {
 
   let detail = {
     boundary: [
-      { passage_id: 18069, title: 'We Can Funk', span: [1428200, 1756560, 1428200, 1756560],
+      { passage_id: 18069, passage_uid: U(18069), title: 'We Can Funk', span: [1428200, 1756560, 1428200, 1756560],
         lead_in: [0, 0], lead_out: [0, 0], gain_db: [null, -20.0], fade_in: [20, 20],
         fade_out: [20, 7000], fade_in_curve: ['exponential', 'exponential'],
         fade_out_curve: ['exponential', 'cosine'], decided_at: '2026-10-18 16:41:25' },
-      { passage_id: 16410, title: 'Spaced Out', span: [0, 242265, 525, 235500],
+      { passage_id: 16410, passage_uid: U(16410), title: 'Spaced Out', span: [0, 242265, 525, 235500],
         lead_in: [0, 265], lead_out: [7600, 900], gain_db: [null, 0.0], fade_in: [20, 20],
         fade_out: [20, 20], fade_in_curve: ['exponential', 'exponential'],
         fade_out_curve: ['exponential', 'exponential'], decided_at: '2026-10-18 16:57:36' },
     ],
-    id: [{ passage_id: 17911, decision: 'reassigned', chosen_mbid: 'fa8b', chosen_title: 'Somewhere Here on Earth',
+    id: [{ passage_id: 17911, passage_uid: U(17911), decision: 'reassigned', chosen_mbid: 'fa8b', chosen_title: 'Somewhere Here on Earth',
            decided_at: '2026-10-18 10:00:00' }],
     artist: [], id_recorded_only: {},
     counts: { boundary: 2, id: 1, artist: 0 }, total: 3,
@@ -1911,7 +1925,7 @@ async function runConsoleFlagsPending() {
     btn.onclick();
     await wait(50);
     const frame = window.document.querySelector('tr.reedit iframe');
-    check(frame && frame.getAttribute('src') === 'http://localhost:5720/edit/18069',
+    check(frame && frame.getAttribute('src') === `http://localhost:5720/edit/${U(18069)}`,
           `the editor must open on that passage, got ${frame && frame.getAttribute('src')}`);
     check(handoffs[0] === 'POST', 'it must go through the handoff');
     check($('do-apply').disabled, 'with an editor opened, writing must wait for a refresh');
@@ -1921,7 +1935,7 @@ async function runConsoleFlagsPending() {
     idBtn.onclick();
     await wait(50);
     const frames = [...window.document.querySelectorAll('tr.reedit iframe')].map(f => f.getAttribute('src'));
-    check(frames.includes('http://localhost:5720/review?passage=17911'), `id review opens, got ${frames}`);
+    check(frames.includes(`http://localhost:5720/review?passage=${U(17911)}`), `id review opens, got ${frames}`);
     btn.onclick();
     check(window.document.querySelectorAll('tr.reedit').length === 1, 'close removes that editor only');
 
@@ -1952,7 +1966,7 @@ async function runConsoleFlagsPending() {
 async function runEditNavigate() {
   const errors = [];
   const dom = new JSDOM(fs.readFileSync(path.join(ROOT, 'edit.html'), 'utf8'),
-    { runScripts: 'dangerously', url: 'http://localhost/edit/77' });
+    { runScripts: 'dangerously', url: `http://localhost/edit/${U(77)}` });
   const { window } = dom;
   window.console.error = (...a) => errors.push(a.join(' '));
   const create = window.document.createElement.bind(window.document);
@@ -1972,7 +1986,7 @@ async function runEditNavigate() {
     }
   };
   const FILE_MS = 4112627;
-  const INFO = { passage_id: 77, start_ms: 1428200, end_ms: 1756560, file_ms: FILE_MS,
+  const INFO = { passage_uid: U(77), start_ms: 1428200, end_ms: 1756560, file_ms: FILE_MS,
                  lead_in_ms: 0, lead_out_ms: 0, gain_db: 0, fade_in_ms: 20, fade_out_ms: 20,
                  fade_in_curve: 'exponential', fade_out_curve: 'exponential',
                  kind: 'radio', boundary_src: 'imported:eac-cue',
@@ -1983,16 +1997,16 @@ async function runEditNavigate() {
   window.fetch = (url, opts) => {
     if (opts && opts.method === 'POST') return Promise.resolve({ ok: true });
     if (url === '/skins') return Promise.resolve({ json: () => Promise.resolve([]) });
-    if (url === '/edit/77/info') return Promise.resolve({ ok: true, json: () => Promise.resolve(INFO) });
+    if (url === `/edit/${U(77)}/info`) return Promise.resolve({ ok: true, json: () => Promise.resolve(INFO) });
     if (url === '/boundary-params.json') return Promise.resolve({ ok: true, json: () => Promise.resolve(defaults) });
-    if (url === '/edit/77/overview') {
+    if (url === `/edit/${U(77)}/overview`) {
       overviewAsked = true;
       const peaks = new Int8Array(2 * Math.ceil(FILE_MS / 100)).fill(40);
       return Promise.resolve({ ok: true,
         headers: { get: k => ({ 'x-bucket-ms': '100', 'x-decoded-ms': String(FILE_MS) })[k] || null },
         arrayBuffer: () => Promise.resolve(peaks.buffer) });
     }
-    const m = /^\/edit\/77\/audio\?from_ms=(\d+)&to_ms=(\d+)$/.exec(url);
+    const m = new RegExp(`^/edit/${U(77)}/audio\\?from_ms=(\\d+)&to_ms=(\\d+)$`).exec(url);
     if (m) {
       const [from, to] = [Number(m[1]), Number(m[2])];
       windows.push([from, to]);
@@ -2084,7 +2098,7 @@ async function runEditDetect() {
   }
 
   const dom = new JSDOM(fs.readFileSync(path.join(ROOT, 'edit.html'), 'utf8'),
-    { runScripts: 'dangerously', url: 'http://localhost/edit/40' });
+    { runScripts: 'dangerously', url: `http://localhost/edit/${U(40)}` });
   const { window } = dom;
   window.console.error = (...a) => errors.push(a.join(' '));
   const create = window.document.createElement.bind(window.document);
@@ -2101,7 +2115,7 @@ async function runEditDetect() {
                                numberOfChannels: 1, getChannelData: () => data });
     }
   };
-  const INFO = { passage_id: 40, start_ms: 0, end_ms: 30000, file_ms: total,
+  const INFO = { passage_uid: U(40), start_ms: 0, end_ms: 30000, file_ms: total,
                  lead_in_ms: 0, lead_out_ms: 0, gain_db: 0,
                  fade_in_ms: 20, fade_out_ms: 20,
                  fade_in_curve: 'exponential', fade_out_curve: 'exponential',
@@ -2111,9 +2125,9 @@ async function runEditDetect() {
   window.fetch = (url, opts) => {
     if (opts && opts.method === 'POST') return Promise.resolve({ ok: true });
     if (url === '/skins') return Promise.resolve({ json: () => Promise.resolve([]) });
-    if (url === '/edit/40/info') return Promise.resolve({ ok: true, json: () => Promise.resolve(INFO) });
+    if (url === `/edit/${U(40)}/info`) return Promise.resolve({ ok: true, json: () => Promise.resolve(INFO) });
     if (url === '/boundary-params.json') return Promise.resolve({ ok: true, json: () => Promise.resolve(defaults) });
-    if (url.startsWith('/edit/40/audio?'))
+    if (url.startsWith(`/edit/${U(40)}/audio?`))
       return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) });
     return Promise.resolve({ ok: false, status: 404 });
   };
@@ -2168,7 +2182,7 @@ async function runEditDetect() {
 // end to end.
 async function runPassage() {
   const html = fs.readFileSync(path.join(ROOT, 'passage.html'), 'utf8');
-  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/passage/22' });
+  const dom = new JSDOM(html, { runScripts: 'dangerously', url: `http://localhost/passage/${U(22)}` });
   const { window } = dom;
   const errors = [];
   window.console.error = (...a) => errors.push(a.join(' '));
@@ -2180,7 +2194,7 @@ async function runPassage() {
   };
 
   const INFO = {
-    passage_id: 22, path: '/m/song.mp3', format: 'mp3', duration_ms: 240000,
+    passage_uid: U(22), path: '/m/song.mp3', format: 'mp3', duration_ms: 240000,
     audio_md5: 'deadbeef', kind: 'radio', start_ms: 1000, end_ms: 200000,
     lead_in_ms: 250, lead_out_ms: 1800, gain_db: -1.2,
     fade_in_ms: 20, fade_out_ms: 20, fade_in_curve: 'exponential', fade_out_curve: 'exponential',
@@ -2189,11 +2203,11 @@ async function runPassage() {
       mbid: '68684e6b-37d2-487e-8ee2-d21e28fa1589', weight: 1.0, source: 'inherited:mulib',
       title: 'A Passage With Reasons', artists: [{ name: 'A Band', weight: 1.0 }],
     }],
-    sibling: { passage_id: 23, kind: 'album' },
+    sibling: { passage_uid: U(23), kind: 'album' },
   };
   window.fetch = url => {
     if (url === '/skins') return Promise.resolve({ json: () => Promise.resolve([]) });
-    if (url === '/passage/22/info') return Promise.resolve({ ok: true, json: () => Promise.resolve(INFO) });
+    if (url === `/passage/${U(22)}/info`) return Promise.resolve({ ok: true, json: () => Promise.resolve(INFO) });
     return Promise.resolve({ ok: false, status: 404 });
   };
   const runScript = src => {
@@ -2213,7 +2227,7 @@ async function runPassage() {
   check($('subtitle').textContent.includes('A Band'), `subtitle should name the artist, got "${$('subtitle').textContent}"`);
   check(!$('sibling').hidden && $('sibling').textContent.includes('album'),
         `the sibling cut must be offered, got "${$('sibling').textContent}"`);
-  check($('sibling').querySelector('a').getAttribute('href') === '/passage/23',
+  check($('sibling').querySelector('a').getAttribute('href') === `/passage/${U(23)}`,
         'the sibling link must point at its own passage id');
   const spanText = $('span').textContent;
   check(spanText.includes('radio'), 'facts must show the passage kind');
@@ -2225,11 +2239,11 @@ async function runPassage() {
         && spanText.indexOf('fade in') < spanText.indexOf('gain'),
         `fade in/out must sit directly under lead in/out, before gain, got:\n${spanText}`);
   check(/see the selection reasoning/.test(spanText), 'a link to /why must be offered');
-  check($('span').querySelector('a').getAttribute('href') === '/why/22',
+  check($('span').querySelector('a').getAttribute('href') === `/why/${U(22)}`,
         'the why-link must name this passage');
   // The way to the words of a passage that is not playing [SPEC-LYR-181].
   const links = [...$('span').querySelectorAll('a')].map(a => a.getAttribute('href'));
-  check(links.includes('/lyrics/22/edit'), `the lyric editor must be one link away, got ${JSON.stringify(links)}`);
+  check(links.includes(`/lyrics/${U(22)}/edit`), `the lyric editor must be one link away, got ${JSON.stringify(links)}`);
   check($('file').textContent.includes('/m/song.mp3'), 'file facts must show the path');
   const cards = window.document.querySelectorAll('#recordings .card');
   check(cards.length === 1, `expected 1 recording card, got ${cards.length}`);
@@ -2243,7 +2257,7 @@ async function runPassage() {
   // A second instance for the passage the server does not have -- its own
   // fixture, since the query differs before the page's own script ever runs.
   const dom2 = new JSDOM(fs.readFileSync(path.join(ROOT, 'passage.html'), 'utf8'),
-    { runScripts: 'dangerously', url: 'http://localhost/passage/999' });
+    { runScripts: 'dangerously', url: `http://localhost/passage/${U(999)}` });
   dom2.window.console.error = (...a) => errors.push('(999) ' + a.join(' '));
   const create2 = dom2.window.document.createElement.bind(dom2.window.document);
   dom2.window.document.createElement = tag => {
@@ -2284,7 +2298,7 @@ const PREFERENCE = {
   subject: { title: 'Fairytale of New York', artist: 'The Pogues',
              album: 'If I Should Fall from Grace with God' },
   // A passage of the recording, for a caller that named none [SPEC-PREF-055].
-  passage_id: 4711,
+  passage_uid: U(4711),
   specials: [
     // Tagged by the MuLibPlay migration, never touched by this listener.
     { characteristic: 'user.christmas', class: 'christmasy', label: 'Christmas',
@@ -2393,7 +2407,7 @@ async function runPreference(skin) {
   // carries. Opened with no passage named, it leads to the one the server
   // names for the recording.
   const info = panel.querySelector('.pref-info');
-  check(info && !info.hidden && info.textContent === 'ⓘ' && info.getAttribute('href') === '/passage/4711',
+  check(info && !info.hidden && info.textContent === 'ⓘ' && info.getAttribute('href') === `/passage/${U(4711)}`,
         `the panel must lead to the recording's passage page, got hidden=${info && info.hidden} "${info && info.getAttribute('href')}"`);
   // And the programme's time slots are no longer offered here [SPEC-PGM-420].
   check(!/Seed of/.test(panel.textContent) && !panel.querySelector('.pref-seeds'),
@@ -2446,7 +2460,7 @@ async function runPreference(skin) {
   sock.onmessage({ data: JSON.stringify({ ...RICH, mbid: 'rec-1' }) });
   window.document.getElementById('title').click();
   await new Promise(r => setTimeout(r, 30));
-  check(!panel.hidden && !info.hidden && info.getAttribute('href') === `/passage/${RICH.passage_id}`,
+  check(!panel.hidden && !info.hidden && info.getAttribute('href') === `/passage/${RICH.passage_uid}`,
         `from now playing the panel must lead to the passage playing, got "${info.getAttribute('href')}"`);
   // An artist is no one passage: its panel carries no mark.
   runScript("Lempi.editPreference('artist', 'art-1', 'Some Performer');");
@@ -2951,11 +2965,11 @@ async function runLyricsLink(skin) {
     if (a) {
       check(a.hidden, 'with no passage playing the link must be hidden');
       sock.onmessage({ data: JSON.stringify(RICH) });
-      check(!a.hidden && a.getAttribute('href') === `/lyrics/${RICH.passage_id}/edit`,
+      check(!a.hidden && a.getAttribute('href') === `/lyrics/${RICH.passage_uid}/edit`,
             `the link must open the editor for the passage playing, got hidden=${a.hidden} "${a.getAttribute('href')}"`);
       check(a.textContent.trim() === 'lyrics', `a small link named lyrics, got "${a.textContent}"`);
-      sock.onmessage({ data: JSON.stringify({ ...RICH, passage_id: 77 }) });
-      check(a.getAttribute('href') === '/lyrics/77/edit', 'the link must follow the passage playing');
+      sock.onmessage({ data: JSON.stringify({ ...RICH, passage_uid: U(77) }) });
+      check(a.getAttribute('href') === `/lyrics/${U(77)}/edit`, 'the link must follow the passage playing');
       sock.onmessage({ data: JSON.stringify(SPARSE) });
       check(a.hidden, 'and hide again when nothing plays');
     }
@@ -2972,7 +2986,7 @@ async function runLyricsLink(skin) {
 // the search is made for the title and the artist.
 async function runLyricsEditor() {
   const VIEW = {
-    passage_id: 22, kind: 'radio', title: 'King of Pain', artist: 'The Police', album: 'Synchronicity',
+    passage_uid: U(22), kind: 'radio', title: 'King of Pain', artist: 'The Police', album: 'Synchronicity',
     own: null, shown_tier: 3,
     sources: [
       { tier: 2, text: 'the album cut’s words', kind: 'album', title: null, artist: null, album: null,
@@ -3001,7 +3015,7 @@ async function runLyricsEditor() {
         return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(answer) });
       }
       if (u === '/skins') return Promise.resolve({ json: () => Promise.resolve([]) });
-      if (view && u === `/lyrics/${view.passage_id}/sources`) {
+      if (view && u === `/lyrics/${view.passage_uid}/sources`) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(view) });
       }
       return Promise.resolve({ ok: false, status: 404, text: () => Promise.resolve('') });
@@ -3022,7 +3036,7 @@ async function runLyricsEditor() {
              $: id => window.document.getElementById(id) };
   };
 
-  const p = await open('http://localhost/lyrics/22/edit', VIEW);
+  const p = await open(`http://localhost/lyrics/${U(22)}/edit`, VIEW);
   const { $, errors, posted, window } = p;
   const check = (cond, msg) => { if (!cond) errors.push(msg); };
   const settle = () => new Promise(r => setTimeout(r, 20));
@@ -3064,7 +3078,7 @@ async function runLyricsEditor() {
   $('editor').value = 'typed here';
   $('save').click();
   await settle();
-  check(posted.length === 1 && posted[0].url === '/lyrics/22' && posted[0].type === 'application/json'
+  check(posted.length === 1 && posted[0].url === `/lyrics/${U(22)}` && posted[0].type === 'application/json'
         && posted[0].body.text === 'typed here' && posted[0].body.no_words === false,
         `Save posts this passage's words as JSON, got ${JSON.stringify(posted)}`);
   check($('status').textContent === 'Saved.', `Save says so, got "${$('status').textContent}"`);
@@ -3097,29 +3111,29 @@ async function runLyricsEditor() {
   check($('searchlink').getAttribute('href') === `https://www.google.com/search?q=${want}`
         && $('searchlink').getAttribute('target') === '_blank',
         'the same search is offered in a new window');
-  check($('about').getAttribute('href') === '/passage/22', 'the passage page is one link away');
+  check($('about').getAttribute('href') === `/passage/${U(22)}`, 'the passage page is one link away');
 
   // Another passage starts playing: said, linked, and not followed
   // [SPEC-LYR-190].
   const sock = p.sock();
   check(!!sock, 'the editor opens the socket');
   if (sock) {
-    sock.onmessage({ data: JSON.stringify({ ...RICH, passage_id: 22 }) });
+    sock.onmessage({ data: JSON.stringify({ ...RICH, passage_uid: U(22) }) });
     check($('now').hidden, 'nothing is said while this passage is the one playing');
     sock.onmessage({ data: JSON.stringify(RICH) });
-    check(!$('now').hidden && $('nowlink').getAttribute('href') === `/lyrics/${RICH.passage_id}/edit`,
+    check(!$('now').hidden && $('nowlink').getAttribute('href') === `/lyrics/${RICH.passage_uid}/edit`,
           'another passage playing is named, with a link to its own page');
     check($('heading').textContent.startsWith('King of Pain'), 'and the page stays where it was');
   }
 
   // A passage with its own words and no other source; and one that is not here.
-  const q = await open('http://localhost/lyrics/23/edit',
-    { ...VIEW, passage_id: 23, own: { text: 'its own', no_words: false, updated_at: 'x', origin: null }, sources: [] });
+  const q = await open(`http://localhost/lyrics/${U(23)}/edit`,
+    { ...VIEW, passage_uid: U(23), own: { text: 'its own', no_words: false, updated_at: 'x', origin: null }, sources: [] });
   if (!(q.$('editor').value === 'its own' && q.$('refrow').hidden && q.$('reference').hidden)) {
     errors.push('own words fill the editor, and with no source there is no reference or drop-down');
   }
   errors.push(...q.errors.map(e => '(23) ' + e));
-  const r = await open('http://localhost/lyrics/999/edit', null);
+  const r = await open(`http://localhost/lyrics/${U(999)}/edit`, null);
   if (!(/not found/i.test(r.$('status').textContent) && r.$('save').disabled)) {
     errors.push(`an unknown passage must say so and offer no Save, got "${r.$('status').textContent}"`);
   }
