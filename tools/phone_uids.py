@@ -162,7 +162,7 @@ def plan(phone, hub):
 
 def listener_report(path, with_uid):
     """What the app's conversion will make of each table [IMPL-UID-062]."""
-    lis = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    lis = sqlite3.connect(lempi_db.sqlite_uri(path), uri=True)
     try:
         names = {r[0] for r in lis.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         lost_total = 0
@@ -195,7 +195,8 @@ def main(argv=None) -> int:
     if not os.path.isfile(a.library):
         raise SystemExit(f"refused: no catalogue at {a.library}")
     # A rehearsal opens it read only, so one can be run on a backup.
-    phone = sqlite3.connect(a.library) if a.commit else sqlite3.connect(f"file:{a.library}?mode=ro", uri=True)
+    phone = (sqlite3.connect(a.library) if a.commit
+             else sqlite3.connect(lempi_db.sqlite_uri(a.library), uri=True))
     if pu.has_uids(phone):
         phone.close()
         raise SystemExit("refused: this catalogue's passages already carry uids; a uid is never recalculated")
