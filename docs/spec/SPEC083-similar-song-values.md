@@ -52,7 +52,7 @@ A recording whose values were made by another rule also stays as it is until a r
 
 - **Who reads it.** `Director::load` reads rows under the current rule's tag as values, and every row as *assigned*.
 - **Where it lives.** It is in the listener half (`LISTENER_TABLES` in `pair.rs` and `split_database.py`). `PlayerStore` creates it on open.
-- **What does not carry it.** It is not merged by star sync, and it is not in a backup, because it is derived. Each node computes its own from the preferences that sync and the catalogue it holds.
+- **What does not carry it.** It is not merged by star sync (rule `LOCAL` in `star_merge.py`, so each node's copy keeps its own rows), and it is not in a backup, because it is derived. Each node computes its own from the preferences that sync and the catalogue it holds.
 - **The marker.** `player_settings.similar_recomputed_at` records the last recompute.
 
 **`[SPEC-SSD-050]` Only a player that writes its history writes these values.** A follower reads what it is given, `mpd_direct` reads them at its own rebuild, and a phone's Director reads them if the table is there, which it is not yet. The work runs on the rebuild thread, after the Director is built and before it is handed over. A build therefore never plays on values it has not stored. Every outcome is logged with this spec's tag: a recompute, new songs given values, new songs pinned, and a refusal.

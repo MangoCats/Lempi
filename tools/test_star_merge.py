@@ -779,6 +779,18 @@ def test_rust_agrees():
           "Rust MACHINE_SCOPE must be the merge's machine-scope files columns")
 
 
+def test_every_listener_table_has_a_rule():
+    """[SPEC-STAR-060]: the merge refuses a table it has no rule for, so a table
+    added to the listener half without one stops every star sync in the field.
+    `listener_derived_tunings` did, on 2026-11-30, the first sync after its
+    player shipped. The half is `split_database.py`'s list, which a Rust test
+    holds `pair.rs`'s to."""
+    import split_database
+    missing = sorted(t for t in split_database.LISTENER_TABLES + split_database.BOTH
+                     if t not in sm.TABLES)
+    check(missing == [], f"listener tables with no merge rule: {missing}")
+
+
 def prefs(path, rows, extra=()):
     db(path, *[f"INSERT INTO listener_preferences VALUES ('{k}','{i}',{r},{r},0,'{t}')"
                for k, i, r, t in rows], *extra)
@@ -974,6 +986,7 @@ def test_people_see_a_uids_first_eight(tmp):
 def main() -> int:
     tmp = tempfile.mkdtemp()
     test_rust_agrees()
+    test_every_listener_table_has_a_rule()
     test_removal_within_a_backups_second(tmp)
     test_items(tmp)
     test_people_see_a_uids_first_eight(tmp)

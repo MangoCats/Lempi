@@ -164,6 +164,11 @@ TABLES = {
     # What a node found reading its own files back [GDE-INT-130]: about its
     # own disk, so its own; reported to the hub in the snapshot instead.
     "file_checks": dict(rule=LOCAL),
+    # Similar-song values [SPEC-SSD-040]: computed by each node from its own
+    # library and its own recompute, never anyone's decision, so never merged.
+    # The hub's are its own as well. Missing here until 2026-11-30, which
+    # stopped the first star sync after it shipped at this refusal.
+    "listener_derived_tunings": dict(rule=LOCAL),
     "player_queue": dict(rule=HUB),
     "player_settings": dict(rule=HUB),
     "player_state": dict(rule=HUB),
