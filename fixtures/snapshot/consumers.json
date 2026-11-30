@@ -1,6 +1,10 @@
 {
   "echo-follower": [
     "echo",
+    "echo_node",
+    "echo_node.follow_host",
+    "echo_node.leader_profanity",
+    "profanity_tolerance",
     "queue",
     "queue[].passage_uid"
   ],

@@ -22,6 +22,8 @@ One slider sets how much profanity the Program Director will choose, for every p
 
 **`[SPEC-PTL-040]` A follower has none of its own.** A node following another plays what that node chose `[SPEC-ECHO-010]`, so only the followed node's tolerance matters. A follower's slider is shown disabled while it follows, and says whose setting applies.
 
+**`[SPEC-PTL-045]` A follower shows the setting that applies, not its own** *(the maintainer, 2026-11-29)*. Before this, a follower's disabled slider showed its own value: smartboardpc, following bose, sat at *any* while bose's *none* chose what it played. The follower now reads the followed node's `profanity_tolerance` from the snapshot it already follows, and publishes it as `echo_node.leader_profanity`, which the slider shows. A followed node that is itself following passes on its own `leader_profanity` instead, so a chain shows the setting at its head. Until the followed node has said, or where it is a build that does not say, the value is unknown and the readout is *?* — never the follower's own value in its place `[GOV-SRC-030]`. The Lempi skin also says *Following* and the node's name beside the slider. `player/src/echo_client.rs` (`governing_profanity`).
+
 ## 3. What it does
 
 **`[SPEC-PTL-050]` The term.** For a recording with profanity *p* under a tolerance *t*:

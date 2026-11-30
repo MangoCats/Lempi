@@ -391,6 +391,15 @@ pub struct EchoNode {
     /// What following is actually doing, in the follower's own words
     /// `[SPEC-ECHO-020]`. Empty while independent.
     pub follow_status: String,
+    /// The profanity tolerance governing what this node plays while it
+    /// follows, as the followed node reported it `[SPEC-PTL-040]`.
+    ///
+    /// `None` while independent, and while following before the followed
+    /// node has said -- or when it is a build that does not say. Not this
+    /// node's own value standing in: a follower's own setting does nothing,
+    /// and showing it was how a slider at *any* sat over a leader at *none*.
+    /// Written by the follower task, as `follow_status` is.
+    pub leader_profanity: Option<f64>,
     /// How long before a commanded start should sound this node has to begin
     /// arranging it `[GDE-ECHO-375]`.
     ///
@@ -426,6 +435,7 @@ impl Default for EchoNode {
             join_now: false,
             join_bias_ms: 0,
             follow_status: String::new(),
+            leader_profanity: None,
             start_lead_ms: 0,
         }
     }
@@ -3390,6 +3400,7 @@ placing at the ring's own depth, which sounds early",
                 // Written by the follower task, which is the only thing that
                 // knows; left as it found it here.
                 follow_status: s.echo_node.follow_status.clone(),
+                leader_profanity: s.echo_node.leader_profanity,
                 start_lead_ms: self.echo_start_lead_ms(),
             };
             s.playing = self.playing;

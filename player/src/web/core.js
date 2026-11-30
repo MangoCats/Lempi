@@ -1468,8 +1468,12 @@ const Lempi = (() => {
     // [SPEC-PTL-020]; returns the render to call with each snapshot. Shared for
     // the reason `seekable` is. Sent on release, not per pixel of a drag, and
     // left alone while held, as the volume slider is. A follower plays what its
-    // leader chose, so its own value is shown and disabled [SPEC-PTL-040].
-    profanityControl(input, readout) {
+    // leader chose, so it shows the leader's value, disabled [SPEC-PTL-040]:
+    // its own does nothing, and showing it put a slider at "any" over a leader
+    // at "none". Until the leader has said, the readout is "?", not this
+    // node's value standing in. `note`, where a skin has one, says whom it
+    // follows (Lempi's, beside the slider).
+    profanityControl(input, readout, { note = null } = {}) {
       // Written only when different: a snapshot lands twice a second, and one
       // where only the clock moved must rewrite only the clock.
       const say = v => {
@@ -1487,12 +1491,24 @@ const Lempi = (() => {
       return s => {
         const leader = s?.echo_node?.follow_host || '';
         if (input.disabled !== Boolean(leader)) input.disabled = Boolean(leader);
-        const title = leader
-          ? `Following ${leader}: its profanity setting applies here`
-          : 'Profanity the Program Director will choose: any, at the right; none, at the left';
+        const theirs = leader ? (s?.echo_node?.leader_profanity ?? null) : null;
+        const title = !leader
+          ? 'Profanity the Program Director will choose: any, at the right; none, at the left'
+          : theirs == null
+            ? `Following ${leader}: its profanity setting applies here, and it has not said it yet`
+            : `Following ${leader}: its profanity setting, shown here, applies`;
         if (input.title !== title) input.title = title;
+        if (note) {
+          const text = leader ? `Following ${leader}` : '';
+          if (note.textContent !== text) note.textContent = text;
+          if (note.hidden !== !leader) note.hidden = !leader;
+        }
         if (holding || document.activeElement === input) return;
-        const v = s?.profanity_tolerance ?? 1;
+        if (leader && theirs == null) {
+          if (readout && readout.textContent !== '?') readout.textContent = '?';
+          return;
+        }
+        const v = leader ? theirs : (s?.profanity_tolerance ?? 1);
         if (input.value !== String(v)) input.value = String(v);
         say(v);
       };

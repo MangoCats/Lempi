@@ -2678,7 +2678,7 @@ async function runAudioControls() {
 // The Program Director's profanity tolerance `[SPEC-PTL-020]`: in MuLibPlay
 // and Lempi, absent from WinAmp. It shows the value the server holds, says it,
 // sends what is set on release, and stands disabled while this node follows
-// another, whose setting is the one that applies `[SPEC-PTL-040]`.
+// another, showing that node's setting, the one that applies `[SPEC-PTL-040]`.
 async function runProfanity(skin) {
   const shell = fs.readFileSync(path.join(ROOT, 'shell.html'), 'utf8')
     .replace('<script>Lempi.start();</script>', '');
@@ -2745,13 +2745,35 @@ async function runProfanity(skin) {
       check(posted.includes('/director/profanity/0.25'),
             `releasing the slider must POST it, got ${JSON.stringify(posted)}`);
       input.blur();
-      sock.onmessage({ data: JSON.stringify({ ...SPARSE, echo_node: { ...(SPARSE.echo_node || {}), follow_host: 'bose' } }) });
+      const follow = extra => sock.onmessage({ data: JSON.stringify({
+        ...SPARSE, profanity_tolerance: 1,
+        echo_node: { ...(SPARSE.echo_node || {}), follow_host: 'bose', ...extra } }) });
+      // Before the leader has said: unknown, not this node's "any".
+      follow({});
       check(input.disabled && input.title.includes('bose'),
             `a follower's slider must be disabled and name its leader, got disabled=${input.disabled} "${input.title}"`);
+      check($('profanitynum').textContent === '?',
+            `a follower whose leader has not said must read "?", got "${$('profanitynum').textContent}"`);
+      // Then the leader's own setting, over this node's own.
+      follow({ leader_profanity: 0 });
+      check(input.value === '0' && $('profanitynum').textContent === 'none',
+            `a follower must show its leader's 0 as none, not its own 1, got ${input.value} "${$('profanitynum').textContent}"`);
+      const note = $('profanityfollow');
+      if (skin === 'lempi') {
+        check(note && !note.hidden && note.textContent === 'Following bose',
+              `Lempi must say whom it follows beside the slider, got ${note ? `hidden=${note.hidden} "${note.textContent}"` : 'no element'}`);
+      }
+      sock.onmessage({ data: JSON.stringify({ ...SPARSE, profanity_tolerance: 0.5 }) });
+      check(!input.disabled && $('profanitynum').textContent === '50%',
+            `going independent must show its own again, got disabled=${input.disabled} "${$('profanitynum').textContent}"`);
+      if (skin === 'lempi') {
+        check(note && note.hidden, 'an independent node must not say it follows');
+      }
     }
   }
   console.log(`${label} ${errors.length ? 'FAIL' : 'OK  '}  ` +
-              (skin === 'winamp' ? 'no control, as designed' : 'value, readout, release and follower verified'));
+              (skin === 'winamp' ? 'no control, as designed'
+                                 : 'value, readout, release, follower and leader\'s value verified'));
   for (const e of errors) console.log('    ! ' + e);
   if (errors.length) failures++;
 }

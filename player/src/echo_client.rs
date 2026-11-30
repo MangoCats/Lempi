@@ -41,6 +41,36 @@ struct Snapshot {
     /// it kept choosing for itself and was overridden one passage at a time.
     #[serde(default)]
     queue: Vec<AnnouncedEntry>,
+    /// The followed node's own profanity tolerance `[SPEC-PTL-040]`, so this
+    /// node's slider can show the setting that actually applies. Read only for
+    /// the page: the queue adopted above already obeys it.
+    #[serde(default)]
+    profanity_tolerance: Option<f64>,
+    /// Whether the followed node is itself following, and if so what governs
+    /// it, so a chain passes on the setting at its head.
+    #[serde(default)]
+    echo_node: Option<LeaderNode>,
+}
+
+#[derive(serde::Deserialize)]
+struct LeaderNode {
+    #[serde(default)]
+    follow_host: String,
+    #[serde(default)]
+    leader_profanity: Option<f64>,
+}
+
+impl Snapshot {
+    /// The tolerance governing what the followed node plays, or `None` when it
+    /// does not say. A followed node that is itself following is governed by
+    /// *its* leader, so its own value is not taken in place of one it lacks --
+    /// that substitution is exactly what this field exists to stop.
+    fn governing_profanity(&self) -> Option<f64> {
+        match &self.echo_node {
+            Some(n) if !n.follow_host.trim().is_empty() => n.leader_profanity,
+            _ => self.profanity_tolerance,
+        }
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -668,6 +698,16 @@ fn set_status(handle: &EngineHandle, status: &str) {
     }
 }
 
+/// Publish the followed node's governing profanity tolerance `[SPEC-PTL-040]`,
+/// or clear it. Like `follow_status`, only the follower knows it.
+fn set_leader_profanity(handle: &EngineHandle, v: Option<f64>) {
+    if let Ok(mut s) = handle.state.lock() {
+        if s.echo_node.leader_profanity != v {
+            s.echo_node.leader_profanity = v;
+        }
+    }
+}
+
 /// Follow whatever node the settings name, for as long as they name one.
 ///
 /// Reconnection is a plain retry with no backoff state and no resynchronising
@@ -681,6 +721,7 @@ pub async fn run(cfg: Following, handle: Arc<EngineHandle>) {
             // Independent is not an error and not a wait for anything; it is
             // what every node does by default `[GDE-ECHO-500]`.
             set_status(&handle, "");
+            set_leader_profanity(&handle, None);
             // And an independent node trims nothing. Leaving a rate behind
             // would have it quietly correcting towards a master it is no
             // longer listening to.
@@ -739,6 +780,7 @@ pub async fn run(cfg: Following, handle: Arc<EngineHandle>) {
                 }
             };
             let Ok(mut snap) = serde_json::from_str::<Snapshot>(&text) else { continue };
+            set_leader_profanity(&handle, snap.governing_profanity());
             into_own_numbers(&mut snap, &cfg, &mut fs).await;
             if check_warp_suspension(&snap.echo, &handle, &mut fs) {
                 continue;
@@ -747,6 +789,7 @@ pub async fn run(cfg: Following, handle: Arc<EngineHandle>) {
             act(&mut follower, &snap.echo, &cfg, &handle, &mut fs).await;
         }
         set_status(&handle, "Not connected.");
+        set_leader_profanity(&handle, None);
         // Same reasoning as going independent: no master, no trim.
         handle.send(Command::SetEchoRate(0.0));
         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -1364,9 +1407,43 @@ mod tests {
         use crate::web::contract;
         let mine = contract::paths(
             contract::fields_of::<Snapshot>(),
-            &[("queue[]", contract::fields_of::<AnnouncedEntry>())],
+            &[
+                ("queue[]", contract::fields_of::<AnnouncedEntry>()),
+                ("echo_node", contract::fields_of::<LeaderNode>()),
+            ],
         );
         assert_eq!(mine, contract::required("echo-follower"));
+    }
+
+    fn leader(json: &str) -> Snapshot {
+        serde_json::from_str(json).expect("a leader's message parses")
+    }
+
+    /// The followed node's own setting is the one that applies, and a
+    /// follower publishes it rather than its own `[SPEC-PTL-040]`.
+    #[test]
+    fn an_independent_leader_governs_by_its_own_tolerance() {
+        let s = leader(r#"{"profanity_tolerance": 0.0, "echo_node": {"follow_host": ""}}"#);
+        assert_eq!(s.governing_profanity(), Some(0.0));
+    }
+
+    /// Down a chain, the head's setting is passed on: the middle node's own
+    /// value does nothing, so it is not taken.
+    #[test]
+    fn a_leader_that_follows_passes_on_its_leaders_tolerance() {
+        let s = leader(r#"{"profanity_tolerance": 1.0,
+                           "echo_node": {"follow_host": "bose", "leader_profanity": 0.25}}"#);
+        assert_eq!(s.governing_profanity(), Some(0.25));
+    }
+
+    /// A following leader that does not know -- or is too old to say -- gives
+    /// unknown, never its own value in place of the one that governs it.
+    #[test]
+    fn a_following_leader_that_does_not_say_is_unknown() {
+        let s = leader(r#"{"profanity_tolerance": 1.0, "echo_node": {"follow_host": "bose"}}"#);
+        assert_eq!(s.governing_profanity(), None);
+        let s = leader(r#"{"echo": {}}"#);
+        assert_eq!(s.governing_profanity(), None, "a build that sends no tolerance");
     }
 
     /// A catalogue holding these passages under these numbers, on disk, each
@@ -1421,6 +1498,8 @@ mod tests {
                 ..Default::default()
             },
             queue: queue.into_iter().map(|passage_uid| AnnouncedEntry { passage_id: 0, passage_uid }).collect(),
+            profanity_tolerance: None,
+            echo_node: None,
         }
     }
 

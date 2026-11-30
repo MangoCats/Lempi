@@ -540,7 +540,8 @@
   const audioToggle = $('audio-controls-toggle');
   const audioDrawer = $('audio-controls-drawer');
   // Beside the button, in the same row [SPEC-PTL-020].
-  const showProfanity = Lempi.profanityControl($('profanity'), $('profanitynum'));
+  const showProfanity = Lempi.profanityControl($('profanity'), $('profanitynum'),
+    { note: $('profanityfollow') });
   // The Christmas reserve's switch, in Settings, with a note while this node
   // follows another [SPEC-XMR-080].
   const showChristmas = Lempi.christmasControl($('christmas'), $('christmasnum'),
