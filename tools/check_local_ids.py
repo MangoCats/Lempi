@@ -61,6 +61,8 @@ HELPERS = {
     "tools/remote_snapshot.py": "a scratch copy of a remote, its rows written with the uids the remote holds",
     "player/core/src/bundle.rs": "writes the hub's row, then db::stamp_birth stores the uid it was sent",
     "player/src/found.rs": "writes a phone-born row, then db::stamp_birth gives it its uid",
+    "player/src/bin/playsim.rs": "a simulation's own results file, never a catalogue: each row carries the "
+                                 "passage's uid beside the number the run used [GDE-SIM-030]",
 }
 
 #: The listener tables that name a passage, each by its uid since Stage B [IMPL-UID-060].

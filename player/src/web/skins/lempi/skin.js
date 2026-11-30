@@ -546,6 +546,9 @@
   // follows another [SPEC-XMR-080].
   const showChristmas = Lempi.christmasControl($('christmas'), $('christmasnum'),
                                                { note: $('christmasnote') });
+  // Recompute similar-song values, disabled with the reason until enough
+  // songs are rated by hand [SPEC-SSD-060].
+  Lempi.similarControl($('similarrecompute'), $('similarnote'));
   const warpBadge = $('warp-badge');
   const tplSection = $('tpl-section');
   const abLoopSection = $('ab-loop-section');

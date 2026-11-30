@@ -105,6 +105,10 @@ pub struct Controls {
     /// The same intent-cell pattern as `manual_slot`, and for the same
     /// reason: the Director is not `Sync`, so the browser cannot reach it.
     pub reload_requested: bool,
+    /// Asks the next rebuild to recompute every recording's similar-song
+    /// values, rather than only those new since the last time
+    /// `[SPEC-SSD-020]`. Set beside `reload_requested`, which carries it.
+    pub similar_recompute_requested: bool,
     /// What the rebuild is doing, for the browser to show. Set by the engine.
     pub reload_status: Option<String>,
     /// Which backend is sounding, for the browser to show `[SPEC-BK-025]`.
@@ -801,6 +805,12 @@ impl Session {
 
         let path = self.db.clone();
         let library = self.library.clone();
+        // Taken here, where the rebuild is certain to start: a deferred one
+        // above put its request back, and this one stays with it.
+        let recompute = self.controls.lock().map(|mut c| std::mem::take(&mut c.similar_recompute_requested)).unwrap_or(false);
+        // A player that writes no history writes no similar-song values
+        // either: a follower reads the files it is given `[SPEC-SSD-050]`.
+        let writes = self.history_written;
         let (tx, rx) = std::sync::mpsc::channel();
         match std::thread::Builder::new()
             .name("director-rebuild".into())
@@ -809,6 +819,12 @@ impl Session {
                 let began = std::time::Instant::now();
                 let built = Library::open_split(&path, &library)
                     .and_then(|l| l.director())
+                    .map(|mut d| {
+                        if writes {
+                            crate::similar::after_build(&mut d, &path, &library, recompute);
+                        }
+                        d
+                    })
                     .map(Box::new)
                     .map_err(|e| format!("{e:?}"));
                 // Said out loud because it was not: this thread spends about

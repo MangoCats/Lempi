@@ -270,6 +270,7 @@ references to "HOWTO §7" still lead somewhere.
 - `docs/IMPL003-vipunen-console-build.md`, `IMPL006`, `IMPL007` — what's
   actually built, stage by stage, with measured results.
 - [GUIDE040](docs/GUIDE040-adding-a-node-to-the-fleet.md) — adding a node to the fleet, from survey to its first sync.
+- [GUIDE041](docs/GUIDE041-simulating-a-year-of-play.md) — simulating a year of the Director's play over a copy of a pair, and comparing default tunings.
 - [GUIDE039](docs/GUIDE039-running-the-star-sync.md) — running the star sync; `docs/spec/SPEC046-star-sync.md` and `SPEC058-catalogue-patch-by-natural-key.md` — its design and its catalogue patch; `fleet/FLEET001-the-fleet.md` — which nodes exist and what each runs.
 - `LempiPi/` — building and deploying the Raspberry Pi appliance image.
 - `build/README.md` — cross-compilation and the Windows `CC` trap in full.

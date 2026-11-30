@@ -281,6 +281,22 @@ pub(crate) const PREFERENCES_TABLE: &str = "
         updated_at   TEXT NOT NULL,
         PRIMARY KEY (subject_kind, subject_id)) WITHOUT ROWID;";
 
+/// Each recording's similar-song values `[SPEC-SSD-030]`: what it is weighed
+/// on under each value the listener left unset, taken from the recordings
+/// nearest it by flavor that have all three set. **Derived, never set**: a
+/// table of its own, so nothing that reads `listener_preferences` -- the
+/// panel's "set by hand", star sync, a backup -- can mistake one for the
+/// listener's. Each node's own, recomputed from what it holds; never merged.
+pub(crate) const SIMILAR_TUNINGS_TABLE: &str = "
+    CREATE TABLE IF NOT EXISTS listener_derived_tunings (
+        mbid        TEXT PRIMARY KEY,
+        rotation    REAL NOT NULL,
+        recovery    REAL NOT NULL,
+        restraint   REAL NOT NULL,
+        neighbours  TEXT NOT NULL,
+        rule        TEXT NOT NULL,
+        computed_at TEXT NOT NULL) WITHOUT ROWID;";
+
 /// The listener's own hand-set characteristic values `[SPEC-PREF-085]` --
 /// the "special" tags MuLibPlay let a person set directly (its `occasions`
 /// string, and its profanity slider) and Lempi carried without a way to set.
@@ -961,6 +977,7 @@ impl PlayerStore {
         conn.execute_batch(FLAGS_TABLE).map_err(DbError::open)?;
         conn.execute_batch(PREFERENCES_TABLE).map_err(DbError::open)?;
         conn.execute_batch(CHARACTERISTICS_TABLE).map_err(DbError::open)?;
+        conn.execute_batch(SIMILAR_TUNINGS_TABLE).map_err(DbError::open)?;
         // Words saved for a passage `[SPEC-LYR-140]`: the listener half's,
         // since the catalogue is attached read-only.
         conn.execute_batch(super::lyrics::PASSAGE_LYRICS_TABLE).map_err(DbError::open)?;
@@ -2317,6 +2334,143 @@ impl PlayerStore {
             )
             .map(|_| ())
             .map_err(DbError::query)
+    }
+
+    /// Store similar-song values `[SPEC-SSD-030]`, each with its neighbours as
+    /// JSON (`[[mbid, distance], ...]`, nearest first) and the rule that made
+    /// it. `replace` empties the table first: a full recompute leaves no value
+    /// from before it. One transaction, so a reader sees all or none.
+    pub fn save_similar_tunings(
+        &self,
+        rows: &[crate::director::library::NearestTuned],
+        rule: &str,
+        replace: bool,
+    ) -> Result<usize, DbError> {
+        let q = DbError::query;
+        let tx = self.conn.unchecked_transaction().map_err(q)?;
+        if replace {
+            tx.execute("DELETE FROM listener_derived_tunings", []).map_err(q)?;
+        }
+        {
+            let mut ins = tx
+                .prepare(
+                    "INSERT OR REPLACE INTO listener_derived_tunings
+                         (mbid, rotation, recovery, restraint, neighbours, rule, computed_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, datetime('now'))",
+                )
+                .map_err(q)?;
+            for r in rows {
+                let neighbours = serde_json::to_string(&r.neighbours).unwrap_or_else(|_| "[]".into());
+                ins.execute(rusqlite::params![
+                    r.mbid,
+                    r.tuning.rotation,
+                    r.tuning.recovery,
+                    r.tuning.restraint,
+                    neighbours,
+                    rule
+                ])
+                .map_err(q)?;
+            }
+        }
+        if replace {
+            tx.execute(
+                "INSERT INTO player_settings (key, value, updated_at)
+                     VALUES ('similar_recomputed_at', datetime('now'), datetime('now'))
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                [],
+            )
+            .map_err(q)?;
+        }
+        tx.commit().map_err(q)?;
+        Ok(rows.len())
+    }
+
+    /// Pin recordings to the defaults until the next recompute
+    /// `[SPEC-SSD-040]`: what a recording imported while fewer than
+    /// [`crate::director::library::SIMILAR_MIN_HAND_RATED`] are hand rated
+    /// gets. A row under the rule `defaults`, which no build reads as values,
+    /// and which keeps a later build from deriving the recording on its own.
+    pub fn pin_to_defaults(&self, mbids: &[String]) -> Result<usize, DbError> {
+        let q = DbError::query;
+        let tx = self.conn.unchecked_transaction().map_err(q)?;
+        {
+            let d = crate::director::frequency::Tuning::recording_defaults();
+            let mut ins = tx
+                .prepare(
+                    "INSERT OR IGNORE INTO listener_derived_tunings
+                         (mbid, rotation, recovery, restraint, neighbours, rule, computed_at)
+                     VALUES (?1, ?2, ?3, ?4, '[]', 'defaults', datetime('now'))",
+                )
+                .map_err(q)?;
+            for m in mbids {
+                ins.execute(rusqlite::params![m, d.rotation, d.recovery, d.restraint]).map_err(q)?;
+            }
+        }
+        tx.commit().map_err(q)?;
+        Ok(mbids.len())
+    }
+
+    /// When similar-song values were last recomputed for the whole library,
+    /// by hand `[SPEC-SSD-020]`; `None` if never. Until then nothing is
+    /// derived on its own.
+    pub fn similar_recomputed_at(&self) -> Option<String> {
+        self.conn
+            .query_row("SELECT value FROM player_settings WHERE key = 'similar_recomputed_at'", [], |r| r.get(0))
+            .ok()
+    }
+
+    /// How many recordings hold similar-song values under `rule`, and how
+    /// many are pinned to the defaults `[SPEC-SSD-040]`.
+    pub fn similar_counts(&self, rule: &str) -> (usize, usize) {
+        self.conn
+            .query_row(
+                "SELECT COALESCE(SUM(rule = ?1), 0), COALESCE(SUM(rule = 'defaults'), 0)
+                 FROM listener_derived_tunings",
+                [rule],
+                |r| Ok((r.get::<_, i64>(0)?.max(0) as usize, r.get::<_, i64>(1)?.max(0) as usize)),
+            )
+            .unwrap_or((0, 0))
+    }
+
+    /// How many recordings have a value the listener set by hand
+    /// `[SPEC-SSD-020]`: the count the recompute waits on.
+    pub fn hand_rated_recordings(&self) -> usize {
+        self.conn
+            .query_row(
+                "SELECT COUNT(*) FROM listener_preferences WHERE subject_kind = 'recording'
+                     AND (rotation IS NOT NULL OR recovery IS NOT NULL OR restraint IS NOT NULL)",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_or(0, |n| n.max(0) as usize)
+    }
+
+    /// A recording's similar-song values under `rule`, with how many
+    /// neighbours they came from, or `None` where it has none.
+    pub fn similar_tuning(
+        &self,
+        mbid: &str,
+        rule: &str,
+    ) -> Option<(crate::director::frequency::Tuning, usize)> {
+        self.conn
+            .query_row(
+                "SELECT rotation, recovery, restraint, neighbours FROM listener_derived_tunings
+                 WHERE mbid = ?1 AND rule = ?2",
+                [mbid, rule],
+                |r| {
+                    let n: String = r.get(3)?;
+                    let count = serde_json::from_str::<Vec<(String, f64)>>(&n).map_or(0, |v| v.len());
+                    Ok((
+                        crate::director::frequency::Tuning {
+                            rotation: r.get(0)?,
+                            recovery: r.get(1)?,
+                            restraint: r.get(2)?,
+                        },
+                        count,
+                    ))
+                },
+            )
+            .ok()
     }
 
     /// Clear one field back to "use the default" -- the one operation

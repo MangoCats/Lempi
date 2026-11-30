@@ -704,6 +704,10 @@ pub fn router(ui: Ui) -> Router {
         .route("/program/:id", post(set_slot))
         .route("/director/profanity/:value", post(set_profanity_tolerance))
         .route("/director/christmas/:on", post(set_christmas_reserve))
+        // Similar-song values: whether a recompute may run, and asking for one
+        // `[SPEC-SSD-060]`.
+        .route("/director/similar", get(similar_status))
+        .route("/director/similar/recompute", post(recompute_similar))
         .route("/library/reload", post(reload_library))
         .route("/backend/:which", post(switch_backend))
         .route("/cue/:on", post(set_cue_sheets))

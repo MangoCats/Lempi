@@ -259,6 +259,17 @@
          on 26 December. Beside the box, how far into the season it is.</p>
       <p id="christmasnote" hidden></p>
     </div>
+    <!-- Disabled, saying why, until enough songs are rated [SPEC-SSD-060]. -->
+    <div class="setting">
+      <label for="similarrecompute">Similar-song values</label>
+      <span><button type="button" id="similarrecompute" disabled>Recompute all</button></span>
+      <p>A song you have not rated by hand is played on default values. This
+         gives each one the average of the five most similar songs you have
+         rated instead &mdash; most like the closest &mdash; and twice the
+         cooldown where you have not rated its artist either. Songs added
+         afterwards get theirs automatically. Your own values are never changed.</p>
+      <p id="similarnote"></p>
+    </div>
     <div class="setting">
       <label for="utcoffset">Clock offset from UTC</label>
       <span>

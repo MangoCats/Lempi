@@ -123,6 +123,7 @@ All unique identifiers MUST use one of the following standardized prefixes:
 - `ECHO` — Echo playback: two or more instances playing the same passage at the same moment from their own local files, see [GUIDE008](GUIDE008-echo-playback-investigation.md) (the investigation) and [GUIDE009](GUIDE009-echo-playback-plan.md) (the development plan)
 - `TL` — `teacherslounge`, the Ubuntu laptop that is the fleet's acoustic instrument and, since 2026-09-21, a Lempi node, see [TeachersLounge/TL001](../TeachersLounge/TL001-migration-and-the-silent-output.md). Per-machine for the same reason `BOS` and `SMT` are: the findings are only meaningful against one box.
 - `SMT` — `smartboardpc` ("Smart"), the x86_64 node that is both a build host and an intended playback target, see [SmartPC/SMART001](../SmartPC/SMART001-survey.md). Per-machine like `BOS`, and in its own folder for the same reason — but not an appliance
+- `SIM` — Simulating a year of the Director's play over a copy of a pair, and comparing default tunings, see [GUIDE041](GUIDE041-simulating-a-year-of-play.md)
 
 ---
 
@@ -151,6 +152,7 @@ grep -rn "SPEC-PD" docs/
 | `[GDE-AND-*]` | Phone ports (Android, iOS): fork vs ground-up, and the licence that decides it | [GUIDE004-phone-port-strategy.md](GUIDE004-phone-port-strategy.md) |
 | `[GDE-APP-*]` | The Android app: the decisions its requirements wait on, each with a recommendation | [GUIDE034-android-decisions-before-requirements.md](GUIDE034-android-decisions-before-requirements.md) |
 | `[GDE-NDS-*]` | Node discovery on a LAN — the sketch [SPEC050](spec/SPEC050-node-discovery.md) (`[SPEC-DSC-*]`) was built from; its open questions are settled there | [GUIDE035-node-discovery.md](GUIDE035-node-discovery.md) |
+| `[GDE-SIM-*]` | Simulating a year of play with the real Director: `playsim`, its results database, `simreport.py`, comparing default tunings | [GUIDE041-simulating-a-year-of-play.md](GUIDE041-simulating-a-year-of-play.md) |
 | `[GDE-OCP-*]` | Node occasion policies — a profanity ceiling and ramp, curve overrides; designed, not scheduled | [GUIDE036-node-occasion-policies.md](GUIDE036-node-occasion-policies.md) |
 | `[GDE-HST-*]` | What the player assumes about its host; groundwork for a phone target; logging with `tracing` | [GUIDE033-the-player-without-an-appliance.md](GUIDE033-the-player-without-an-appliance.md) |
 | `[GDE-CLD-*]` | Hosted flavor lookup instead of Vipunen on the device | [GUIDE005-flavor-service.md](GUIDE005-flavor-service.md) |
@@ -237,6 +239,7 @@ grep -rn "SPEC-PD" docs/
 | `[SPEC-NKP-*]` | The catalogue patch named by natural key rather than local id, and sent in parts | [SPEC058-catalogue-patch-by-natural-key.md](spec/SPEC058-catalogue-patch-by-natural-key.md) |
 | `[SPEC-SIL-*]` | Silent tracks: a run of them one album passage, and none for rotation | [SPEC076-silent-tracks.md](spec/SPEC076-silent-tracks.md) |
 | `[SPEC-XMR-*]` | The Christmas reserve: roulette places kept for Christmas from 1 December | [SPEC078-a-christmas-reserve.md](spec/SPEC078-a-christmas-reserve.md) |
+| `[SPEC-SSD-*]` | Similar-song values: an unrated song weighed on the values of the rated songs nearest it by flavor | [SPEC083-similar-song-values.md](spec/SPEC083-similar-song-values.md) |
 | `[SPEC-UID-*]`, `[IMPL-UID-*]` | Permanent passage identity, one catalogue on every node, and a hub that can move; and the plan that builds the identity | [SPEC075-permanent-identity-and-a-movable-hub.md](spec/SPEC075-permanent-identity-and-a-movable-hub.md), [IMPL023](IMPL023-permanent-identity.md) |
 | `[SPEC-TN-*]` | Trusted networks: discovery and the mesh only on networks the operator chose | [SPEC051-trusted-networks.md](spec/SPEC051-trusted-networks.md) |
 | `[SPEC-WAG-*]` | The web access guard: which HTTP requests the player answers | [SPEC052-web-access-guard.md](spec/SPEC052-web-access-guard.md) |

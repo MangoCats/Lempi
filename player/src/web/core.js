@@ -1198,9 +1198,14 @@ const Lempi = (() => {
       const input = box.querySelector('input');
       const readout = box.querySelector('.pref-readout');
       const resetBtn = box.querySelector('.pref-reset');
+      // Unset, it is weighed on the default -- or, once recomputed, on the
+      // average of the most similar songs rated by hand [SPEC-SSD-070].
+      // Either way it is not the listener's own value, and says so.
+      const unsetLabel = current.defaults_from === 'similar'
+        ? ` (from ${current.similar_from} similar songs)` : ' (default)';
       const refresh = () => {
         readout.textContent = READOUT[field](state[field])
-          + (current[field] == null ? ' (default)' : '');
+          + (current[field] == null ? unsetLabel : '');
       };
       input.value = vToT(state[field], center);
       refresh();
@@ -1512,6 +1517,38 @@ const Lempi = (() => {
         if (input.value !== String(v)) input.value = String(v);
         say(v);
       };
+    },
+    // Recompute every unrated song's similar-song values [SPEC-SSD-060].
+    // Wires a button and a note: the button is disabled, and the note says
+    // why, until enough songs are rated by hand; the server refuses it then
+    // too. Returns a refresh to call when the Settings page is shown.
+    similarControl(button, note) {
+      const show = async () => {
+        try {
+          const r = await fetch('/director/similar');
+          if (!r.ok) throw new Error(`the server answered ${r.status}`);
+          const s = await r.json();
+          button.disabled = !s.available;
+          const when = s.recomputed_at ? ` Last recomputed ${s.recomputed_at} UTC, ${s.derived} songs.` : '';
+          note.textContent = s.explain + when;
+        } catch (e) {
+          button.disabled = true;
+          note.textContent = `Could not read whether a recompute is available: ${e.message}`;
+        }
+      };
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        const r = await fetch('/director/similar/recompute', { method: 'POST' });
+        if (r.ok) {
+          note.textContent = 'Recomputing at the next rebuild; it takes a moment.';
+          setTimeout(show, 15000);
+        } else {
+          note.textContent = await r.text();
+          show();
+        }
+      });
+      show();
+      return show;
     },
     // This player's Christmas reserve, on or off [SPEC-XMR-080].
     christmas: on => post(`/director/christmas/${on ? 'on' : 'off'}`),

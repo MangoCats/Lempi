@@ -156,6 +156,8 @@ Two consequences to watch:
 
 Tuned medians sit close to the defaults, which is evidence the defaults are well chosen — users nudged rather than fought them. Restraint spans −0.939 to 5.0, i.e. an 8.7× boost to a 10⁻⁵ suppression: it is the "much more / never again" knob.
 
+Since 2026-11-30, once the listener asks for it, a recording's unset values come from the rated recordings nearest it by flavor instead of these constants. That needs at least 50 rated by hand [SPEC083](SPEC083-similar-song-values.md) `[SPEC-SSD-010]`. Artists keep the constants.
+
 **`[SPEC-DIR-125]` Passage-level filters and length bonus.** `radio` passages only `[REQ-PD-120]`. Reject shorter than 30 s, longer than 3600 s, or starting more than 10800 s into a file. Then `w *= sqrt(min(4.0, 180 s / length))`. **This favours short passages, not three-minute ones**: 180 s is where it is neutral, not where it peaks. It rises to its cap of ×2 at 45 s and below, and falls for anything longer — ×0.71 at 6 minutes, ×0.5 at 12, ×0.22 at the 60-minute limit. MuLibPlay's own formula, transcribed; in practice it is a penalty on long passages more than a reward for short ones, since only 30–180 s passages gain at all.
 
 **`[SPEC-DIR-130]` Occasion multiplier — a time layer, not a flavor dimension.** User-defined characteristics `[GDE-MCR-060]` supply the *value*; a seasonal curve turns it into a multiplier:

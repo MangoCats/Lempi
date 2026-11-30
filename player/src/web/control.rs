@@ -399,6 +399,53 @@ pub(super) async fn set_christmas_reserve(
     StatusCode::NO_CONTENT
 }
 
+/// `GET /director/similar` `[SPEC-SSD-060]`: whether the recompute is
+/// available, how many recordings are rated by hand, and the sentence that
+/// says why, for the Settings button.
+pub(super) async fn similar_status(State(ui): State<Ui>) -> axum::response::Response {
+    // Here rather than at the top, where it is the appliance's alone.
+    use axum::response::IntoResponse;
+    let db = ui.db.clone();
+    let library = ui.library.clone();
+    let got = tokio::task::spawn_blocking(move || {
+        crate::db::PlayerStore::open_split(&db, &library).map(|s| crate::similar::status(&s))
+    })
+    .await;
+    match got {
+        Ok(Ok(status)) => axum::Json(status).into_response(),
+        Ok(Err(e)) => (StatusCode::INTERNAL_SERVER_ERROR, e.message().to_string()).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+/// `POST /director/similar/recompute` `[SPEC-SSD-020]`: recompute every
+/// recording's similar-song values at the next rebuild. Refused with 409, and
+/// the reason, while fewer than the threshold are rated by hand -- the button
+/// is disabled then, and a request that gets past it is refused all the same.
+pub(super) async fn recompute_similar(State(ui): State<Ui>) -> axum::response::Response {
+    // Here rather than at the top, where it is the appliance's alone.
+    use axum::response::IntoResponse;
+    let db = ui.db.clone();
+    let library = ui.library.clone();
+    let got = tokio::task::spawn_blocking(move || {
+        crate::db::PlayerStore::open_split(&db, &library).map(|s| crate::similar::status(&s))
+    })
+    .await;
+    let status = match got {
+        Ok(Ok(s)) => s,
+        Ok(Err(e)) => return (StatusCode::INTERNAL_SERVER_ERROR, e.message().to_string()).into_response(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
+    if !status.available {
+        return (StatusCode::CONFLICT, status.explain).into_response();
+    }
+    let Ok(mut c) = ui.controls.lock() else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
+    c.similar_recompute_requested = true;
+    c.reload_requested = true;
+    c.reload_status = Some("requested".into());
+    StatusCode::ACCEPTED.into_response()
+}
+
 /// Where the audio is actually going `[PI3-API-020]`.
 ///
 /// On demand rather than in the state snapshot: it costs a subprocess, and the

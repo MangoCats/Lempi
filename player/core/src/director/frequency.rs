@@ -136,7 +136,7 @@ pub fn profanity_term(p: f64, tolerance: ProfanityTolerance) -> Option<f64> {
 }
 
 /// Per-subject tuning, for an artist or a recording.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tuning {
     pub rotation: f64,
     pub recovery: f64,
@@ -149,6 +149,50 @@ impl Tuning {
     }
     pub fn artist_defaults() -> Self {
         Self { rotation: DEF_ROTATION_ART, recovery: DEF_RECOVERY_ART, restraint: DEF_RESTRAINT }
+    }
+}
+
+/// A subject's tuning as the listener set it: `None` for each value never set.
+///
+/// Kept apart from [`Tuning`] so that a subject tuned in one value still takes
+/// the *current* default for the other two. Until 2026-11-30 the defaults were
+/// folded in at load, which was the same thing while they were constants; a
+/// simulation that varies them (`playsim`) needs the fold at weighing.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct SetTuning {
+    pub rotation: Option<f64>,
+    pub recovery: Option<f64>,
+    pub restraint: Option<f64>,
+}
+
+impl SetTuning {
+    /// This subject's values, with `base` for each one never set.
+    pub fn over(self, base: Tuning) -> Tuning {
+        Tuning {
+            rotation: self.rotation.unwrap_or(base.rotation),
+            recovery: self.recovery.unwrap_or(base.recovery),
+            restraint: self.restraint.unwrap_or(base.restraint),
+        }
+    }
+    /// Whether the listener set any of the three -- what a report means by
+    /// "hand rated". A row with all three NULL says nothing.
+    pub fn is_set(&self) -> bool {
+        self.rotation.is_some() || self.recovery.is_some() || self.restraint.is_some()
+    }
+}
+
+/// The tuning a subject the listener never tuned is weighed on, recordings and
+/// artists apart. [`Default`] is the constants above, which is all the player
+/// ever uses; only a simulation sets anything else.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DefaultTunings {
+    pub recording: Tuning,
+    pub artist: Tuning,
+}
+
+impl Default for DefaultTunings {
+    fn default() -> Self {
+        Self { recording: Tuning::recording_defaults(), artist: Tuning::artist_defaults() }
     }
 }
 

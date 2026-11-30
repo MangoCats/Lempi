@@ -670,6 +670,12 @@ impl Library {
         crate::director::library::load_profanity_tolerance(&self.conn)
     }
 
+    /// As [`Library::load_settings`]: the Christmas reserve's switch
+    /// `[SPEC-XMR-080]`, on unless stored off.
+    pub fn load_christmas_reserve(&self) -> bool {
+        crate::director::library::load_christmas_reserve(&self.conn)
+    }
+
     /// As [`Library::load_settings`]: the programme slot held by hand.
     pub fn load_manual_slot(&self) -> Option<i64> {
         super::player_store::read_manual_slot(&self.conn)

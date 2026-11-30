@@ -17,8 +17,8 @@ use crate::db::{PassageUid, QualifyingConn};
 
 use super::christmas::{self, Place, Reserve};
 use super::frequency::{
-    weigh_under, ArtistCredit, Candidate, Exclusion, Policy, ProfanityTolerance, Related, Rotation,
-    TimeScale, Tuning, Weighing,
+    weigh_under, ArtistCredit, Candidate, DefaultTunings, Exclusion, Policy, ProfanityTolerance, Related,
+    Rotation, SetTuning, TimeScale, Tuning, Weighing,
 };
 use super::flavor::{centroid, Flavor, FlavorIndex};
 use super::occasion::{civil_from_unix, ordinal, Curve, Interp, Occasions};
@@ -266,6 +266,85 @@ fn tag_artist_key(tag: &str) -> String {
     format!("tag:{}", name.join(" "))
 }
 
+/// One recording's tuning, taken from its nearest hand-tuned neighbours by
+/// flavor ([`Director::nearest_tuned`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct NearestTuned {
+    pub mbid: String,
+    /// The mean of each value over `neighbours`.
+    pub tuning: Tuning,
+    /// Each neighbour's recording MBID and its distance, nearest first.
+    pub neighbours: Vec<(String, f64)>,
+}
+
+/// How [`Director::nearest_tuned`] combines its neighbours' values. The
+/// default is run 3's rule of 2026-11-30: equal weights, on the stored scale.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NearestRule {
+    /// Weigh each neighbour by 1/distance rather than equally, so the
+    /// nearest counts most.
+    pub inverse_distance: bool,
+    /// Average in the units the preference panel shows -- hours for cooldown
+    /// and recovery, "times as often" for preference -- rather than on the
+    /// stored log scale: 1 day and 100 days give 50.5 days, not 10.
+    pub linear: bool,
+    /// What a derived cooldown is multiplied by, in time, for a recording
+    /// none of whose artists the listener tuned: 2.0 doubles it. 1.0 leaves
+    /// it alone. Only the derived value: one the listener set stays as set.
+    pub untuned_artist_rotation: f64,
+}
+
+impl Default for NearestRule {
+    fn default() -> Self {
+        Self { inverse_distance: false, linear: false, untuned_artist_rotation: 1.0 }
+    }
+}
+
+impl NearestRule {
+    /// The player's rule since 2026-11-30 `[SPEC-SSD-010]`: `playsim` run 5's,
+    /// chosen by the maintainer over four others -- 1/distance weights, means
+    /// in the panel's units, and a derived cooldown doubled where no artist
+    /// the recording credits is tuned.
+    pub const SIMILAR: NearestRule =
+        NearestRule { inverse_distance: true, linear: true, untuned_artist_rotation: 2.0 };
+
+    /// How the rule and `k` are written beside each stored value, so a value
+    /// made by another rule is never read as this one's `[SPEC-SSD-030]`.
+    pub fn tag(&self, k: usize) -> String {
+        format!(
+            "k{k} {} {} artist-x{}",
+            if self.inverse_distance { "inverse" } else { "equal" },
+            if self.linear { "linear" } else { "log" },
+            self.untuned_artist_rotation
+        )
+    }
+}
+
+/// How many neighbours the player's similar-song values are taken over
+/// `[SPEC-SSD-010]`.
+pub const SIMILAR_K: usize = 5;
+
+/// How many recordings the listener must have rated by hand before similar-song
+/// values are derived at all, by hand or on import `[SPEC-SSD-020]`. The
+/// maintainer's number, 2026-11-30: fewer is too little taste to copy.
+pub const SIMILAR_MIN_HAND_RATED: usize = 50;
+
+/// The least distance an inverse weight divides by: two recordings whose
+/// flavor is identical are nearest, not infinitely so.
+const NEAREST_FLOOR: f64 = 1e-6;
+
+/// What [`Director::nearest_tuned`] found, with what it could not reach.
+#[derive(Debug, Clone, Default)]
+pub struct NearestTunings {
+    pub derived: Vec<NearestTuned>,
+    /// Recordings with all three values set and flavor: the candidates.
+    pub sources: usize,
+    /// Recordings that needed a value but have no flavor, or none comparable.
+    pub no_flavor: usize,
+    /// Radio passages with no recording at all.
+    pub no_recording: usize,
+}
+
 pub struct Director {
     rows: Vec<Row>,
     /// passage → its place in `rows`. Every per-candidate lookup goes through
@@ -274,8 +353,22 @@ pub struct Director {
     /// passages against 7 ms for all of Stage A (2026-11-01).
     index: HashMap<i64, usize>,
     policy: Policy,
-    recording_tuning: HashMap<String, Tuning>,
-    artist_tuning: HashMap<String, Tuning>,
+    /// Each subject's tuning as set, `None` per value never set: the default
+    /// is folded in at weighing, from `defaults`, so a simulation can vary it.
+    recording_tuning: HashMap<String, SetTuning>,
+    artist_tuning: HashMap<String, SetTuning>,
+    /// What an untuned value is weighed on. The constants, always, in the
+    /// player; only `playsim` sets other values.
+    defaults: DefaultTunings,
+    /// recording → a tuning taken from its nearest hand-tuned neighbours by
+    /// flavor, which stands in for `defaults` under each value its own row
+    /// leaves unset. Derived, never set: `hand_tuning`'s "hand rated" reads
+    /// `recording_tuning` alone. Empty in the player; only `playsim` fills it.
+    derived_tuning: HashMap<String, Tuning>,
+    /// Every recording with a stored assignment, under any rule: similar-song
+    /// values, or pinned to the defaults `[SPEC-SSD-040]`. What the build's
+    /// pass for new recordings leaves alone.
+    assigned: HashSet<String>,
     /// recording → every artist it credits, sorted. Was one artist per
     /// recording until 2026-10-16, collected into a map that kept whichever
     /// credit the scan returned last -- the highest artist MBID -- so Prince
@@ -390,19 +483,13 @@ impl Director {
         drop(stmt);
         for (kind, id, rot, rec, res) in prefs {
             // A NULL column means "not tuned", which is not the same as zero:
-            // it must fall back to the default, not suppress the subject.
-            let (base, map) = match kind.as_str() {
-                "artist" => (Tuning::artist_defaults(), &mut artist_tuning),
-                _ => (Tuning::recording_defaults(), &mut recording_tuning),
+            // it must fall back to the default, not suppress the subject. The
+            // fallback happens at weighing, against `defaults`.
+            let map = match kind.as_str() {
+                "artist" => &mut artist_tuning,
+                _ => &mut recording_tuning,
             };
-            map.insert(
-                id,
-                Tuning {
-                    rotation: rot.unwrap_or(base.rotation),
-                    recovery: rec.unwrap_or(base.recovery),
-                    restraint: res.unwrap_or(base.restraint),
-                },
-            );
+            map.insert(id, SetTuning { rotation: rot, recovery: rec, restraint: res });
         }
 
         // Every credit, not one per recording: collecting these rows into a
@@ -631,6 +718,7 @@ impl Director {
             }
         }
         let (like, dislike) = load_taste(conn, &flavor);
+        let (derived_tuning, assigned) = load_similar_tunings(conn, &NearestRule::SIMILAR.tag(SIMILAR_K));
 
         // Absent settings are the defaults, not an error: a library that has
         // never been tuned must still play [SPEC-DIR-158].
@@ -716,6 +804,9 @@ impl Director {
             next_token: 0,
             recording_tuning,
             artist_tuning,
+            defaults: DefaultTunings::default(),
+            derived_tuning,
+            assigned,
             artist_of,
             tag_artist,
             held,
@@ -802,6 +893,204 @@ impl Director {
     pub fn policy(&self) -> Policy {
         self.policy
     }
+    /// Weigh every value the listener never set on `d` rather than the
+    /// constants. For `playsim` only: the player never calls it, and a
+    /// Director left alone weighs exactly as before.
+    pub fn set_default_tunings(&mut self, d: DefaultTunings) {
+        self.defaults = d;
+    }
+    pub fn default_tunings(&self) -> DefaultTunings {
+        self.defaults
+    }
+    /// Every radio passage the Director holds, in load order.
+    pub fn entries(&self) -> impl Iterator<Item = &QueueEntry> {
+        self.rows.iter().map(|r| &r.entry)
+    }
+    /// Whether `passages.director_hold` keeps this passage out `[SPEC-HOLD-010]`.
+    pub fn is_held(&self, passage_id: i64) -> bool {
+        self.held.contains(&passage_id)
+    }
+    /// The artist a passage with no credited artist rotates as, from its
+    /// file's tag `[REQ-AND-315]`: normalised, as the Director groups it.
+    pub fn tag_artist(&self, passage_id: i64) -> Option<&str> {
+        self.tag_artist.get(&passage_id).map(|k| k.strip_prefix("tag:").unwrap_or(k))
+    }
+    /// What the listener set by hand for a passage: whether its recording has
+    /// any of the three values set, whether any artist it credits has, and the
+    /// recording's tuning as it is weighed now. `None` for a passage not held.
+    pub fn hand_tuning(&self, passage_id: i64) -> Option<(bool, bool, Tuning)> {
+        let row = self.row(passage_id)?;
+        let mbid = row.mbid.as_deref();
+        let recording = mbid.and_then(|m| self.recording_tuning.get(m)).is_some_and(SetTuning::is_set);
+        let artist = self
+            .artist_keys(mbid, passage_id)
+            .iter()
+            .any(|a| self.artist_tuning.get(a).is_some_and(SetTuning::is_set));
+        Some((recording, artist, self.recording_tuning_of(mbid)))
+    }
+
+    /// For every recording a radio passage carries that leaves any of the
+    /// three values unset: the `k` recordings nearest it by flavor distance
+    /// among those with all three set, and each value's mean over them, as
+    /// `rule` says. Those `k` are themselves radio recordings with flavor;
+    /// ties fall to the lower MBID, so a run is reproducible.
+    ///
+    /// Computes and returns; changes nothing. [`Director::set_derived_tunings`]
+    /// is what makes the weighing use them. A recording without flavor, or a
+    /// passage without a recording, is counted and keeps the defaults.
+    pub fn nearest_tuned(&self, k: usize, rule: NearestRule) -> NearestTunings {
+        self.nearest_tuned_where(k, rule, false)
+    }
+
+    /// As [`Director::nearest_tuned`], for only the recordings that hold no
+    /// derived value yet: what the player computes at each build, so a new
+    /// recording gets its values without the whole library being redone
+    /// `[SPEC-SSD-020]`.
+    pub fn nearest_tuned_missing(&self, k: usize, rule: NearestRule) -> NearestTunings {
+        self.nearest_tuned_where(k, rule, true)
+    }
+
+    fn nearest_tuned_where(&self, k: usize, rule: NearestRule, missing_only: bool) -> NearestTunings {
+        let carried: HashSet<&str> = self.rows.iter().filter_map(|r| r.mbid.as_deref()).collect();
+        let mut sources: Vec<(&str, &Flavor, Tuning)> = carried
+            .iter()
+            .filter_map(|m| {
+                let t = self.recording_tuning.get(*m)?;
+                let full = Tuning { rotation: t.rotation?, recovery: t.recovery?, restraint: t.restraint? };
+                Some((*m, self.flavor.get(m)?, full))
+            })
+            .collect();
+        sources.sort_by(|a, b| a.0.cmp(b.0));
+        // A recording counts as having a tuned artist if any passage carrying
+        // it rotates by one: the same credits `hand_tuning` reports.
+        let artist_tuned: HashSet<&str> = self
+            .rows
+            .iter()
+            .filter_map(|r| {
+                let m = r.mbid.as_deref()?;
+                self.artist_keys(Some(m), r.entry.passage_id)
+                    .iter()
+                    .any(|a| self.artist_tuning.get(a).is_some_and(SetTuning::is_set))
+                    .then_some(m)
+            })
+            .collect();
+        let rotation_lift = rule.untuned_artist_rotation.max(f64::MIN_POSITIVE).log10();
+        let mut targets: Vec<&str> = carried
+            .iter()
+            .copied()
+            .filter(|m| {
+                let t = self.recording_tuning.get(*m).copied().unwrap_or_default();
+                t.rotation.is_none() || t.recovery.is_none() || t.restraint.is_none()
+            })
+            .filter(|m| !missing_only || !(self.derived_tuning.contains_key(*m) || self.assigned.contains(*m)))
+            .collect();
+        targets.sort_unstable();
+        let mut out = NearestTunings {
+            sources: sources.len(),
+            no_recording: self.rows.iter().filter(|r| r.mbid.is_none()).count(),
+            ..Default::default()
+        };
+        if k == 0 || sources.is_empty() {
+            out.no_flavor = targets.len();
+            return out;
+        }
+        let schema = &self.flavor.schema;
+        let mut best: Vec<(f64, usize)> = Vec::with_capacity(k + 1);
+        for m in targets {
+            let Some(f) = self.flavor.get(m) else {
+                out.no_flavor += 1;
+                continue;
+            };
+            best.clear();
+            for (i, (_, sf, _)) in sources.iter().enumerate() {
+                let Some(d) = super::flavor::distance(schema, f, sf) else { continue };
+                if best.len() == k && d >= best[k - 1].0 {
+                    continue;
+                }
+                let at = best.partition_point(|b| b.0 <= d);
+                best.insert(at, (d, i));
+                best.truncate(k);
+            }
+            if best.is_empty() {
+                out.no_flavor += 1;
+                continue;
+            }
+            let w: Vec<f64> = best
+                .iter()
+                .map(|(d, _)| if rule.inverse_distance { 1.0 / d.max(NEAREST_FLOOR) } else { 1.0 })
+                .collect();
+            let total: f64 = w.iter().sum();
+            // `sign` says how a stored value reads on the panel: a time is
+            // 10^v hours, a preference is 10^-v times as often.
+            let mean = |g: fn(&Tuning) -> f64, sign: f64| {
+                let terms = best.iter().zip(&w).map(|((_, i), w)| (g(&sources[*i].2), w));
+                if rule.linear {
+                    sign * (terms.map(|(v, w)| w * 10f64.powf(sign * v)).sum::<f64>() / total).log10()
+                } else {
+                    terms.map(|(v, w)| w * v).sum::<f64>() / total
+                }
+            };
+            out.derived.push(NearestTuned {
+                mbid: m.to_string(),
+                tuning: Tuning {
+                    rotation: mean(|t| t.rotation, 1.0)
+                        + if artist_tuned.contains(m) { 0.0 } else { rotation_lift },
+                    recovery: mean(|t| t.recovery, 1.0),
+                    restraint: mean(|t| t.restraint, -1.0),
+                },
+                neighbours: best.iter().map(|(d, i)| (sources[*i].0.to_string(), *d)).collect(),
+            });
+        }
+        out
+    }
+
+    /// Weigh each recording in `d` on its derived tuning wherever the listener
+    /// set nothing, in place of the defaults, and forget any held before.
+    pub fn set_derived_tunings(&mut self, d: HashMap<String, Tuning>) {
+        self.derived_tuning = d;
+    }
+    /// As [`Director::set_derived_tunings`], keeping those already held.
+    pub fn add_derived_tunings(&mut self, d: impl IntoIterator<Item = (String, Tuning)>) {
+        self.derived_tuning.extend(d);
+    }
+    /// How many recordings hold a derived tuning.
+    pub fn derived_count(&self) -> usize {
+        self.derived_tuning.len()
+    }
+    /// The recordings a radio passage carries that leave a value unset and
+    /// hold no assignment yet: what arrived since the last recompute
+    /// `[SPEC-SSD-040]`. Sorted, so what is written is reproducible.
+    pub fn unassigned(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .rows
+            .iter()
+            .filter_map(|r| r.mbid.as_deref())
+            .collect::<HashSet<&str>>()
+            .into_iter()
+            .filter(|m| {
+                let t = self.recording_tuning.get(*m).copied().unwrap_or_default();
+                (t.rotation.is_none() || t.recovery.is_none() || t.restraint.is_none())
+                    && !self.derived_tuning.contains_key(*m)
+                    && !self.assigned.contains(*m)
+            })
+            .map(str::to_string)
+            .collect();
+        out.sort_unstable();
+        out
+    }
+    /// Note recordings as assigned without values: pinned to the defaults.
+    pub fn add_assigned(&mut self, mbids: impl IntoIterator<Item = String>) {
+        self.assigned.extend(mbids);
+    }
+    /// How many recordings have a value the listener set by hand
+    /// `[SPEC-SSD-020]`, held or not.
+    pub fn hand_rated_recordings(&self) -> usize {
+        self.recording_tuning.values().filter(|t| t.is_set()).count()
+    }
+    /// The derived tuning a recording is weighed on under its unset values.
+    pub fn derived_tuning(&self, mbid: &str) -> Option<Tuning> {
+        self.derived_tuning.get(mbid).copied()
+    }
     pub fn set_policy(&mut self, p: Policy) {
         self.policy = p;
     }
@@ -859,6 +1148,16 @@ impl Director {
         }
     }
 
+    /// A recording's tuning as it is weighed: its own values where set, the
+    /// current defaults where not.
+    fn recording_tuning_of(&self, mbid: Option<&str>) -> Tuning {
+        let base = mbid
+            .and_then(|m| self.derived_tuning.get(m))
+            .copied()
+            .unwrap_or(self.defaults.recording);
+        mbid.and_then(|m| self.recording_tuning.get(m)).map_or(base, |t| t.over(base))
+    }
+
     fn age(&self, map: &HashMap<String, i64>, key: &str, now: i64) -> Option<f64> {
         // A play stamped in the future -- clock skew, or a restored backup --
         // must read as "just played", not as a negative age that would sail
@@ -911,17 +1210,14 @@ impl Director {
                     return (&row.entry, Weighing::excluded(Exclusion::Held));
                 }
                 let mbid = row.mbid.as_deref();
-                let recording = mbid
-                    .and_then(|m| self.recording_tuning.get(m))
-                    .copied()
-                    .unwrap_or_else(Tuning::recording_defaults);
+                let recording = self.recording_tuning_of(mbid);
                 // Each credit on its own tuning and its own age. Relaxed, the
                 // ages go and the tunings stay: the fallback sets rotation
                 // aside, never the listener's restraint.
                 artist_buf.clear();
                 for a in self.artist_keys(mbid, row.entry.passage_id) {
                     artist_buf.push(ArtistCredit {
-                        tuning: self.artist_tuning.get(a).copied().unwrap_or_else(Tuning::artist_defaults),
+                        tuning: self.artist_tuning.get(a).map_or(self.defaults.artist, |t| t.over(self.defaults.artist)),
                         age_s: if relaxed { None } else { self.age(&self.artist_last_played, a, now) },
                     });
                 }
@@ -1909,6 +2205,41 @@ pub fn parse_switch(v: &str) -> Option<bool> {
 
 /// Like- and Dislike-Taste centroids `[SPEC-DIR-150]`.
 ///
+/// The similar-song values stored for this rule `[SPEC-SSD-030]`: none when the
+/// table is absent, which is a listener from before them, or holds another
+/// rule's, which the next build recomputes.
+fn load_similar_tunings(conn: &QualifyingConn, tag: &str) -> (HashMap<String, Tuning>, HashSet<String>) {
+    let mut values = HashMap::new();
+    let mut assigned = HashSet::new();
+    let read = conn.prepare("SELECT mbid, rotation, recovery, restraint, rule FROM listener_derived_tunings");
+    let mut stmt = match read {
+        Ok(s) => s,
+        Err(e) => {
+            optional_read("similar-song values", &e);
+            return (values, assigned);
+        }
+    };
+    let rows = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            Tuning { rotation: r.get(1)?, recovery: r.get(2)?, restraint: r.get(3)? },
+            r.get::<_, String>(4)?,
+        ))
+    });
+    match rows {
+        Ok(it) => {
+            for (mbid, t, rule) in it.flatten() {
+                if rule == tag {
+                    values.insert(mbid.clone(), t);
+                }
+                assigned.insert(mbid);
+            }
+        }
+        Err(e) => optional_read("similar-song values", &e),
+    }
+    (values, assigned)
+}
+
 /// Weighted centroids of the flavor of liked and disliked recordings. A
 /// negative weight is a dislike; its magnitude is how strongly. Returns
 /// `(like, dislike)`, either of which may be absent.
@@ -2776,6 +3107,112 @@ mod tests {
         let (_, a) = w.iter().find(|(e, _)| e.passage_id == 1).unwrap();
         assert_eq!(a.excluded, Some(Exclusion::RecordingRotationBlock),
                    "a 41-day rotation must still block a 10-day-old play");
+    }
+
+    /// `playsim` varies the defaults: an untuned recording moves with them, a
+    /// tuned value does not, and a value left NULL takes the new default, not
+    /// the constant it would have been folded to at load.
+    #[test]
+    fn changed_defaults_reach_only_what_was_never_set() {
+        let c = fixture();
+        c.execute("INSERT INTO listener_preferences VALUES ('recording','rec-a',1.0,NULL,NULL)", [])
+            .unwrap();
+        c.execute("INSERT INTO listener_preferences VALUES ('artist','art-3',NULL,NULL,0.5)", [])
+            .unwrap();
+        c.execute("INSERT INTO listener_preferences VALUES ('recording','rec-c',NULL,NULL,NULL)", [])
+            .unwrap();
+        for (p, mbid) in [(1, "rec-a"), (2, "rec-b")] {
+            c.execute("INSERT INTO listener_play_history VALUES (?1, ?2, ?1, ?3)",
+                      rusqlite::params![p, NOW - 10 * DAY, mbid]).unwrap();
+        }
+        let mut d = Director::load(&c).unwrap();
+        assert_eq!(d.default_tunings(), DefaultTunings::default(), "the constants until told");
+        let excluded = |d: &Director, p: i64| {
+            d.weigh_all(NOW).into_iter().find(|(e, _)| e.passage_id == p).unwrap().1.excluded
+        };
+        assert_eq!(excluded(&d, 2), None, "10 days is past the 4.2-day default rotation");
+
+        let mut moved = DefaultTunings::default();
+        moved.recording.rotation = 3.0; // 41 days
+        moved.recording.recovery = 0.5;
+        d.set_default_tunings(moved);
+        assert_eq!(excluded(&d, 2), Some(Exclusion::RecordingRotationBlock), "untuned moves");
+        assert_eq!(excluded(&d, 1), None, "its own 10-hour rotation stays");
+
+        let (rec, art, t) = d.hand_tuning(1).unwrap();
+        assert!(rec && !art);
+        assert_eq!((t.rotation, t.recovery), (1.0, 0.5), "NULL recovery takes the new default");
+        let (rec, art, _) = d.hand_tuning(3).unwrap();
+        assert!(!rec, "a row with nothing set is not hand rated");
+        assert!(art, "art-3's restraint is");
+    }
+
+    /// r7's linear recovery from r8 (10^3.0 h) and r9 (10^3.4 h).
+    fn t_linear_recovery() -> f64 {
+        ((1000.0 + 10f64.powf(3.4)) / 2.0).log10()
+    }
+
+    /// `nearest_tuned` averages the nearest fully tuned recordings by flavor,
+    /// and a derived tuning fills only what the listener left unset, without
+    /// ever counting as hand rated.
+    #[test]
+    fn nearest_tuned_fills_only_unset_values_from_flavor_neighbours() {
+        let c = reserve_library(10, &[]);
+        for (r, t) in [("r1", (1.0, 2.0, 0.0)), ("r8", (2.0, 3.0, 1.0)), ("r9", (3.0, 3.4, 2.0))] {
+            c.execute("INSERT INTO listener_preferences VALUES ('recording', ?1, ?2, ?3, ?4)",
+                      rusqlite::params![r, t.0, t.1, t.2]).unwrap();
+        }
+        c.execute("INSERT INTO listener_preferences VALUES ('recording','r6',NULL,NULL,0.5)", []).unwrap();
+        c.execute("DELETE FROM flavor WHERE subject_id = 'r10'", []).unwrap();
+        played(&c, 7, NOW - 10 * DAY);
+        let mut d = Director::load(&c).unwrap();
+
+        let found = d.nearest_tuned(2, NearestRule::default());
+        assert_eq!((found.sources, found.no_flavor, found.no_recording), (3, 1, 0));
+        let of = |m: &str| found.derived.iter().find(|n| n.mbid == m).unwrap().clone();
+        let r7 = of("r7");
+        assert_eq!(r7.neighbours.iter().map(|n| n.0.as_str()).collect::<Vec<_>>(), ["r8", "r9"]);
+        assert_eq!(r7.tuning, Tuning { rotation: 2.5, recovery: 3.2, restraint: 1.5 });
+        assert_eq!(of("r2").neighbours.iter().map(|n| n.0.as_str()).collect::<Vec<_>>(), ["r1", "r8"]);
+        assert!(found.derived.iter().all(|n| !["r1", "r8", "r9"].contains(&n.mbid.as_str())),
+                "a fully tuned recording derives nothing");
+
+        // r8 is half r9's distance from r7, so inverse weights are 2:1, and
+        // linear means are taken over 10^v hours and 10^-v "times as often".
+        let r7_by = |rule| d.nearest_tuned(2, rule).derived.into_iter().find(|n| n.mbid == "r7").unwrap().tuning;
+        // Flavor is stored as f32, so the 2:1 holds to about 1e-7.
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        let t = r7_by(NearestRule { inverse_distance: true, ..Default::default() });
+        assert!(near(t.rotation, 7.0 / 3.0) && near(t.restraint, 4.0 / 3.0), "{t:?}");
+        let t = r7_by(NearestRule { linear: true, ..Default::default() });
+        assert!(near(t.rotation, 550f64.log10()), "100 h and 1000 h average 550 h: {t:?}");
+        assert!(near(t.restraint, -(0.055f64.log10())), "0.1 and 0.01 as often average 0.055: {t:?}");
+        let t = r7_by(NearestRule { inverse_distance: true, linear: true, ..Default::default() });
+        assert!(near(t.rotation, 400f64.log10()), "(2*100 + 1000) / 3 = 400 h: {t:?}");
+        // Doubling the cooldown where no artist is tuned: a7 is not, a2 is.
+        c.execute("INSERT INTO listener_preferences VALUES ('artist','a2',NULL,NULL,0.3)", []).unwrap();
+        let d2 = Director::load(&c).unwrap();
+        let doubled = d2.nearest_tuned(2, NearestRule { linear: true, untuned_artist_rotation: 2.0, ..Default::default() });
+        let of2 = |m: &str| doubled.derived.iter().find(|n| n.mbid == m).unwrap().tuning;
+        assert!(near(of2("r7").rotation, 1100f64.log10()), "550 h doubled: {:?}", of2("r7"));
+        assert!(near(of2("r7").recovery, t_linear_recovery()), "recovery is not doubled");
+        assert!(near(of2("r2").rotation, 55f64.log10()), "a2 is tuned, so 10 h and 100 h stay 55 h");
+
+        let excluded = |d: &Director, p: i64| {
+            d.weigh_all(NOW).into_iter().find(|(e, _)| e.passage_id == p).unwrap().1.excluded
+        };
+        assert_eq!(excluded(&d, 7), None, "10 days is past the 4.2-day default");
+        d.set_derived_tunings(found.derived.iter().map(|n| (n.mbid.clone(), n.tuning)).collect());
+        assert_eq!(excluded(&d, 7), Some(Exclusion::RecordingRotationBlock), "10^2.5 h is 13 days");
+
+        let (rec, _, t) = d.hand_tuning(7).unwrap();
+        assert!(!rec, "a derived tuning is not hand rated");
+        assert_eq!(t, r7.tuning);
+        let (rec, _, t) = d.hand_tuning(6).unwrap();
+        assert!(rec);
+        assert_eq!(t.restraint, 0.5, "the listener's own value stays");
+        assert_eq!((t.rotation, t.recovery), (2.5, 3.2), "the unset two are derived");
+        assert_eq!(d.hand_tuning(10).unwrap().2, Tuning::recording_defaults(), "no flavor, the defaults");
     }
 
     #[test]

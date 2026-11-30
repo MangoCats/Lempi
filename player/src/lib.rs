@@ -173,6 +173,10 @@ pub mod catalogue_window;
 pub mod sink;
 pub mod session;
 
+/// Similar-song values: what a recording the listener left unset is weighed
+/// on, from the recordings nearest it by flavor [SPEC-SSD-010].
+pub mod similar;
+
 /// Each player reads its own audio back [GDE-INT-130].
 pub mod scrub;
 

@@ -101,6 +101,9 @@ LISTENER_TABLES = [
     # 2026-11-12: the listener's, because the player cannot write the
     # catalogue, where the imported `lyrics` stay.
     "passage_lyrics",
+    # Similar-song values [SPEC-SSD-030], 2026-11-30: each node's own and
+    # derived, made by the player on open.
+    "listener_derived_tunings",
 ]
 BOTH = ["schema_meta"]
 

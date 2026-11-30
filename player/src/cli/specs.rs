@@ -318,6 +318,89 @@ pub mod seasonsim {
     };
 }
 
+/// A long run of the real Director, every play kept for reports `[GDE-SIM-010]`.
+pub mod playsim {
+    use super::common;
+    use crate::cli::{Cli, Opt};
+
+    pub const LISTENER: Opt = common::LISTENER
+        .saying("the listener database, a copy made by SQLite's backup: nothing is written to it")
+        .needed()
+        .bootstrap();
+    pub const LIBRARY: Opt = common::LIBRARY.needed().short("lib").bootstrap();
+    pub const OUT: Opt = Opt::text("--out", "PATH", "the results database; each run is added to it")
+        .needed()
+        .short("o")
+        .not_from_env();
+    pub const LABEL: Opt = Opt::text("--label", "TEXT", "a name for this run in the reports").short("lab");
+    pub const FROM: Opt =
+        Opt::text("--from", "YYYY-MM-DD", "the local day the run starts, at midnight; today if absent")
+            .short("f");
+    pub const DAYS: Opt = Opt::int("--days", "N", "how many days to run").or("365").short("n");
+    pub const SEED: Opt = common::SEED.or("1");
+    /// Not `--reserve`: `seasonsim`'s means `on|off|both`, and one long name
+    /// means one thing across the crate `[GDE-CLI-070]`.
+    pub const CHRISTMAS: Opt =
+        Opt::text("--christmas", "on|off|player", "the Christmas reserve; `player` reads the copy's switch")
+            .or("player")
+            .short("c");
+    pub const REC_ROTATION: Opt =
+        Opt::real("--rec-rotation", "V", "default rotation for a recording never tuned, log10 hours (2.0)").short("rro");
+    pub const REC_RECOVERY: Opt =
+        Opt::real("--rec-recovery", "V", "default recovery for a recording never tuned, log10 hours (2.6)").short("rrc");
+    pub const REC_RESTRAINT: Opt =
+        Opt::real("--rec-restraint", "V", "default restraint for a recording never tuned (0.0)").short("rrs");
+    pub const ART_ROTATION: Opt =
+        Opt::real("--art-rotation", "V", "default rotation for an artist never tuned, log10 hours (1.0)").short("aro");
+    pub const ART_RECOVERY: Opt =
+        Opt::real("--art-recovery", "V", "default recovery for an artist never tuned, log10 hours (1.0)").short("arc");
+    pub const ART_RESTRAINT: Opt =
+        Opt::real("--art-restraint", "V", "default restraint for an artist never tuned (0.0)").short("ars");
+    pub const NEAREST: Opt = Opt::int(
+        "--nearest",
+        "K",
+        "fill a recording's unset values from its K nearest fully tuned recordings by flavor; 0 is off",
+    )
+    .or("0")
+    .short("k");
+    pub const NEAREST_WEIGHT: Opt = Opt::text(
+        "--nearest-weight",
+        "equal|inverse",
+        "with --nearest, weigh neighbours equally or by 1/distance",
+    )
+    .or("equal")
+    .short("w");
+    pub const NEAREST_MEAN: Opt = Opt::text(
+        "--nearest-mean",
+        "log|linear",
+        "with --nearest, average on the stored log scale or in hours and times-as-often",
+    )
+    .or("log")
+    .short("m");
+    pub const UNTUNED_ARTIST_COOLDOWN: Opt = Opt::real(
+        "--untuned-artist-cooldown",
+        "X",
+        "with --nearest, multiply a derived cooldown's time by X where no artist is tuned (1)",
+    )
+    .short("u");
+
+    pub const SPEC: Cli = Cli {
+        program: "playsim",
+        summary: "run the real Director for a year over a copy of a pair, and keep every play for reports",
+        opts: &[
+            LISTENER, LIBRARY, OUT, LABEL, FROM, DAYS, SEED, CHRISTMAS, REC_ROTATION, REC_RECOVERY,
+            REC_RESTRAINT, ART_ROTATION, ART_RECOVERY, ART_RESTRAINT, NEAREST, NEAREST_WEIGHT, NEAREST_MEAN,
+            UNTUNED_ARTIST_COOLDOWN,
+        ],
+        notes: &[
+            "Each pick is taken at its start, played whole, and stamped as a play; nothing is skipped.",
+            "Nothing is written to the pair. Report with tools/simreport.py.",
+            "The six default values replace the player's only where the listener set nothing.",
+            "With --nearest, a recording with flavor takes its neighbours' means before the defaults.",
+        ],
+    };
+}
+
 /// What flavor distance does on a real library `[SPEC-FD-070]`.
 pub mod flavorcheck {
     use super::common;
@@ -737,6 +820,7 @@ pub const ALL: &[&Cli] = &[
     &memcheck::SPEC,
     &dircheck::SPEC,
     &seasonsim::SPEC,
+    &playsim::SPEC,
     &flavorcheck::SPEC,
     &tagscan::SPEC,
     &relink::SPEC,

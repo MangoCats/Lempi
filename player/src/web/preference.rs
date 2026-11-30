@@ -28,6 +28,13 @@ struct PreferenceView {
     recovery: Option<f64>,
     restraint: Option<f64>,
     defaults: Defaults,
+    /// Where `defaults` came from `[SPEC-SSD-070]`: `"similar"` when they are
+    /// this recording's similar-song values, the mean of `similar_from`
+    /// recordings rated by hand; `"constant"` when they are the player's own.
+    /// Either way nothing here was set by hand: that is `rotation` and the
+    /// rest, `null` where unset.
+    defaults_from: &'static str,
+    similar_from: usize,
     /// Title, artist and album, so the panel's own heading names the
     /// recording the same way wherever it was opened from `[SPEC-PREF-090]`.
     subject: crate::db::SubjectNaming,
@@ -81,11 +88,19 @@ pub(super) async fn get_preference(
         // rotation. The heading falls back to whatever the caller passed.
         let subject = store.subject_naming(&kind, &id).unwrap_or_default();
         let passage_uid = if kind == "recording" { store.recording_passage(&id) } else { None };
+        let rule = crate::director::library::NearestRule::SIMILAR.tag(crate::director::library::SIMILAR_K);
+        let similar = if kind == "recording" { store.similar_tuning(&id, &rule) } else { None };
+        let (defaults, defaults_from, similar_from) = match similar {
+            Some((t, n)) => (Defaults { rotation: t.rotation, recovery: t.recovery, restraint: t.restraint }, "similar", n),
+            None => (defaults_for(&kind), "constant", 0),
+        };
         Ok::<_, String>(PreferenceView {
             rotation: row.rotation,
             recovery: row.recovery,
             restraint: row.restraint,
-            defaults: defaults_for(&kind),
+            defaults,
+            defaults_from,
+            similar_from,
             subject,
             passage_uid,
             specials,
