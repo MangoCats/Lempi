@@ -2181,10 +2181,18 @@ def main() -> int:
     # was a relative folder named `~`: 33 albums filed inside the repository,
     # and 235 library rows naming them that way, 2026-11-03 to 11-05
     # [SPEC-NAM-070].
-    STATE["roots"] = [os.path.abspath(os.path.expanduser(r)) for r in args.root]
+    # Nor whitespace at either end: a `--root` ending in a CR, from a CRLF line a
+    # launcher read back, was a folder that does not exist on every restart
+    # from 2026-11-20 to 12-01, and this warning printed it invisibly. No
+    # Windows folder name ends in one; trimmed, and said, never silently.
+    STATE["roots"] = []
+    for given in args.root:
+        if given != given.strip():
+            print(f"NOTE: --root {given!r} trimmed to {given.strip()!r}", file=sys.stderr)
+        STATE["roots"].append(os.path.abspath(os.path.expanduser(given.strip())))
     for r in STATE["roots"]:
         if not os.path.isdir(r):
-            print(f"WARNING: audio root {r} is not a folder; a CD rip will not be added until it is", file=sys.stderr)
+            print(f"WARNING: audio root {r!r} is not a folder; a CD rip will not be added until it is", file=sys.stderr)
     # Beside the library, named after it, exactly as the id-check sidecar is.
     sidecar = os.path.splitext(STATE["path"])[0] + ".console.db"
     STATE["jobs"] = jobmod.Runner(STATE["path"], sidecar, roots=STATE["roots"])

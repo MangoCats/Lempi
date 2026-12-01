@@ -70,7 +70,13 @@ CPORT=${VIPUNEN_PORT:-$DEFAULT_CONSOLE_PORT}
 LOG="$ROOT/data/vipunen-console.log"
 
 # A JSON field of stdin, by a Python expression over `d`; empty when absent.
+# Lines end in a bare LF. Windows Python's stdout ends them CRLF; `$(...)` in
+# Git Bash drops the CR, but `mapfile -t` keeps it, so from 2026-11-20 every
+# console this script restarted had `--root "...\Music<CR>"` -- a folder that
+# does not exist, and a CD rip refused at "add" until 2026-12-01. Each restart
+# would have added one more CR, reading the last one's roots back.
 json() { python -I -c "import json, sys
+sys.stdout.reconfigure(newline='\n')
 try:
     d = json.load(sys.stdin)
 except ValueError:
@@ -162,6 +168,12 @@ if [ "$DO_CONSOLE" = 1 ]; then
     head_sha=$(cd "$ROOT" && git rev-parse --short HEAD 2>/dev/null || echo unknown)
     say "the console is up: pid $new_pid, http://127.0.0.1:$CPORT/, $built" \
         "$([ "$built" = "$head_sha" ] && echo "(HEAD)" || echo "(WARNING: HEAD is $head_sha)")"
+    # The roots it took, as it reports them, each checked here: a root that is
+    # not a folder was a warning in a log nobody reads for nine days.
+    mapfile -t NEW_ROOTS < <(echo "$NEW" | json 'd.get("roots") or []')
+    for r in "${NEW_ROOTS[@]}"; do
+        [ -d "$r" ] || say "WARNING: the console's music folder $(printf '%q' "$r") is not a folder -- a CD rip will not be added" >&2
+    done
     # What the .bat asked first, said here last: whether the hub needs attention.
     hub=$(cd "$ROOT" && python tools/star_sync.py fleet/star-plan.json status 2>&1 | grep '^RESULT' | tail -1)
     [ -z "$hub" ] || say "hub: ${hub#RESULT }"
