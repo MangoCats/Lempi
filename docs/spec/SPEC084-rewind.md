@@ -71,7 +71,7 @@ An echo master that rewinds needs nothing new from its followers. To them it loo
 
 ## 7. Where the control is
 
-**`[SPEC-REW-070]` A Rew button sits leftmost among the transport buttons of every skin, in their style.** In the Lempi and MuLibPlay skins it is labelled `Rew`. In the WinAmp skin it is a left-pointing triangle. The snapshot carries `rewind { available, reason, next_kind, next_id }`, and the Lempi skin's Play History panel marks the row the next press will play with ⟲. The other two skins have no history panel.
+**`[SPEC-REW-070]` A Rew button sits leftmost among the transport buttons of every skin, in their style.** In the Lempi and MuLibPlay skins it is labelled `Rew`. In the WinAmp skin it is two left-pointing triangles, Skip's icon reversed. The snapshot carries `rewind { available, reason, next_kind, next_id }`, and the Lempi skin's Play History panel marks the row the next press will play with ⟲. The other two skins have no history panel.
 
 The route is `POST /command/rew`, beside Skip's. It answers 202 rather than Skip's 204, because the press is only asked for there: the playback thread resolves the history row against the library, and refuses the press if Rew is disabled. The phone's Transport `Rewind` asks the same way (`host::Player::rewind`).
 
