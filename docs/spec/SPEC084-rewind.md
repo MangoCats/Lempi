@@ -27,6 +27,8 @@ A press before a resumed passage has sounded uses up its resume point `[REQ-AUD-
 
 The list is ordered newest first by when the row was written. Rows store whole seconds, so ties are broken explicitly. A skip sorts before a play with the same second, because a play row is written at the play threshold, at least six seconds before its passage can depart. Within one table the higher row id sorts first. The panel uses the same order, so its marker `[SPEC-REW-070]` cannot sit on a neighbouring row.
 
+Rewind reads the two tables separately and merges them. It does not sort their union. *Measured on lempi02w 2026-12-02, 44,083 rows:* the union took 311 ms to return 64 rows, and the player runs that read on its playback thread at every change of queue. Read separately, the plays walk their `played_at` index: 4.2 ms, and the same rows.
+
 Rewind cannot reach a passage that left no row. That is a passage heard with tempo, pitch or a loop that left before the threshold, which counts as neither a play nor a skip `[SPEC-TPL-015]`. It is also a passage handed to another backend `[SPEC-BK-065]`, and one passed over by a skip before it was heard. Each node keeps its own history `[REQ-PD-113]`, so Rewind never reaches a passage played on another node.
 
 ## 3. The pointer

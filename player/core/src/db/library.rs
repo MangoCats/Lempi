@@ -2861,34 +2861,48 @@ impl Library {
     /// would put the marker on a row Rewind does not play. Only what choosing
     /// needs is read: which row, and which passage.
     pub fn rewind_rows(&self, after: Option<&HistKey>, limit: i64) -> Result<Vec<HistRow>, DbError> {
-        // Strictly after the key in `HIST_ORDER`: older, or the same second
-        // and later in the tiebreak.
+        // **Each table on its own, merged here, never one sorted union.**
+        // The union sorted every row of both to hand back 64: measured on
+        // lempi02w 2026-12-02, 44,083 rows, **311 ms** a call, on the
+        // playback thread, at every change of queue. Apart, the plays walk
+        // `listener_play_time` and stop at the limit -- **4.2 ms**, the same
+        // rows -- and the skips are a few hundred. Each is strictly after the
+        // key in `HIST_ORDER`, its own rank standing in for the union's.
         let (at, rank, id) = after.map_or((i64::MAX, -1, i64::MAX), |k| (k.at, k.kind.rank(), k.row_id));
-        let sql = format!(
-            "SELECT at, kind, row_id, passage_uid \
-               FROM (SELECT played_at AS at, 'play' AS kind, 1 AS rank, play_id AS row_id, passage_uid \
-                       FROM listener_play_history \
-                     UNION ALL \
-                     SELECT rejected_at AS at, 'skip' AS kind, 0 AS rank, rejection_id AS row_id, passage_uid \
-                       FROM listener_rejections WHERE kind = 'skip') u \
-              WHERE at < ?1 OR (at = ?1 AND (rank > ?2 OR (rank = ?2 AND row_id < ?3))) \
-              ORDER BY {HIST_ORDER} LIMIT ?4"
-        );
-        let mut st = self.conn.prepare(&sql).map_err(DbError::query)?;
-        let rows = st
-            .query_map(rusqlite::params![at, rank, id, limit], |r| {
-                let kind: String = r.get(1)?;
-                Ok(HistRow {
-                    key: HistKey {
-                        at: r.get(0)?,
-                        kind: if kind == "skip" { HistKind::Skip } else { HistKind::Play },
-                        row_id: r.get(2)?,
-                    },
-                    passage_uid: r.get::<_, Option<String>>(3)?.and_then(|u| PassageUid::parse(&u)),
+        let read = |sql: &str, kind: HistKind| -> Result<Vec<HistRow>, DbError> {
+            let mut st = self.conn.prepare(sql).map_err(DbError::query)?;
+            let rows = st
+                .query_map(rusqlite::params![at, rank, id, kind.rank(), limit], |r| {
+                    Ok(HistRow {
+                        key: HistKey { at: r.get(0)?, kind, row_id: r.get(1)? },
+                        passage_uid: r.get::<_, Option<String>>(2)?.as_deref().and_then(PassageUid::parse),
+                    })
                 })
-            })
-            .map_err(DbError::query)?;
-        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(DbError::query)
+                .map_err(DbError::query)?;
+            rows.collect::<rusqlite::Result<Vec<_>>>().map_err(DbError::query)
+        };
+        let mut rows = read(
+            "SELECT played_at, play_id, passage_uid FROM listener_play_history \
+              WHERE played_at < ?1 OR (played_at = ?1 AND (?4 > ?2 OR (?4 = ?2 AND play_id < ?3))) \
+              ORDER BY played_at DESC, play_id DESC LIMIT ?5",
+            HistKind::Play,
+        )?;
+        rows.extend(read(
+            "SELECT rejected_at, rejection_id, passage_uid FROM listener_rejections \
+              WHERE kind = 'skip' \
+                AND (rejected_at < ?1 OR (rejected_at = ?1 AND (?4 > ?2 OR (?4 = ?2 AND rejection_id < ?3)))) \
+              ORDER BY rejected_at DESC, rejection_id DESC LIMIT ?5",
+            HistKind::Skip,
+        )?);
+        // `HIST_ORDER`: newest first, a skip before a play in one second,
+        // the higher id first within a table.
+        rows.sort_by(|a, b| {
+            b.key.at.cmp(&a.key.at)
+                .then(a.key.kind.rank().cmp(&b.key.kind.rank()))
+                .then(b.key.row_id.cmp(&a.key.row_id))
+        });
+        rows.truncate(usize::try_from(limit).unwrap_or(0));
+        Ok(rows)
     }
 
     /// How many rows [`play_history`](Self::play_history) has to page through,
