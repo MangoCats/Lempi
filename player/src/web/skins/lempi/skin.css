@@ -64,6 +64,9 @@
      invert them, and the transport's state is legible elsewhere on the page. */
   [data-cmd].acked { background: var(--fg); color: var(--bg); border-color: var(--fg); }
   [data-cmd].failed { background: #9b2226; color: #fff; border-color: #9b2226; }
+  /* Rew with nothing to go back to [SPEC-REW-060]. */
+  [data-cmd]:disabled { opacity: .4; cursor: default; }
+  [data-cmd]:disabled:hover { border-color: var(--line); }
   /* Two equal columns, so Underruns starts exactly at the half-way point
      however wide the page is. */
   .status { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem 1rem;
@@ -316,6 +319,10 @@ body:has(#panel-history:not([hidden])) main {
 #histtable td:nth-child(5) { text-align: right; font-variant-numeric: tabular-nums;
                              white-space: nowrap; }
 #histtable tr.empty td { text-align: center; color: var(--dim); padding: 1.5rem 0; }
+/* The row the next Rew plays [SPEC-REW-070]: a ⟲ before its time, the mark
+   itself in ink so it reads against the dimmed column. */
+#histtable tr.rew-next td:first-child::before { content: "\27F2\00A0"; color: var(--fg); }
+#histtable tr.rew-next td { background: color-mix(in srgb, var(--fg) 6%, transparent); }
 /* Result carries its own word as well as its colour `[REQ-VIS-250]`, the same
    reasoning as the speaker states above -- colour is a second channel, not
    the only one. Second-to-last now that the flag column sits after it. */

@@ -77,6 +77,9 @@ body { background: #101014; color: #d8d8dc;
   width: 26px; height: 22px; cursor: pointer; padding: 0;
 }
 .wa button:active { border-color: var(--bevel-lo) var(--bevel-hi) var(--bevel-hi) var(--bevel-lo); }
+/* Rew with nothing to go back to [SPEC-REW-060]: greyed, its bevel kept. */
+.wa button[data-cmd]:disabled { color: #6a6a70; cursor: default; }
+.wa button[data-cmd]:disabled:active { border-color: var(--bevel-hi) var(--bevel-lo) var(--bevel-lo) var(--bevel-hi); }
 
 .wa input[type=range] {
   -webkit-appearance: none; appearance: none; height: 14px;

@@ -182,6 +182,11 @@ impl Engine {
             // not stop, it moved to the other backend `[SPEC-BK-065]`. Taken
             // rather than read, so it covers exactly one departure.
             let handoff = std::mem::take(&mut self.handing_over);
+            // Taken off the air by a rewind, to be played again: not
+            // declined, and not a departure the Rewind pointer counts
+            // `[SPEC-REW-050]`. Taken, like the handoff, so it covers only
+            // the departure it was set for.
+            let rewound = self.rewound_from.take().is_some_and(|p| Some(p) == self.head);
             // What was heard of it after the last sample this saw: its tail,
             // read by the device since, up to where it ended or was overtaken.
             if let (Some(admitted), Some(from), Some(read)) =
@@ -202,6 +207,11 @@ impl Engine {
                         if let Some(play_id) = self.pending_play_id.take() {
                             self.write_finish(play_id, self.heard_ms.min(self.head_span_ms));
                         }
+                    } else if rewound {
+                        tracing::info!(
+                            "passage {prev} left for a rewind and is queued to play again: \
+                             neither a play nor a skip"
+                        );
                     } else if self.head_warped {
                         // Short of the threshold because the warped part is
                         // never credited, not because it was turned down: a
@@ -225,6 +235,12 @@ impl Engine {
                             Some(self.heard_ms),
                             Some(self.head_span_ms),
                         );
+                    }
+                    // Finished or skipped, whatever it earned: the Rewind
+                    // pointer goes back to the top `[SPEC-REW-030]`. After the
+                    // row above, so the top it goes back to includes it.
+                    if !rewound {
+                        self.outcomes.push(crate::playback::Outcome::Departed { passage: prev });
                     }
                 }
             }

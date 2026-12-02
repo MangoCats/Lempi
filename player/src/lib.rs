@@ -188,6 +188,7 @@ pub mod switch;
 pub mod tags;
 pub mod web;
 pub mod resample;
+pub mod rewind;
 pub mod scrobble;
 pub mod stretch;
 
@@ -196,6 +197,21 @@ pub mod stretch;
 /// Sized from McRhythm's measured design `[GDE-MCR-020]`: 44100 * 2ch * 4 bytes
 /// * 15 s = 5.29 MB, against a =<150 MB total-process target `[REQ-HW-100]`.
 pub const BUFFER_FRAMES: usize = 44_100 * 15;
+
+/// How much of a rewound passage is decoded before the cut into it, in ms
+/// `[SPEC-REW-040]`. A passage prepared as the next one arrives full; a
+/// rewound one is opened when the button is pressed, and the cut waits for
+/// this much so it starts as smoothly as a skip does.
+pub const REWIND_READY_MS: u64 = 1_500;
+
+/// The longest the cut waits for that, in ms `[SPEC-REW-040]`. A press must
+/// never sit unanswered on a slow card; past this it cuts with what it has,
+/// and says so.
+pub const REWIND_WAIT_MAX_MS: u64 = 3_000;
+
+/// A queue this long disables Rewind `[SPEC-REW-060]`: the maintainer's limit,
+/// and what bounds a run of presses.
+pub const REWIND_QUEUE_LIMIT: usize = 100;
 
 /// How much of the queue a display is sent.
 ///

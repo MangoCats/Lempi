@@ -164,6 +164,15 @@ pub struct Controls {
     /// on air, rather than moving the next one (review O-01).
     pub seek_requested: Option<(Option<i64>, u64)>,
 
+    /// Rew pressed `[SPEC-REW-010]`: the web route and the phone set it, and
+    /// the playback thread takes it -- it alone holds the backend, and the
+    /// history row has to be resolved against the library before the engine
+    /// can be handed anything.
+    pub rewind_requested: bool,
+    /// Whether Rew can be pressed now, why not, and which history row it
+    /// plays next `[SPEC-REW-060]`, `[SPEC-REW-070]`.
+    pub rewind: crate::rewind::RewindView,
+
     /// A request to change sides. The same intent-cell pattern as
     /// `reload_requested`, and for the same reason: the backends are not `Sync`
     /// and the browser cannot reach them.
@@ -409,6 +418,9 @@ pub struct Session {
     /// without `--write` -- keeps everything it hears, since no build will
     /// ever read it otherwise.
     history_written: bool,
+    /// Passages finished or skipped this session, for the Rewind pointer
+    /// `[SPEC-REW-030]`.
+    departures: u64,
     /// The player's, or a follower's beside it `[SPEC-DIR-109]`.
     role: Role,
     /// What a follower last read of the listener file.
@@ -598,6 +610,7 @@ impl Session {
             utc_published: false,
             heard: Vec::new(),
             history_written: role.writes(),
+            departures: 0,
             role,
             followed: Followed::default(),
         })
@@ -1020,9 +1033,19 @@ impl Session {
                         self.keep_heard(Heard::Rejected { kind, mbid, at });
                     }
                 }
+                // Counted, for the Rewind pointer to go back to the top by
+                // `[SPEC-REW-030]`; nothing here has a use for it.
+                Outcome::Departed { .. } => self.departures += 1,
             }
         }
         self.settle_unseen(&*engine);
+    }
+
+    /// How many passages have finished or been skipped since this session
+    /// began `[SPEC-REW-030]`. A count rather than an event, so a reader that
+    /// looks only now and then still sees that one happened.
+    pub fn departures(&self) -> u64 {
+        self.departures
     }
 
     /// Settle, as played, the marks of a passage gone from sight for

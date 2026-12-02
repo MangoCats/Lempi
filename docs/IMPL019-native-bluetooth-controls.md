@@ -75,7 +75,7 @@ BlueZ creates the AVRCP `uinput` keyboard node only when an audio profile connec
 | **Skip** | `KEY_NEXTSONG` (163), `KEY_FORWARD` (159) | Dispatches `Command::Skip` |
 | **Previous / Back** | `KEY_PREVIOUSSONG` (165), `KEY_BACK` (158) | Explicit no-op (`None`), logged at trace level `[PI3-ROCKER-010]` |
 
-Lempi playback has no "previous track" or "stopped" state (`[REQ-AUD-142]`). Mapping Previous/Back to a no-op honours the architectural invariant while preventing unexpected errors on car adapters with physical `<<` buttons.
+Mapping Previous/Back to a no-op prevents unexpected errors on car adapters with physical `<<` buttons. *Corrected 2026-12-02:* this paragraph used to say that Lempi has no "previous track", citing `[REQ-AUD-142]`. That requirement only says playback has two states, playing and paused. Lempi has had Rewind since 2026-12-02 [SPEC084](spec/SPEC084-rewind.md). On the appliances these keys still do not reach it, by the maintainer's choice `[SPEC-REW-085]`. With no Wi-Fi link, Previous asks for the access point instead (`avrcp.rs`).
 
 ---
 

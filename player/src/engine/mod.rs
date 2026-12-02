@@ -697,6 +697,17 @@ pub struct Engine {
     /// Set only while a handoff's fade is running, so the departing head is
     /// not written down as a rejection `[SPEC-BK-065]`.
     handing_over: bool,
+    /// Rewind targets waiting at the front of the queue to be cut into, by
+    /// qid, oldest press first `[SPEC-REW-045]`. The last is the one the cut
+    /// plays; the rest stay queued in front of the passage interrupted.
+    rewind_staged: Vec<u64>,
+    /// When the first of them was asked for, so the wait for a smooth start
+    /// has a limit `[SPEC-REW-040]`.
+    rewind_asked: Option<Instant>,
+    /// The passage a rewind took off the air. Its departure is neither a play
+    /// nor a skip, and returns no pointer to the top `[SPEC-REW-050]`. A
+    /// latch, taken at the departure it was set for, as `handing_over` is.
+    rewound_from: Option<i64>,
 
     /// A passage arriving mid-play whose play another backend has already
     /// recorded. Judged as recorded the moment it becomes the head, so it
@@ -891,6 +902,9 @@ impl Engine {
             pending_resume: None,
             last_save: Instant::now(),
             handing_over: false,
+            rewind_staged: Vec::new(),
+            rewind_asked: None,
+            rewound_from: None,
             counted_elsewhere: None,
             heard_ms: 0,
             heard_from: None,
@@ -974,6 +988,8 @@ impl Engine {
         // Producers run in BOTH states. Pausing stops the consumer only, so
         // buffers stay full and resuming does not re-incur a fill.
         self.top_up_decoders();
+        // After the top-up, which is what it waits on `[SPEC-REW-040]`.
+        self.rewind_due();
         // Submitting while paused would be audible -- the callback drains
         // continuously -- so only the consumer side is gated.
         // Nothing audible means nothing advances. Mixing on into a failed or
@@ -1460,6 +1476,26 @@ impl Engine {
     /// incoming one rises from `skip_lead_ms`, the two overlapping for the
     /// difference.
     fn skip(&mut self) {
+        self.skip_with(false);
+    }
+
+    /// `skip`, and for a rewind `[SPEC-REW-010]`: `requeued` says the
+    /// passages leaving have already been put back in the queue, so one not
+    /// yet heard is not dropped as a skip drops it, and the cut happens even
+    /// when the mixer has finished with what is heard -- the ring still holds
+    /// its tail, and a rewind must not wait for it.
+    fn skip_with(&mut self, requeued: bool) {
+        // **A skip, or a Play Now, supersedes a rewind still waiting**
+        // `[SPEC-REW-040]`. Its hold on admission would otherwise stop this
+        // very skip admitting anything, and the listener would hear the fade
+        // and then nothing. The staged passage stays at the front of the
+        // queue, so a skip lands on it -- the person asked for it a moment
+        // ago -- and nothing interrupted is put back, because nothing was.
+        if !requeued && !self.rewind_staged.is_empty() {
+            tracing::info!("rewind: superseded by a skip before it cut");
+            self.rewind_staged.clear();
+            self.rewind_asked = None;
+        }
         // The ring is cut `[REQ-AUD-158]`, so frames already counted were
         // never heard and no anchor may be compared across this.
         self.echo.basis.void(crate::echo::Voided::Skip);
@@ -1493,7 +1529,7 @@ impl Engine {
         // only one of them is superseded by a new plan.
         self.echo.next_shift_ms = 0;
         self.echo.gap_frames = 0;
-        if self.live.is_empty() {
+        if self.live.is_empty() && !(requeued && self.shown.is_some()) {
             return;
         }
         let is_shutdown = self.queue.peek().is_some_and(|e| e.is_shutdown);
@@ -1534,7 +1570,11 @@ impl Engine {
                 .collect();
             for (admitted, passage) in unheard {
                 self.timeline.forget(admitted);
-                self.dropped.push(passage);
+                // A rewind put it back in the queue, mark and all
+                // `[SPEC-REW-050]`.
+                if !requeued {
+                    self.dropped.push(passage);
+                }
             }
         }
         self.depart_all();
@@ -1809,6 +1849,117 @@ impl Engine {
         true
     }
 
+    /// Stage a passage from the history to be cut into `[SPEC-REW-010]`.
+    ///
+    /// To the front of the queue, where `prepare_next` opens it and
+    /// `top_up_decoders` fills it exactly as it would the next passage;
+    /// `rewind_due` cuts once enough is decoded `[SPEC-REW-040]`. A press
+    /// while an earlier one waits goes in front of it, so the cut plays the
+    /// newest and the earlier stay queued behind it in the order they first
+    /// played `[SPEC-REW-045]`.
+    ///
+    /// The caller resolves the history row against the library and hands over
+    /// a whole `QueueEntry`, as `PlayNow` and `EchoStartAt` do: the engine owns
+    /// no library.
+    pub fn rewind(&mut self, entry: QueueEntry) {
+        tracing::info!("rewind: staging passage {} to cut into", entry.passage_id);
+        // **A resume point not yet spent belongs to the passage this
+        // interrupts**, and the first admission takes it whatever is
+        // admitted: left here, the rewound passage would open at it. The
+        // resumed passage plays again from its start, as any interrupted
+        // one does `[SPEC-REW-010]`. Found on the desktop 2026-12-02.
+        if let Some(ms) = self.pending_resume.take() {
+            tracing::info!("rewind: before the resumed passage sounded; it will start again from 0, not {ms} ms");
+        }
+        self.note_people_picks([&entry]);
+        self.queue.push_front(entry);
+        if let Some(qid) = self.queue.peek().map(|e| e.qid) {
+            self.rewind_staged.push(qid);
+        }
+        self.rewind_asked.get_or_insert_with(Instant::now);
+        self.queue_edited = true;
+    }
+
+    /// Whether a rewind is waiting to cut. Natural admission is held while one
+    /// is, so the passage it waits on cannot slip in by crossfade and leave the
+    /// interrupted one unqueued `[SPEC-REW-040]`.
+    fn rewind_waiting(&self) -> bool {
+        !self.rewind_staged.is_empty()
+    }
+
+    /// Cut into a staged rewind once it can start smoothly `[SPEC-REW-040]`.
+    fn rewind_due(&mut self) {
+        let Some(&latest) = self.rewind_staged.last() else { return };
+        // Gone from the head: it could not be opened and was dropped
+        // `[REQ-PD-112]`, or someone took it out. Nothing to cut into, and the
+        // music already sounding is not interrupted for it.
+        if self.queue.peek().map(|e| e.qid) != Some(latest) {
+            tracing::warn!("rewind: the staged passage is no longer next (it could not be opened, or was taken out); nothing cut");
+            self.rewind_staged.clear();
+            self.rewind_asked = None;
+            return;
+        }
+        // Nothing on air to interrupt: admission starts it as it starts any
+        // passage, once the hold is lifted.
+        if self.live.is_empty() && self.shown.is_none() {
+            self.rewind_staged.clear();
+            self.rewind_asked = None;
+            return;
+        }
+        let want_ms = crate::REWIND_READY_MS.min(self.queue.peek().map_or(0, |e| e.duration_ms()));
+        let (have_ms, whole) = self
+            .ready
+            .as_ref()
+            .filter(|l| l.entry.qid == latest)
+            .map_or((0, false), |l| {
+                let frames = (l.stream.ring.len() / l.stream.channels.max(1)) as u64;
+                (frames * 1000 / self.out_rate.max(1) as u64, l.stream.finished)
+            });
+        let waited_ms = self.rewind_asked.map_or(0, |t| t.elapsed().as_millis() as u64);
+        let ready = whole || have_ms >= want_ms;
+        if !ready && waited_ms < crate::REWIND_WAIT_MAX_MS {
+            return;
+        }
+        if ready {
+            tracing::info!("rewind: {have_ms} ms decoded after {waited_ms} ms; cutting");
+        } else {
+            // Said, so a slow card shows here rather than as a press that
+            // seemed to do nothing for three seconds.
+            tracing::warn!("rewind: cutting after {waited_ms} ms with only {have_ms} ms of {want_ms} decoded");
+        }
+        self.rewind_cut();
+    }
+
+    /// The cut itself: the passage heard goes back behind the staged ones,
+    /// with whatever the mixer holds behind it, and the newest staged passage
+    /// takes the air through `skip`'s own cut `[SPEC-REW-010]`,
+    /// `[SPEC-REW-050]`.
+    fn rewind_cut(&mut self) {
+        let staged = std::mem::take(&mut self.rewind_staged);
+        self.rewind_asked = None;
+        let shown = self.shown.as_ref().map(|(e, _)| e.clone());
+        // As `seek_to` reads it: still the mixer's head, so what follows it
+        // has not been heard; past the mixer -- its last ring's depth --
+        // everything in the mixer is still to come.
+        let at = shown
+            .as_ref()
+            .and_then(|s| self.live.iter().position(|l| l.entry.passage_id == s.passage_id));
+        let behind = at.map_or(0, |i| i + 1);
+        let mut back: Vec<QueueEntry> = shown.iter().cloned().collect();
+        back.extend(self.live.iter().skip(behind).map(|l| l.entry.clone()));
+        back.retain(|e| !e.is_shutdown && e.passage_id > 0);
+        // Its departure is neither a play nor a skip `[SPEC-REW-050]`.
+        self.rewound_from = shown.as_ref().map(|e| e.passage_id);
+        tracing::info!(
+            "rewind: {} back in the queue behind {} staged",
+            back.iter().map(|e| e.passage_id.to_string()).collect::<Vec<_>>().join(", "),
+            staged.len()
+        );
+        self.queue.insert_at(staged.len(), back);
+        self.queue_edited = true;
+        self.skip_with(true);
+    }
+
     /// The passage sounding and how far into its span, for a handoff that must
     /// not restart it `[SPEC-BK-065]`.
     ///
@@ -1888,8 +2039,11 @@ impl Engine {
     /// would be the lie `[PI3-API-030]` refuses.
     pub fn fade_to_silence(&mut self, ms: u64) -> bool {
         // The queue goes first: the passages are already being rebuilt on the
-        // other side, and one left here would be promoted into the fade.
+        // other side, and one left here would be promoted into the fade. A
+        // rewind staged in it goes with it `[SPEC-REW-040]`.
         self.queue.clear();
+        self.rewind_staged.clear();
+        self.rewind_asked = None;
         let had_output = self.path.ring.is_some() && !self.live.is_empty();
         let saved = self.skip_fade_ms;
         self.skip_fade_ms = ms.min(crate::SKIP_FADE_MAX_MS);
@@ -1903,6 +2057,12 @@ impl Engine {
     /// Position-driven via the shared rule, never buffer-driven `[XFD-BEH-C1-020]`.
     fn admit_due(&mut self) {
         if self.queue.peek().is_some_and(|e| e.is_shutdown) {
+            return;
+        }
+        // The cut admits it, and puts back what it interrupts; admitted here
+        // by crossfade it would leave that passage to end unqueued
+        // `[SPEC-REW-040]`. Bounded by the wait's own limit.
+        if self.rewind_waiting() {
             return;
         }
         // While an A-B loop is active on the current passage, natural auto-advance
@@ -7036,5 +7196,177 @@ than one mix block");
         }
         std::fs::write(&out, v).unwrap();
         println!("join_probe: {} frames at {rate} Hz, {ch} ch -> {out}", got.len() / ch);
+    }
+
+    /// The passage ids waiting in the queue, front first.
+    fn queued_passages(e: &Engine) -> Vec<i64> {
+        e.queue.iter().map(|q| q.passage_id).collect()
+    }
+
+    /// A passage of `ms`, with an mbid so a rejection of it can be read back.
+    fn rewind_entry(id: i64, ms: u64) -> (QueueEntry, std::path::PathBuf) {
+        let wav = wav_of(ms);
+        let mut q = entry(id, wav.to_str().unwrap());
+        q.end_ms = ms;
+        q.mbid = Some(format!("aaaaaaaa-0000-0000-0000-{id:012}"));
+        (q, wav)
+    }
+
+    fn departed(outcomes: &[crate::playback::Outcome], id: i64) -> bool {
+        outcomes.iter().any(|o| matches!(o, crate::playback::Outcome::Departed { passage } if *passage == id))
+    }
+
+    /// **Rew plays the passage it was given, and the one interrupted goes back
+    /// to the front of the queue, unjudged** `[SPEC-REW-010]`, `[SPEC-REW-050]`.
+    ///
+    /// Not a skip: no rejection is written and no window starts, and the
+    /// departure is not reported, so the pointer does not go back to the top.
+    #[test]
+    fn a_rewind_plays_its_passage_and_queues_the_one_interrupted() {
+        let (st, path) = store();
+        let (mut e, h) = Engine::new(crate::path::PathHandle::silent(), 3);
+        e.attach_store(PlayerStore::open(&path).unwrap());
+        let (a, wa) = rewind_entry(61, 30_000);
+        let (d, wd) = rewind_entry(63, 5_000);
+        let (b, wb) = rewind_entry(62, 5_000);
+        e.enqueue(a);
+        e.enqueue(d);
+        h.send(Command::Play);
+        e.drain_commands();
+        assert!(tick_until(&mut e, |e| e.head == Some(61)), "the first passage never sounded");
+        for _ in 0..40 {
+            e.tick();
+        }
+        let _ = e.take_outcomes();
+
+        e.rewind(b);
+        assert!(tick_until(&mut e, |e| e.head == Some(62)), "the rewound passage never took the air");
+        assert_eq!(queued_passages(&e), vec![61, 63], "the interrupted passage is next, then what was");
+        assert!(st.last_rejected(crate::db::Rejection::Skip).unwrap().is_empty(), "a rewind is not a skip");
+        let outcomes = e.take_outcomes();
+        assert!(!departed(&outcomes, 61), "nor a departure that returns the pointer: {outcomes:?}");
+        assert!(!outcomes.iter().any(|o| matches!(o, crate::playback::Outcome::Rejected { .. })));
+        assert!(e.rewind_staged.is_empty() && e.rewound_from.is_none(), "nothing left armed");
+        for p in [wa, wd, wb, path] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    /// **Presses add up** `[SPEC-REW-045]`: two before the first cuts play the
+    /// second, with the first and then the interrupted passage queued behind
+    /// it -- the order they first played in.
+    #[test]
+    fn two_quick_rewinds_queue_in_the_order_first_played() {
+        let (_st, path) = store();
+        let (mut e, h) = Engine::new(crate::path::PathHandle::silent(), 3);
+        e.attach_store(PlayerStore::open(&path).unwrap());
+        let (a, wa) = rewind_entry(71, 30_000);
+        let (b, wb) = rewind_entry(72, 5_000);
+        let (c, wc) = rewind_entry(73, 5_000);
+        e.enqueue(a);
+        h.send(Command::Play);
+        e.drain_commands();
+        assert!(tick_until(&mut e, |e| e.head == Some(71)));
+
+        // The newer press is the older passage: B was heard before A, C before B.
+        e.rewind(b);
+        e.rewind(c);
+        assert!(tick_until(&mut e, |e| e.head == Some(73)), "the second press is the one cut into");
+        assert_eq!(queued_passages(&e), vec![72, 71]);
+        for p in [wa, wb, wc, path] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    /// **A skip before the cut lands on the staged passage, and is a skip**
+    /// `[SPEC-REW-040]`. Without this the rewind's hold on admission would
+    /// stop the skip admitting anything, and the fade would end in silence.
+    #[test]
+    fn a_skip_while_a_rewind_waits_lands_on_it() {
+        let (st, path) = store();
+        let (mut e, h) = Engine::new(crate::path::PathHandle::silent(), 3);
+        e.attach_store(PlayerStore::open(&path).unwrap());
+        let (a, wa) = rewind_entry(81, 30_000);
+        let (b, wb) = rewind_entry(82, 5_000);
+        e.enqueue(a);
+        h.send(Command::Play);
+        e.drain_commands();
+        assert!(tick_until(&mut e, |e| e.head == Some(81)));
+        for _ in 0..40 {
+            e.tick();
+        }
+        let _ = e.take_outcomes();
+
+        e.rewind(b);
+        h.send(Command::Skip);
+        e.drain_commands();
+        assert!(e.rewind_staged.is_empty(), "the skip superseded the rewind");
+        assert!(tick_until(&mut e, |e| e.head == Some(82)), "the skip landed on the staged passage");
+        assert!(!queued_passages(&e).contains(&81), "a skipped passage is not put back");
+        assert!(
+            tick_until(&mut e, |_| st.last_rejected(crate::db::Rejection::Skip).map(|m| !m.is_empty()).unwrap_or(false)),
+            "and it is judged as the skip it was"
+        );
+        assert!(departed(&e.take_outcomes(), 81), "a skip returns the pointer to the top");
+        for p in [wa, wb, path] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    /// **A rewind before the resumed passage has sounded opens at its start,
+    /// not at the resume point** `[SPEC-REW-010]`. Found on the desktop
+    /// 2026-12-02, started paused 27 s into a passage: the resume offset is
+    /// spent by whatever is admitted first, and the first would have been the
+    /// rewound passage -- opened 27 s in. The resumed passage is the one
+    /// interrupted, and it plays again from its start, as any is.
+    #[test]
+    fn a_rewind_before_the_resume_opens_at_the_start() {
+        let (_st, path) = store();
+        let (mut e, h) = Engine::new(crate::path::PathHandle::silent(), 3);
+        e.attach_store(PlayerStore::open(&path).unwrap());
+        let (a, wa) = rewind_entry(95, 30_000);
+        let (b, wb) = rewind_entry(96, 20_000);
+        e.enqueue(a);
+        e.resume_at(10_000);
+        e.rewind(b);
+        h.send(Command::Play);
+        e.drain_commands();
+        assert!(tick_until(&mut e, |e| e.head == Some(96)), "the rewound passage never sounded");
+        let origin = e.live.iter().find(|l| l.entry.passage_id == 96).map(|l| l.origin_ms);
+        assert_eq!(origin, Some(0), "it must open at its start, not at the resume point");
+        assert_eq!(queued_passages(&e), vec![95], "the resumed passage waits behind it");
+        assert!(e.pending_resume.is_none());
+        for p in [wa, wb, path] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    /// **A staged passage that cannot be opened cuts nothing** `[SPEC-REW-040]`.
+    /// It is dropped as any unopenable passage is, and the music already
+    /// sounding plays on, unqueued and unjudged.
+    #[test]
+    fn a_rewind_to_a_missing_file_leaves_the_music_alone() {
+        let (_st, path) = store();
+        let (mut e, h) = Engine::new(crate::path::PathHandle::silent(), 3);
+        e.attach_store(PlayerStore::open(&path).unwrap());
+        let (a, wa) = rewind_entry(91, 30_000);
+        e.enqueue(a);
+        h.send(Command::Play);
+        e.drain_commands();
+        assert!(tick_until(&mut e, |e| e.head == Some(91)));
+
+        let mut gone = entry(92, "/nonexistent/lempi-rewind-test.wav");
+        gone.end_ms = 5_000;
+        e.rewind(gone);
+        for _ in 0..50 {
+            e.tick();
+        }
+        assert!(e.rewind_staged.is_empty(), "the rewind gave up");
+        assert_eq!(e.head, Some(91), "what was sounding still is");
+        assert!(!queued_passages(&e).contains(&91), "and was not put back");
+        assert!(e.take_dropped().contains(&92));
+        for p in [wa, path] {
+            let _ = std::fs::remove_file(p);
+        }
     }
 }

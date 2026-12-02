@@ -161,6 +161,11 @@ pub enum Outcome {
     /// the queue -- and the rejection was written `[SPEC-PLAY-050]`,
     /// `[SPEC-PLAY-055]`. `at` is when, in unix seconds.
     Rejected { passage: i64, kind: crate::db::Rejection, mbid: Option<String>, at: i64 },
+    /// It left the air because it finished or was skipped, whatever it
+    /// earned. What returns the Rewind pointer to the top of the history
+    /// `[SPEC-REW-030]`; a departure Rewind caused, and a handoff, are not
+    /// reported.
+    Departed { passage: i64 },
 }
 
 /// The whole of what a session asks of a player.
@@ -235,6 +240,19 @@ pub trait Playback {
         false
     }
 
+    /// Can it stage a passage, cut into it, and put back the one interrupted
+    /// `[SPEC-REW-060]`? Defaulted to no: only the local engine can.
+    fn can_rewind(&self) -> bool {
+        false
+    }
+
+    /// Rewind into `entry`, a passage from the history `[SPEC-REW-010]`.
+    /// Returns whether it was taken. A backend that answers `can_rewind`
+    /// with no leaves this alone.
+    fn rewind(&mut self, _entry: QueueEntry) -> bool {
+        false
+    }
+
     /// Do a slice of work. For the local engine this mixes; for a remote
     /// backend it polls the server and reconciles.
     fn tick(&mut self) -> usize;
@@ -293,6 +311,13 @@ impl Playback for crate::engine::Engine {
     }
     fn seek_to(&mut self, passage: Option<i64>, position_ms: u64) -> bool {
         Engine::seek_to(self, passage, position_ms)
+    }
+    fn can_rewind(&self) -> bool {
+        true
+    }
+    fn rewind(&mut self, entry: QueueEntry) -> bool {
+        Engine::rewind(self, entry);
+        true
     }
     fn tick(&mut self) -> usize {
         Engine::tick(self)

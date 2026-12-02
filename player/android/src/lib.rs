@@ -153,6 +153,9 @@ pub struct NowPlaying {
     /// 0.0 to 1.0.
     pub volume: f32,
     pub queue_len: u32,
+    /// Whether Rew can be pressed now; the media session offers Previous
+    /// only while it can `[SPEC-REW-080]`.
+    pub rewind_available: bool,
 }
 
 /// The transport, as the notification and a headset ask for it.
@@ -161,6 +164,8 @@ pub enum Transport {
     Play,
     Pause,
     Skip,
+    /// The media session's Previous `[SPEC-REW-080]`.
+    Rewind,
 }
 
 fn with_player<T>(f: impl FnOnce(&Player) -> T) -> Result<T, LempiError> {
@@ -230,15 +235,16 @@ pub fn start(listener: String, library: String, port: u16, key: String) -> Resul
     r.map_err(LempiError::from)
 }
 
-/// Play, pause or skip.
+/// Play, pause, skip or rewind.
 #[uniffi::export]
 pub fn command(what: Transport) -> Result<(), LempiError> {
-    with_player(|p| {
-        p.command(match what {
-            Transport::Play => Command::Play,
-            Transport::Pause => Command::Pause,
-            Transport::Skip => Command::Skip,
-        })
+    with_player(|p| match what {
+        Transport::Play => p.command(Command::Play),
+        Transport::Pause => p.command(Command::Pause),
+        Transport::Skip => p.command(Command::Skip),
+        // Not an engine command: the playback thread resolves the history
+        // row first, and refuses it there when Rew is disabled.
+        Transport::Rewind => p.rewind(),
     })
 }
 
@@ -265,6 +271,7 @@ pub fn state() -> Option<NowPlaying> {
             position_ms: s.position_ms,
             volume: s.volume,
             queue_len: u32::try_from(s.queue_len).unwrap_or(u32::MAX),
+            rewind_available: p.rewind_view().available,
         }
     })
     .ok()

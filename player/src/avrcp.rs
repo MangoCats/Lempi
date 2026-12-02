@@ -13,7 +13,7 @@
 //! State is owned by the engine, not by a local shell variable: Play/Pause
 //! toggling dispatches an atomic [`Command::TogglePlayPause`], eliminating
 //! snapshot latency race conditions. Previous/back keys are reserved per
-//! `[PI3-ROCKER-010]` and `[REQ-AUD-142]` -- except with no Wi-Fi link, when
+//! `[PI3-ROCKER-010]`, and are not Rewind here `[SPEC-REW-085]` -- except with no Wi-Fi link, when
 //! they start the access point, and while it is up, when they mean "I'm home"
 //! `[SPEC-WFO-085]`, `[SPEC-WFO-090]`.
 #![deny(clippy::print_stdout, clippy::print_stderr)]
@@ -86,8 +86,8 @@ pub fn map_key(code: u16) -> Option<Action> {
         KEY_PLAY => Some(Action::Play),
         KEY_PAUSE => Some(Action::Pause),
         KEY_NEXTSONG | KEY_FORWARD => Some(Action::Skip),
-        // Previous/Back stays reserved per [PI3-ROCKER-010] and [REQ-AUD-142]
-        // on the household network. With no link it starts the access point,
+        // Previous/Back stays reserved per [PI3-ROCKER-010] on the household
+        // network, and is not Rewind on an appliance [SPEC-REW-085]. With no link it starts the access point,
         // and on it it means "I'm home" [SPEC-WFO-085], [SPEC-WFO-090].
         // `lempi-btctl ap-request` is what refuses it on a network, so the key
         // itself does nothing there.

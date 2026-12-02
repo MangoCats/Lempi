@@ -384,6 +384,13 @@ impl Playback for Switching {
     fn seek_to(&mut self, passage: Option<i64>, position_ms: u64) -> bool {
         self.live_mut().seek_to(passage, position_ms)
     }
+    /// The live side's, like `capabilities` `[SPEC-REW-060]`: MPD cannot.
+    fn can_rewind(&self) -> bool {
+        self.live().can_rewind()
+    }
+    fn rewind(&mut self, entry: QueueEntry) -> bool {
+        self.live_mut().rewind(entry)
+    }
     fn tick(&mut self) -> usize {
         // **Both sides tick, not only the live one.** A guest that is not
         // sounding still has a server to reconcile with, and a local engine

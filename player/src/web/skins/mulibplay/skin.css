@@ -36,6 +36,8 @@ body { background-color: black; color: #ccc; }
    over the top would be answering a question the gold has answered. */
 [data-cmd].acked { background-color: #d0a000; color: #111111; border-color: #ffd24d; }
 [data-cmd].failed { background-color: #7a1010; color: #ffdede; border-color: #c03030; }
+/* Rew with nothing to go back to [SPEC-REW-060], dimmed as Shutdown is. */
+[data-cmd]:disabled { opacity: .3; cursor: default; }
 
 /* The listener-preference panel itself [REQ-VIS-290] -- an in-page block,
    not a dialog, in the original's own palette: the same border as every

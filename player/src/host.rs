@@ -164,6 +164,9 @@ impl std::error::Error for StartError {}
 /// A running player.
 pub struct Player {
     handle: Arc<EngineHandle>,
+    /// The intent cells the playback thread reads, for what is not an engine
+    /// command: Rew, whose history row is resolved there `[SPEC-REW-010]`.
+    controls: SharedControls,
     runtime: Option<tokio::runtime::Runtime>,
     ended: Receiver<Ended>,
     /// Dropped to end the backup thread's hourly wait.
@@ -354,7 +357,7 @@ impl Player {
             let ui = crate::web::Ui {
                 handle: handle.clone(),
                 why,
-                controls,
+                controls: controls.clone(),
                 db: cfg.listener.clone(),
                 library: cfg.library.clone(),
                 capabilities,
@@ -472,6 +475,7 @@ impl Player {
 
         Ok(Player {
             handle,
+            controls,
             runtime: Some(runtime),
             ended,
             _stop_background: stop_background,
@@ -493,6 +497,19 @@ impl Player {
     /// What the engine last published.
     pub fn state(&self) -> PlayerState {
         self.handle.snapshot()
+    }
+
+    /// Press Rew `[SPEC-REW-010]`. Asked, not done: the playback thread takes
+    /// it on its next pass, and refuses it there if Rew is disabled.
+    pub fn rewind(&self) {
+        if let Ok(mut c) = self.controls.lock() {
+            c.rewind_requested = true;
+        }
+    }
+
+    /// Whether Rew can be pressed now, and why not `[SPEC-REW-060]`.
+    pub fn rewind_view(&self) -> crate::rewind::RewindView {
+        self.controls.lock().map(|c| c.rewind.clone()).unwrap_or_default()
     }
 
     /// Write the resume point and settings now -- what a phone's `onStop` asks.
@@ -751,6 +768,7 @@ fn engine_thread(setup: EngineSetup, tx: SyncSender<Started>) {
     // The tick may never wait on a write `[GDE-FBD-090]`: from here on this
     // thread's lines are queued, not written `[GDE-HST-140]`.
     crate::logging::this_thread_must_not_block();
+    let mut rewinder = crate::rewind::Rewinder::new();
     while !crate::playback::Playback::is_shutdown(&backend) {
         let submitted = crate::playback::Playback::tick(&mut backend);
         // Continuous radio: the queue never runs dry, so playback never ends.
@@ -888,6 +906,23 @@ fn engine_thread(setup: EngineSetup, tx: SyncSender<Started>) {
             }
         }
         session.refill(&mut backend, suppress);
+        // Rew `[SPEC-REW-010]`, here because the backend is, and after the
+        // refill because that is where the departures that return its
+        // pointer to the top are drained `[SPEC-REW-030]`.
+        {
+            let asked = controls_for_switch
+                .lock()
+                .map(|mut c| std::mem::take(&mut c.rewind_requested))
+                .unwrap_or(false);
+            let (on_air, following) = published
+                .lock()
+                .map(|s| (s.current.as_ref().map(|e| e.passage_id), !s.echo_node.follow_host.is_empty()))
+                .unwrap_or((None, false));
+            let view = rewinder.pass(&session.lib, &mut backend, session.departures(), on_air, asked, following);
+            if let Ok(mut c) = controls_for_switch.lock() {
+                c.rewind = view;
+            }
+        }
         // Nothing submitted means the ring is comfortably full -- the engine
         // declines to mix less than a threshold's worth -- so there is time to
         // spare. Sleeping through it is the difference between a loop that

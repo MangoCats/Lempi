@@ -2473,13 +2473,34 @@
         row.kind === 'play' ? 'Played' : 'Skipped',
       ]);
       tr.className = row.kind === 'play' ? 'hit' : 'miss';
+      // Which row this is, for Rew's marker `[SPEC-REW-070]`.
+      tr.dataset.kind = row.kind;
+      tr.dataset.row = String(row.row_id);
       tr.appendChild(flagCell(row));
       body.appendChild(tr);
     }
     setText($('histpage'), `Page ${histPage} of ${pages}`);
     $('histprev').disabled = histPage <= 1;
     $('histnext').disabled = histPage >= pages;
+    markRewind(Lempi.snapshot);
   }
+
+  // ⟲ on the row the next Rew plays `[SPEC-REW-070]`. From the socket, so it
+  // moves with each press and each passage that ends, without the page being
+  // fetched again; a row on another page simply has no marker here. Only a
+  // row whose state changes is touched, so a snapshot that moved only the
+  // clock rewrites nothing here.
+  function markRewind(s) {
+    const r = (s && s.rewind) || {};
+    for (const tr of $('histtable').querySelectorAll('tbody tr[data-row]')) {
+      const next = !!r.available && tr.dataset.kind === r.next_kind && tr.dataset.row === String(r.next_id);
+      if (tr.classList.contains('rew-next') === next) continue;
+      tr.classList.toggle('rew-next', next);
+      if (next) tr.title = 'Rew plays this next';
+      else tr.removeAttribute('title');
+    }
+  }
+  Lempi.subscribe(markRewind);
 
   $('histsize').onchange = () => { histPage = 1; loadHistory(); };
   $('histprev').onclick = () => { if (histPage > 1) { histPage--; loadHistory(); } };

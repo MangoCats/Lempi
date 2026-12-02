@@ -176,6 +176,9 @@ class PlayerService : MediaLibraryService() {
             // The listener's own pause, from any control: never undone by focus.
             onPause = { pausedForFocus = false; send(Transport.PAUSE) },
             onSkip = { send(Transport.SKIP) },
+            // The media session's Previous, from Bluetooth or anywhere else
+            // it is shown [SPEC-REW-080].
+            onRewind = { send(Transport.REWIND) },
         )
     }
     private lateinit var session: MediaLibrarySession

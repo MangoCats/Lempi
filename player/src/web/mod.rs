@@ -345,6 +345,9 @@ pub struct Snapshot {
     pub cue_status: Option<String>,
     /// `[REQ-VIS-210]`
     pub covers: bool,
+    /// Whether Rew can be pressed, why not, and the history row it plays
+    /// next `[SPEC-REW-060]`, `[SPEC-REW-070]`.
+    pub rewind: crate::rewind::RewindView,
     /// Whether the live backend can move inside a passage `[REQ-VIS-225]`.
     /// The bar is a control only where this is true.
     pub can_seek: bool,
@@ -512,6 +515,8 @@ impl From<&PlayerState> for Snapshot {
             programs: Vec::new(),
             cue_sheets: s.cue_sheets,
             covers: s.covers,
+            // Replaced below from the playback thread's answer.
+            rewind: crate::rewind::RewindView::default(),
             // Replaced below from the live backend; the engine cannot answer for
             // a side that is not it.
             can_seek: false,
@@ -928,6 +933,7 @@ async fn push_state(mut socket: WebSocket, ui: Ui) {
             snap.cue_status = c.cue_status.clone();
             snap.covers_status = c.covers_status.clone();
             snap.lyrics_status = c.lyrics_status.clone();
+            snap.rewind = c.rewind.clone();
             snap.can_seek = c.can_seek;
             snap.can_eq = c.can_eq;
             snap.can_tempo_pitch = c.can_tempo_pitch;

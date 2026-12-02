@@ -1504,7 +1504,9 @@ mod tests {
             .into_iter()
             .map(|o| match o {
                 Outcome::Rejected { passage, kind, .. } => (passage, Some(kind)),
-                Outcome::Played { passage } | Outcome::Queued { passage } => (passage, None),
+                Outcome::Played { passage }
+                | Outcome::Queued { passage }
+                | Outcome::Departed { passage } => (passage, None),
             })
             .collect();
         assert_eq!(said, vec![(5, Some(Rejection::Dequeue)), (7, None), (8, Some(Rejection::Skip))]);

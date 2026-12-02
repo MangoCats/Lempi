@@ -1066,6 +1066,59 @@ pub struct HistoryEntry {
     pub mbid: Option<String>,
     /// The credited artist's own mbid, same row `HIST_ARTIST_EXPR` names.
     pub artist_mbid: Option<String>,
+    /// The row's id in its own table -- `play_id` for a play,
+    /// `rejection_id` for a skip. With `kind` it names the row, which is how
+    /// the panel finds the one Rewind will play next `[SPEC-REW-070]`.
+    pub row_id: i64,
+}
+
+/// The order of the Play History panel, newest first `[SPEC-REW-020]`.
+///
+/// Rows hold whole seconds, so the second alone leaves ties, and Rewind needs
+/// the order to be total. **A skip before a play in the same second**: a play
+/// row is written at the play threshold, at least six seconds before its
+/// passage can leave, so a skip sharing its second came after it. Within one
+/// table the later row has the higher id.
+const HIST_ORDER: &str = "at DESC, rank ASC, row_id DESC";
+
+/// Which table a history row is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HistKind {
+    Play,
+    Skip,
+}
+
+impl HistKind {
+    /// Its place among rows of one second, in `HIST_ORDER`.
+    fn rank(self) -> i64 {
+        match self {
+            HistKind::Skip => 0,
+            HistKind::Play => 1,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            HistKind::Play => "play",
+            HistKind::Skip => "skip",
+        }
+    }
+}
+
+/// A Play History row's place in the panel's order `[SPEC-REW-030]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HistKey {
+    pub at: i64,
+    pub kind: HistKind,
+    pub row_id: i64,
+}
+
+/// A row as Rewind reads it: where it stands, and what it names. The uid is
+/// `None` on a row whose passage was never recorded by uid.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistRow {
+    pub key: HistKey,
+    pub passage_uid: Option<PassageUid>,
 }
 
 /// One candidate identity for a passage, as AcoustID reports it.
@@ -2754,13 +2807,15 @@ impl Library {
                              WHERE f.subject_kind = CASE WHEN u.mbid IS NOT NULL THEN 'recording' \
                                                           ELSE 'passage' END \
                                AND f.subject_id = COALESCE(u.mbid, u.passage_uid)) AS flagged, \
-                    u.mbid, {HIST_ARTIST_MBID_EXPR} AS artist_mbid \
-               FROM (SELECT played_at AS at, 'play' AS kind, mbid, passage_uid, heard_ms, span_ms \
+                    u.mbid, {HIST_ARTIST_MBID_EXPR} AS artist_mbid, u.row_id \
+               FROM (SELECT played_at AS at, 'play' AS kind, 1 AS rank, play_id AS row_id, \
+                            mbid, passage_uid, heard_ms, span_ms \
                        FROM listener_play_history \
                      UNION ALL \
-                     SELECT rejected_at AS at, 'skip' AS kind, mbid, passage_uid, heard_ms, span_ms \
+                     SELECT rejected_at AS at, 'skip' AS kind, 0 AS rank, rejection_id AS row_id, \
+                            mbid, passage_uid, heard_ms, span_ms \
                        FROM listener_rejections WHERE kind = 'skip') u \
-              ORDER BY at DESC LIMIT ?1 OFFSET ?2"
+              ORDER BY {HIST_ORDER} LIMIT ?1 OFFSET ?2"
         );
         let mut st = self.conn.prepare(&sql).map_err(DbError::query)?;
         let rows = st
@@ -2790,11 +2845,50 @@ impl Library {
                     flagged: r.get(9)?,
                     mbid: r.get(10)?,
                     artist_mbid: r.get(11)?,
+                    row_id: r.get(12)?,
                 })
             })
             .map_err(DbError::query)?;
         rows.collect::<rusqlite::Result<Vec<_>>>()
             .map_err(DbError::query)
+    }
+
+    /// History rows older than `after`, newest first, for the Rewind pointer
+    /// to walk `[SPEC-REW-020]`. `None` starts at the newest row.
+    ///
+    /// The same rows, in the same order, as [`play_history`](Self::play_history)
+    /// -- the pointer is shown on that panel, and a second idea of the order
+    /// would put the marker on a row Rewind does not play. Only what choosing
+    /// needs is read: which row, and which passage.
+    pub fn rewind_rows(&self, after: Option<&HistKey>, limit: i64) -> Result<Vec<HistRow>, DbError> {
+        // Strictly after the key in `HIST_ORDER`: older, or the same second
+        // and later in the tiebreak.
+        let (at, rank, id) = after.map_or((i64::MAX, -1, i64::MAX), |k| (k.at, k.kind.rank(), k.row_id));
+        let sql = format!(
+            "SELECT at, kind, row_id, passage_uid \
+               FROM (SELECT played_at AS at, 'play' AS kind, 1 AS rank, play_id AS row_id, passage_uid \
+                       FROM listener_play_history \
+                     UNION ALL \
+                     SELECT rejected_at AS at, 'skip' AS kind, 0 AS rank, rejection_id AS row_id, passage_uid \
+                       FROM listener_rejections WHERE kind = 'skip') u \
+              WHERE at < ?1 OR (at = ?1 AND (rank > ?2 OR (rank = ?2 AND row_id < ?3))) \
+              ORDER BY {HIST_ORDER} LIMIT ?4"
+        );
+        let mut st = self.conn.prepare(&sql).map_err(DbError::query)?;
+        let rows = st
+            .query_map(rusqlite::params![at, rank, id, limit], |r| {
+                let kind: String = r.get(1)?;
+                Ok(HistRow {
+                    key: HistKey {
+                        at: r.get(0)?,
+                        kind: if kind == "skip" { HistKind::Skip } else { HistKind::Play },
+                        row_id: r.get(2)?,
+                    },
+                    passage_uid: r.get::<_, Option<String>>(3)?.and_then(|u| PassageUid::parse(&u)),
+                })
+            })
+            .map_err(DbError::query)?;
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(DbError::query)
     }
 
     /// How many rows [`play_history`](Self::play_history) has to page through,
@@ -3527,6 +3621,60 @@ mod tests {
 
         // Paging: asking past the end returns nothing, not an error.
         assert_eq!(lib.play_history(10, 2).unwrap().len(), 0);
+    }
+
+    /// Rewind walks the panel's own rows, in the panel's own order, with ties
+    /// broken one way and only one way `[SPEC-REW-020]`.
+    ///
+    /// Three rows share second 500: a play and two skips. A skip sorts before
+    /// a play in the same second, and within a table the higher id first. A
+    /// row read from the pointer is never read again, so a run of presses
+    /// cannot land twice on one row or skip one between pages.
+    #[test]
+    fn rewind_walks_the_history_in_the_panels_order() {
+        let c = historyable();
+        let uid = |n: u32| format!("{n:032x}");
+        for (at, n) in [(400, 1), (500, 2)] {
+            c.execute(
+                "INSERT INTO listener_play_history (played_at, passage_uid) VALUES (?1, ?2)",
+                rusqlite::params![at, uid(n)],
+            )
+            .unwrap();
+        }
+        for (at, n) in [(500, 3), (500, 4), (600, 5)] {
+            c.execute(
+                "INSERT INTO listener_rejections (rejected_at, kind, passage_uid) VALUES (?1, 'skip', ?2)",
+                rusqlite::params![at, uid(n)],
+            )
+            .unwrap();
+        }
+        // Never sounded, so not in the panel, and not reachable by Rewind.
+        c.execute(
+            "INSERT INTO listener_rejections (rejected_at, kind, passage_uid) VALUES (700, 'dequeue', ?1)",
+            [uid(6)],
+        )
+        .unwrap();
+        let lib = Library { conn: QualifyingConn::wrap_unsplit(c) };
+
+        let name = |r: &HistRow| r.passage_uid.as_ref().map(|u| u.to_string());
+        let all: Vec<_> = lib.rewind_rows(None, 10).unwrap();
+        let order: Vec<_> = all.iter().map(name).collect();
+        let want: Vec<_> = [5, 4, 3, 2, 1].iter().map(|&n| Some(uid(n))).collect();
+        assert_eq!(order, want, "newest first; skips before the play in second 500, higher id first");
+
+        // The panel agrees, row for row.
+        let panel: Vec<_> = lib.play_history(10, 0).unwrap().iter().map(|e| (e.kind.clone(), e.row_id)).collect();
+        let walked: Vec<_> = all.iter().map(|r| (r.key.kind.as_str().to_string(), r.key.row_id)).collect();
+        assert_eq!(panel, walked);
+
+        // One at a time from the pointer, as presses read it, inside the tie.
+        let mut seen = Vec::new();
+        let mut at = None;
+        while let Some(r) = lib.rewind_rows(at.as_ref(), 1).unwrap().into_iter().next() {
+            seen.push(name(&r));
+            at = Some(r.key);
+        }
+        assert_eq!(seen, want, "each row once, none skipped");
     }
 
     /// The same fixture as the test above, physically split into two real

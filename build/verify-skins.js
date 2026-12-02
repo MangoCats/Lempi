@@ -132,6 +132,9 @@ const RICH = {
           { qid: 102, passage_uid: U(2), title: 'The One After', artist: null, duration_ms: 205000,
             is_shutdown: false }],
   volume_db: -12.5,
+  // Rew can be pressed, and plays HISTORY's skip row next [SPEC-REW-070].
+  // SPARSE carries no `rewind` at all, which must read as disabled.
+  rewind: { available: true, reason: null, next_kind: 'skip', next_id: 7 },
   // UTC-05:00, from the OS [SPEC-DIR-183].
   utc_offset: { minutes: -300, by_hand: false },
   slot: 'Mellow', slot_manual: true,
@@ -158,15 +161,17 @@ const RICH = {
 const HISTORY = {
   entries: [
     { at: 1735689600, kind: 'play', title: 'A Song', artist: 'A Band',
-      album: 'An Album', played_pct: 91.4,
+      album: 'An Album', played_pct: 91.4, row_id: 12,
       flag_kind: 'recording', flag_id: 'aaaaaaaa-0000-0000-0000-000000000001', flagged: false },
     { at: 1735689500, kind: 'skip', title: 'Another Song', artist: 'A Band',
-      album: null, played_pct: 4.2,
+      album: null, played_pct: 4.2, row_id: 7,
       flag_kind: 'passage', flag_id: '42', flagged: true },
     // A row nothing survives to key a flag by `[REQ-VIS-265]`: the passage
-    // was relinked away and no recording was ever attached to it.
+    // was relinked away and no recording was ever attached to it. Its
+    // `row_id` is a play's 7, the skip's number in the other table: Rew's
+    // marker must tell the two apart by kind [SPEC-REW-070].
     { at: 1735689400, kind: 'play', title: null, artist: null, album: null,
-      played_pct: null, flag_kind: null, flag_id: null, flagged: false },
+      played_pct: null, row_id: 7, flag_kind: null, flag_id: null, flagged: false },
   ],
   total: 3, page: 1, size: 100,
 };
@@ -271,12 +276,24 @@ async function run(skin) {
 
   const cases = [['sparse', SPARSE], ['rich', RICH]];
   if (LIVE) cases.push(['live', LIVE]);
+  // Rew, leftmost of the transport in every skin, and disabled saying why
+  // until the snapshot says it can be pressed [SPEC-REW-060], [SPEC-REW-070].
+  const rew = window.document.querySelector('[data-cmd="rew"]');
+  const transport = [...window.document.querySelectorAll('[data-cmd]')].map(b => b.dataset.cmd);
+  check(rew, 'every skin offers Rew');
+  check(transport[0] === 'rew', `Rew must be leftmost of the transport, got ${transport.join(', ')}`);
   for (const [label, snap] of cases) {
     sock.onopen && sock.onopen();
     try {
       sock.onmessage({ data: JSON.stringify(snap) });
     } catch (e) {
       errors.push(`${label} snapshot threw: ${e.message}`);
+    }
+    if (rew && label === 'sparse') {
+      check(rew.disabled && rew.title, 'with no rewind in the snapshot, Rew is disabled and says why');
+    }
+    if (rew && label === 'rich') {
+      check(!rew.disabled, 'Rew is pressable when the snapshot says it can be');
     }
   }
   // A skin with a connection line says a recent dip there `[APP-PWR-010]`.
@@ -382,6 +399,13 @@ async function run(skin) {
     b.onclick();
     check(!b.classList.contains('acked'),
           `${cmd} reports itself through the snapshot and must not also flash`);
+  }
+  // Rew is momentary, as Skip is, and asks the player through the same route
+  // [SPEC-REW-070]. After the volume, for the same reason as Play and Pause.
+  if (rew) {
+    rew.onclick();
+    check(rew.classList.contains('acked'), 'Rew must acknowledge the press as Skip does');
+    check(posted.includes('/command/rew'), 'Rew must post /command/rew');
   }
   const picker = window.document.querySelector('[data-skins]');
   const opts = picker ? picker.options.length : 0;
@@ -502,6 +526,11 @@ async function run(skin) {
     check(rows().some(r => /91%|91\.4%/.test(r.textContent)), 'a known percentage must be shown');
     check(rows().some(r => /—/.test(r.textContent)),
           'a row with no percentage must read as absent, not 0%');
+    // ⟲ on the one row Rew plays next, told from a play with the same id by
+    // its kind [SPEC-REW-070].
+    const marked = rows().filter(r => r.classList.contains('rew-next'));
+    check(marked.length === 1 && /Another Song/.test(marked[0].textContent),
+          `Rew's marker must sit on the skip row alone, got ${marked.length} row(s)`);
 
     // "Flag this for review" `[REQ-VIS-265]`: a checkbox where a stable
     // subject exists, nothing where it does not, and toggling it posts the
@@ -843,7 +872,8 @@ async function run(skin) {
     }
   }
 
-  const expectedPosts = 2 + (gear ? (nowrow ? 7 : 4) : 2) + (stations ? 1 : 0) + (histBtn ? 1 : 0);
+  const expectedPosts = 2 + (gear ? (nowrow ? 7 : 4) : 2) + (stations ? 1 : 0) + (histBtn ? 1 : 0)
+                        + (rew ? 1 : 0);
   const ok = errors.length === 0 && posted.length === expectedPosts
              && opts === skins.length && posted[1] === '/volume/-18';
   if (!ok) failures++;

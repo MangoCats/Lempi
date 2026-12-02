@@ -561,6 +561,15 @@ pub(super) async fn command(
         "pause" => h.send(Command::Pause),
         "toggle" => h.send(Command::TogglePlayPause),
         "skip" => h.send(Command::Skip),
+        // Asked, not sent: the history row is resolved against the library
+        // on the playback thread, which also refuses it there when Rew is
+        // disabled `[SPEC-REW-010]`, `[SPEC-REW-060]`. Hence accepted, not
+        // done.
+        "rew" => {
+            let Ok(mut c) = ui.controls.lock() else { return StatusCode::INTERNAL_SERVER_ERROR };
+            c.rewind_requested = true;
+            return StatusCode::ACCEPTED;
+        }
         // Named rather than folded into a settings write because it is an
         // action with an audible consequence, not a stored preference: the
         // speaker panel calls it after changing the default sink, without

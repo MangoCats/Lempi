@@ -469,7 +469,7 @@ const Lempi = (() => {
   // The class is all core contributes. Each skin decides whether to show it and
   // in what colours -- Lempi and MuLibPlay flash Skip, WinAmp leaves it to the
   // bevel its own idiom already presses.
-  const MOMENTARY = new Set(['skip']);
+  const MOMENTARY = new Set(['skip', 'rew']);
 
   function ack(b) {
     b.classList.remove('failed');
@@ -1380,9 +1380,25 @@ const Lempi = (() => {
     if (last) dispatch(last);
   }
 
+  // Rew, in every skin `[SPEC-REW-070]`: wired here with the other buttons,
+  // so a skin only marks it up. Disabled saying why `[SPEC-REW-060]`, and
+  // the skin's own title restored when it can be pressed again. Written only
+  // when it changes: a snapshot arrives twice a second, and one that moved
+  // only the clock must not rewrite anything else `[GDE-HST-365]`.
+  function drawRewind(s) {
+    const r = s.rewind || {};
+    for (const b of document.querySelectorAll('[data-cmd="rew"]')) {
+      if (b.dataset.title === undefined) b.dataset.title = b.title || 'Rewind';
+      const title = r.available ? b.dataset.title : (r.reason || 'Rewind is not available');
+      if (b.disabled !== !r.available) b.disabled = !r.available;
+      if (b.title !== title) b.title = title;
+    }
+  }
+
   function dispatch(s) {
     last = s;
     if (s.fader_min_db) faderFloor = s.fader_min_db;
+    drawRewind(s);
     for (const fn of listeners) {
       // One skin's mistake must not silence the rest of the page, and a render
       // that throws every 500 ms would otherwise fill the console and stop.
