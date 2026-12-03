@@ -18,7 +18,7 @@ The Director judges how alike two songs are by flavor distance alone. This spec 
 | the Christmas reserve's fillers, with no seeds | ordered as Stage C orders | `christmas_fillers` |
 | Stage B's prune and gather | **by distance**, unless a simulation sets otherwise `[SPEC-FDR-065]` | `shape_by`, `nearest_seed_by` |
 
-**The lottery is reached only through rank.** Stage D's odds are the Stage A weight × 0.96^rank, the rank being the place in Stage C's order. So direction moves a candidate up or down and its odds follow its place; how much better it scored is not used. Distance's own order works the same way.
+**The lottery is reached only through rank.** Stage D's odds are the Stage A weight × decay^rank (0.96 until 2026-12-03, 0.91 since `[SPEC-DIR-207]`), the rank being the place in Stage C's order. So direction moves a candidate up or down and its odds follow its place; how much better it scored is not used. Distance's own order works the same way.
 
 It does **not** reach:
 
@@ -76,7 +76,7 @@ Each node measures its own, from the catalogue it holds. They are corpus constan
 
 For simulation only, `set_direction_stages` lets direction reach one stage and not the other, and `set_direction_weight_cap` moves the cap (`playsim --direction-stages`, `--direction-cap`). The player reaches Stage C only, at the cap of §2; `playsim`'s defaults are the player's.
 
-**`[SPEC-FDR-090]` Direction mode's lottery can be set, for simulation.** `Lottery::Rank(d)` draws on `d^rank` in place of 0.96. `Lottery::Score { half_rank: h }` draws on the score itself: odds halve for every step the size of the gap between the best score in the list and the h-th best. Where scores are evenly spaced, `h` = 16 matches 0.96 per rank; where the best stand clear, they draw clearly more. A passage with no score is odded by its place. Both apply only in direction mode with a flow order (`playsim --direction-lottery rank:D|score:H`). The default is `Rank(0.96)`, which leaves Stage D's line exactly as it was. Neither has been simulated.
+**`[SPEC-FDR-090]` Direction mode's lottery can be set, for simulation.** `Lottery::Rank(d)` draws on `d^rank` in place of Stage D's decay. `Lottery::Score { half_rank: h }` draws on the score itself: odds halve for every step the size of the gap between the best score in the list and the h-th best. Where scores are evenly spaced, `h` = 16 matches 0.96 per rank; where the best stand clear, they draw clearly more. A passage with no score is odded by its place. Both apply only in direction mode with a flow order (`playsim --direction-lottery rank:D|score:H`). The default is `Rank` at Stage D's own decay, which leaves Stage D's line exactly as it is. Both were simulated `[SPEC-FDR-095]`.
 
 **`[SPEC-FDR-050]` A record says which measure chose it.** In Direction mode every `stages` string ends `; likeness by distance and direction`, the relaxed fallback's included. In Distance mode the strings are unchanged.
 
@@ -114,6 +114,42 @@ The two stages' effects roughly add. Run 11 matches run 9's alignment at about h
 
 So κ stays 0. In the chains a radial term bought little against drift (1.11× at κ = 0, 1.07× at 0.2) and spent the alignment gain to do it (25.0° between picks at κ = 0, 28.8° at 0.2, against distance's 28.3°). The year shows no drift for it to cure.
 
+**`[SPEC-FDR-095]` The lottery is the larger lever, and it is not direction's.** Four more years at run 11's settings except where stated (2026-12-03, build 9499218, runs 13–16). At cap 0 the score is D/D̃, which orders as distance does, so cap 0 is the control: distance's order under direction mode's lottery. Run 16 matches run 6 within noise, which confirms it. Run 6 is in figures, the others are changes from it:
+
+| run | order | lottery | next-pick distance | next-pick angle | ten apart | artists | never played | Christmas plays |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6 | distance | 0.96 per rank | 0.527 | 50.8° | 0.739 | 991 | 32.3% | 2,656 |
+| 16 | cap 0 | 0.96 per rank | +0.001 | +0.1° | +0.001 | 988 | 32.4% | 2,653 |
+| 11 | §2 | 0.96 per rank | +0.006 | −1.3° | +0.004 | 993 | 31.6% | 2,693 |
+| 13 | §2 | by score, h = 16 | +0.054 | +3.7° | +0.013 | 994 | 32.1% | 3,271 |
+| 15 | cap 0 | 0.92 per rank | **−0.048** | −4.7° | −0.017 | 990 | 31.6% | 2,017 |
+| 14 | §2 | 0.92 per rank | −0.041 | **−6.3°** | −0.011 | 1,003 | 31.0% | 2,021 |
+
+- **A steeper decay is most of the gain, and distance's own order gets it.** Under distance's order (run 15), 0.92 per rank cut next-pick distance by 9% and the angle by 4.7°. With direction on top (run 14) the trade is run 11's again: 0.007 more distance for 1.6° better alignment. The two add.
+- **Variety did not pay for it**, by these measures: never played and artists reached are run 6's or better. The decay acts only inside the 100 that frequency and shaping already chose, and over a year every passage is still nearest to some tail.
+- **Odds by score made transitions rougher by both measures.** Halving at the 16th best's gap matches 0.96 only where scores are evenly spaced. Very likely they crowd together below the best few, so the tail drew far more than 0.96^rank gives it. Not measured.
+- **The lottery sets the Christmas share.** The reserve keeps the list's last places `[SPEC-XMR-040]`, so its plays follow the tail's odds: 0.92 per rank cut Christmas plays by 24%, and odds by score raised them by 23%. A change of decay needs the reserve's ramp retuned with it.
+
+The decay is the Director's, `[SPEC-DIR-165]`, in both modes. Changing it changes distance mode, which this spec keeps exact, so it is the maintainer's decision and belongs in SPEC009, not here. One seed, as every run above.
+
+**`[SPEC-FDR-097]` Each steeper step buys less smoothness, and costs the same in repeats.** Six more years (2026-12-03): three decays in each order, one results file per run in `data/sim/sweep-2026-12-03/`. The 0.96 and 0.92 rows are runs 6, 11, 15 and 14. *Repeats* is the share of consecutive picks whose transition, this song after that one, had already played that year: the cost the first tables could not see.
+
+| decay | distance order: next-pick distance | angle | repeats | Christmas | §2: next-pick distance | angle | repeats | Christmas |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0.96 | 0.527 | 50.8° | 3.0% | 2,656 | 0.533 | 49.5° | 3.0% | 2,693 |
+| 0.94 | 0.499 | 48.0° | 4.2% | 2,309 | 0.505 | 46.5° | 4.1% | 2,316 |
+| 0.92 | 0.479 | 46.1° | 5.2% | 2,017 | 0.486 | 44.5° | 5.3% | 2,021 |
+| 0.90 | 0.465 | 44.6° | 6.4% | 1,813 | 0.472 | 43.0° | 6.1% | 1,845 |
+| 0.88 | 0.455 | 43.7° | 7.2% | 1,685 | 0.462 | 41.9° | 7.2% | 1,752 |
+
+- **Smoothness gains shrink, the cost does not.** Under distance's order, each step of 0.02 cut next-pick distance by 0.028, then 0.020, 0.014 and 0.010. Repeats rose about 1.1 points at every step. At 333 picks a day, that is about 10 repeated transitions a day at 0.96 and 24 at 0.88.
+- **What is played does not narrow.** Never played stayed between 30.7% and 32.3%, artists between 990 and 1,011, and the top artist between 1.28% and 1.36%, at every decay. A steeper draw makes the same songs follow each other more often. Three in a row heard again stays rare: 0.02% at 0.96 and 0.10% at 0.88.
+- **Direction's trade holds at every decay**: 0.006–0.007 more distance for 1.3°–1.8° better alignment, at the same repeats.
+- **Odds by score (run 13) repeated least, 2.0%.** Its flat tail is the opposite trade.
+- **The repeats are not Christmas's.** At most 1.2% of repeats in any run involve a Christmas passage. Four more years with the reserve off (`--christmas off`, distance's order, the `noxmas-*` files) repeat 3.2%, 5.2%, 6.3% and 7.3% at 0.96 to 0.88, and match the table's smoothness to within 0.001 and 0.1°.
+
+**The maintainer chose 0.91, for distance and direction alike** (2026-12-03), and the Christmas reserve now counts its places against it `[SPEC-DIR-207]`, `[SPEC-XMR-035]`.
+
 **`[SPEC-FDR-080]` Considered: passes rather than one score** (the maintainer, 2026-12-02). Each measure removes its share of the excess, weakest first: 10% by length change, 30% by angle, the last 60% by distance. **As proposed it is distance alone.** From the whole library down to Stage C's 100, it kept 100% of distance's list in every length group, and every chain step was distance's. Distance's nearest are already aligned and alike in length, so the vetoes only remove what distance would never have reached. A pass has influence only where it removes what a later pass would keep; its share of the removals does not set that.
 
 Reversed (distance to 250, then the worse-aligned half, then length to 100) it does bite, but trades worse than §2's score: 66–71% of distance's list kept, 2.6% more distance, and no gain in alignment (26.8° between picks, against 25.0°). A pass is a hard veto, with no trade between a little distance and a lot of angle. It also works on ranks, so it loses *how much* better one candidate is, which is what the near-the-mean weighting needs.
@@ -131,6 +167,6 @@ So 1952ac3's own release build and this spec's agree for 17,647 picks, part wher
 
 - **The listener's switch.** Settings in the Lempi skin, a `player_settings` key, a route and the snapshot field, as the Christmas reserve's switch has `[SPEC-XMR-080]`. Until then only `playsim --similarity` reaches it.
 - **κ.** Zero, chosen by simulation `[SPEC-FDR-060]`.
-- **The lottery.** With 0.96 per rank the median pick is about the 17th of 100 (from the decay alone), so most of a transition's distance comes from the draw's spread, not from the order. Odds that use the score's size, in direction mode only, are the larger lever for smoothness. They are not yet simulated, and would cost variety.
+- **The lottery.** A steeper decay is the larger lever for smoothness in either mode, and odds by score are not `[SPEC-FDR-095]`. The sweep is in `[SPEC-FDR-097]`. The decay is 0.91 since 2026-12-03 `[SPEC-DIR-207]`, so `Lottery::default()` is `Rank(0.91)`, and every run above at 0.96 is now the old decay.
 - **Perceptual check.** SPEC005's retrieval test `[SPEC-FD-060]` has not been run on the score.
 - **Variance across seeds** `[GDE-SIM-900]`, for both runs.
