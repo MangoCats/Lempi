@@ -10,14 +10,14 @@
 //!   `[SPEC-XMR-030]`;
 //! - [`reserve`]: the roulette list with those places filled `[SPEC-XMR-040]`;
 //!
-//! and [`ARTIST_GAP_SHARE`], what of an artist's rotation still holds where
-//! the rest of rotation is set aside `[SPEC-XMR-050]`.
+//! and [`ARTIST_GAP_SHARE`] and [`ROTATION_CAP_S`], what of an artist's
+//! rotation and of the rest still holds in a reserved place `[SPEC-XMR-050]`.
 //!
 //! The ramp is in code for this season, on the maintainer's word
 //! (2026-11-09); the curves of `[SPEC-DIR-130]` stay data. What a passage
 //! weighs is still Stage A's: this changes **which** passages the roulette
 //! draws on and where in its rank they stand, and every passage in a reserved
-//! place is weighed by Stage A with rotation set aside, so all of them are on
+//! place is weighed by Stage A with rotation cut short, so all of them are on
 //! one scale `[SPEC-XMR-040]`.
 
 use serde::Serialize;
@@ -37,11 +37,19 @@ const ZERO_FROM: i64 = 25 * DAY + 6 * HOUR; // 26 December, 06:00
 
 /// How much of an artist's rotation still holds it out of a reserved place
 /// `[SPEC-XMR-050]`: a twelfth (the maintainer, 2026-11-14; a sixth from
-/// 2026-11-13). Everything else of rotation is set aside there, so without
+/// 2026-11-13). The rest of rotation is cut to an hour there, so without
 /// this an artist on air could follow itself. A share of each artist's own
 /// rotation, after the artist time scale: 50 min on the 10-hour default,
 /// 2 h 10 min for an artist held 26 hours.
 pub const ARTIST_GAP_SHARE: f64 = 1.0 / 12.0;
+
+/// The longest a recording, work or related rotation holds a passage out of
+/// a reserved place `[SPEC-XMR-050]`: an hour, or its own rotation where that
+/// is shorter (the maintainer, 2026-12-03). Set aside entirely before, which
+/// let a short filler be heard again 26 minutes after it played: 12 times in
+/// a simulated December of 2,656 Christmas plays, seven of them on
+/// Christmas Day.
+pub const ROTATION_CAP_S: f64 = 3600.0;
 
 /// How far into the Christmas season `local_secs` is `[SPEC-XMR-020]`.
 ///
@@ -77,6 +85,47 @@ pub fn reserved(ramp: f64, size: usize) -> usize {
     ((ramp.clamp(0.0, 1.0) * size as f64).round() as usize).min(size)
 }
 
+/// The rank decay the ramp was set against `[SPEC-XMR-030]`: Stage D's
+/// 0.96 per rank, when the reserve was built (the maintainer, 2026-11-09).
+pub const RAMP_DECAY: f64 = 0.96;
+
+/// How many places to keep under a rank decay of `decay` `[SPEC-XMR-035]`,
+/// so that the last places hold, on average, the share of the rank odds that
+/// [`reserved`]'s count held at [`RAMP_DECAY`]. The reserve keeps the list's
+/// last places, so a steeper decay gives each of them less of the draw.
+/// Counted again this way, Christmas keeps the share of the draw it was tuned
+/// to (the maintainer, 2026-12-03). At 0.91 per rank one place becomes 24 or
+/// 25, half the list 77 or 78, and the whole list stays the whole list.
+///
+/// **Between two counts, by `draw`** (uniform in [0, 1)): the count that
+/// holds at least the share, or the one below it, weighted so the mean share
+/// is the share held. Taking the count above every time held 24 December's
+/// Christmas plays 13% high over three simulated seeds: near the top of the
+/// list one place at 0.91 is a large step, 95 places at 0.96 held 81.2% of
+/// the odds and 98 at 0.91 hold 82.8%.
+///
+/// `None` is a list with no flow order: no decay, so [`reserved`]'s count.
+/// So is a decay of `RAMP_DECAY` itself, or one outside (0, 1).
+pub fn reserved_under(ramp: f64, size: usize, decay: Option<f64>, draw: f64) -> usize {
+    let base = reserved(ramp, size);
+    let Some(d) = decay else { return base };
+    if base == 0 || base == size || d == RAMP_DECAY || !(d > 0.0 && d < 1.0) {
+        return base;
+    }
+    let n = size as i32;
+    // The last `r` places' share of Σ d^rank over the list.
+    let share = |d: f64, r: usize| (d.powi(n - r as i32) - d.powi(n)) / (1.0 - d.powi(n));
+    let held = share(RAMP_DECAY, base);
+    let above = (0..=size).find(|&r| share(d, r) >= held).unwrap_or(size);
+    if above == 0 {
+        return 0;
+    }
+    let (hi, lo) = (share(d, above), share(d, above - 1));
+    // The chance of the count above that makes the mean share `held`.
+    let p = if hi > lo { (held - lo) / (hi - lo) } else { 1.0 };
+    if draw < p { above } else { above - 1 }
+}
+
 /// Where a candidate in the roulette list came from `[SPEC-XMR-040]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -88,7 +137,7 @@ pub enum Place {
     /// reserved place, at its own weight.
     MovedUp,
     /// A Christmas passage from outside Stage C's list, nearest the
-    /// programme's seeds first, weighed with rotation set aside
+    /// programme's seeds first, weighed with rotation cut to an hour
     /// `[SPEC-XMR-050]`.
     Filler,
     /// A non-Christmas passage from below the cutoff, in Stage C's order,
@@ -262,6 +311,42 @@ mod tests {
         assert_eq!(reserved(1.7, 10), 10);
         assert_eq!(reserved(-1.0, 10), 0);
         assert_eq!(reserved(f64::NAN, 10), 0);
+    }
+
+    /// Counted against the decay `[SPEC-XMR-035]`: at 0.91 the count is one
+    /// of the two either side of the share the linear count held at 0.96,
+    /// and over the draw the mean share is that share. The figures are
+    /// written here, so a change to either decay is a change to this test too.
+    #[test]
+    fn the_places_keep_their_share_of_the_draw_under_a_steeper_decay() {
+        assert_eq!(RAMP_DECAY, 0.96);
+        let share = |d: f64, r: usize| (d.powi(100 - r as i32) - d.powi(100)) / (1.0 - d.powi(100));
+        let draws: Vec<f64> = (0..10_000).map(|i| (f64::from(i) + 0.5) / 10_000.0).collect();
+        for ramp in (0..=100).map(|i| f64::from(i) / 100.0) {
+            let base = reserved(ramp, 100);
+            let held = share(0.96, base);
+            let counts: Vec<usize> = draws.iter().map(|&u| reserved_under(ramp, 100, Some(0.91), u)).collect();
+            let (lo, hi) = (*counts.iter().min().unwrap(), *counts.iter().max().unwrap());
+            assert!(hi - lo <= 1, "ramp {ramp}: {lo}..{hi}, two neighbouring counts at most");
+            assert!(lo >= base, "ramp {ramp}: steeper never keeps fewer");
+            assert!(share(0.91, lo) <= held + 1e-15 && share(0.91, hi) >= held - 1e-15, "ramp {ramp}: either side");
+            let mean = counts.iter().map(|&r| share(0.91, r)).sum::<f64>() / draws.len() as f64;
+            assert!((mean - held).abs() < 1e-3, "ramp {ramp}: mean share {mean} against {held}");
+        }
+        assert_eq!(reserved_under(0.01, 100, Some(0.91), 0.0), 25, "one place at 0.96, the count above");
+        assert_eq!(reserved_under(0.01, 100, Some(0.91), 0.9999), 24, "and the count below");
+        assert_eq!(reserved_under(0.5, 100, Some(0.91), 0.0), 78, "half the list");
+        assert_eq!(reserved_under(1.0, 100, Some(0.91), 0.5), 100, "the whole list stays the whole list");
+        assert_eq!(reserved_under(0.0, 100, Some(0.91), 0.0), 0, "out of season, nothing");
+
+        // No flow order, the ramp's own decay, or no decay at all: the linear count.
+        for ramp in [0.0, 0.01, 0.37, 0.5, 0.99, 1.0] {
+            for u in [0.0, 0.5, 0.9999] {
+                assert_eq!(reserved_under(ramp, 37, None, u), reserved(ramp, 37));
+                assert_eq!(reserved_under(ramp, 100, Some(RAMP_DECAY), u), reserved(ramp, 100));
+                assert_eq!(reserved_under(ramp, 100, Some(1.0), u), reserved(ramp, 100));
+            }
+        }
     }
 
     /// Christmas passages are the odd numbers.

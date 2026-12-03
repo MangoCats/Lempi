@@ -1620,12 +1620,12 @@ const Lempi = (() => {
         const n = (c.moved_up ?? 0) + (c.fillers ?? 0);
         if (!n) return ' No Christmas passage was free to take a place kept for Christmas.';
         const given = `${n} Christmas passage${n === 1 ? '' : 's'} given places, in a list with no flow order`;
-        if (why.place === 'filler' || why.place === 'moved_up') return ` From a Christmas place (${given}), its rotation set aside.`;
+        if (why.place === 'filler' || why.place === 'moved_up') return ` From a Christmas place (${given}), its rotation cut to an hour.`;
         return ` ${given}.`;
       }
       const kept = `${c.reserved} of the places kept for Christmas`;
-      if (why.place === 'filler') return ` From a Christmas place (${kept}), its rotation set aside.`;
-      if (why.place === 'moved_up') return ` From a Christmas place (${kept}), moved up from lower in the flow order, its rotation set aside.`;
+      if (why.place === 'filler') return ` From a Christmas place (${kept}), its rotation cut to an hour.`;
+      if (why.place === 'moved_up') return ` From a Christmas place (${kept}), moved up from lower in the flow order, its rotation cut to an hour.`;
       if (why.place === 'backfill') return ` From a Christmas place no Christmas passage could fill (${kept}).`;
       return ` ${kept[0].toUpperCase()}${kept.slice(1)}.`;
     },

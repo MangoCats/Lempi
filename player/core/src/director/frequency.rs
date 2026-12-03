@@ -392,20 +392,24 @@ pub enum Rotation {
     /// rotation ends `[SPEC-DIR-115]`. Every pick but one kind.
     #[default]
     Applies,
-    /// No rotation blocks -- recording, work or related -- and each recovery
-    /// ramp starts at the last play instead, so a passage played an hour ago
-    /// weighs `1 h / recovery` rather than nothing. Only for the Christmas
-    /// reserve's places `[SPEC-XMR-050]` (the maintainer, 2026-11-09).
-    /// Everything else still applies: the length filters, the profanity
-    /// tolerance, the rejection windows, restraint, the occasion and the
-    /// weight floor.
+    /// **Rotation cut short**: the recording, work and related blocks are
+    /// each at most `rotation_cap_s`, after the recording time scale, and
+    /// each recovery ramp starts where that shorter block ends. A rotation
+    /// already shorter than the cap keeps its own length. Only for the
+    /// Christmas reserve's places `[SPEC-XMR-050]`. Until 2026-12-03 these
+    /// blocks were set aside entirely (the maintainer, 2026-11-09), and a
+    /// filler could be heard again 26 minutes after it played; capped at an
+    /// hour since (the maintainer, 2026-12-03). Everything else still
+    /// applies: the length filters, the profanity tolerance, the rejection
+    /// windows, restraint, the occasion and the weight floor.
     ///
     /// **An artist still blocks for `artist_gap` of its own rotation**, after
     /// the artist time scale: a share, so an artist held longer is held
     /// longer here too. Without it an artist on air could follow itself
     /// (the maintainer, 2026-11-13). Its recovery runs from the last play
-    /// all the same; the gap is a block and nothing else.
-    SetAside { artist_gap: f64 },
+    /// all the same; the gap is a block and nothing else. The cap does not
+    /// reach it.
+    SetAside { artist_gap: f64, rotation_cap_s: f64 },
 }
 
 impl Rotation {
@@ -427,9 +431,15 @@ pub fn weigh(c: &Candidate<'_>, policy: &Policy) -> Weighing {
 
 /// As [`weigh`], with rotation applied or set aside.
 pub fn weigh_under(c: &Candidate<'_>, policy: &Policy, rotation: Rotation) -> Weighing {
-    // A rotation of zero is exactly "set aside": no age is below it, and
-    // `recovery_weight(age, 0, rec)` is the ramp from the last play.
+    // The artist's: a rotation of zero is exactly "set aside", no age is
+    // below it, and `recovery_weight(age, 0, rec)` is the ramp from the last
+    // play. Its block is the gap, below.
     let rot = |s: f64| if rotation.set_aside() { 0.0 } else { s };
+    // The recording's, work's and related: cut to the cap, never lengthened.
+    let rec_block = |s: f64| match rotation {
+        Rotation::Applies => s,
+        Rotation::SetAside { rotation_cap_s, .. } => s.min(rotation_cap_s),
+    };
     // Passage filters first: they are free, and they are the reason a 90-minute
     // live set does not enter the roulette [SPEC-DIR-125].
     if c.length_s < MIN_LENGTH_S {
@@ -494,7 +504,7 @@ pub fn weigh_under(c: &Candidate<'_>, policy: &Policy, rotation: Rotation) -> We
             let art_rot = rot(full);
             let block = match rotation {
                 Rotation::Applies => art_rot,
-                Rotation::SetAside { artist_gap } => full * artist_gap,
+                Rotation::SetAside { artist_gap, .. } => full * artist_gap,
             };
             if age < block {
                 return Weighing::excluded(Exclusion::ArtistRotationBlock);
@@ -507,7 +517,7 @@ pub fn weigh_under(c: &Candidate<'_>, policy: &Policy, rotation: Rotation) -> We
 
     // --- recording pass ---
     let r_scale = policy.recording_scale.get();
-    let rec_rot = rot(seconds(c.recording.rotation) * r_scale);
+    let rec_rot = rec_block(seconds(c.recording.rotation) * r_scale);
     let rec_rec = seconds(c.recording.recovery) * r_scale;
     let recording_restraint = 10f64.powf(-c.recording.restraint);
     let mut recording_ramp = 1.0;
@@ -1182,24 +1192,27 @@ mod tests {
         assert_eq!(w.excluded, Some(Exclusion::BelowMinWeight), "weight was {}", w.weight);
     }
 
-    /// Rotation set aside `[SPEC-XMR-050]`: nothing blocks, every ramp runs
-    /// from the last play, and everything that is not a rotation still holds.
+    /// Rotation cut to the cap `[SPEC-XMR-050]`: every block an hour at most,
+    /// every ramp from the end of that hour, the artist's as before, and
+    /// everything that is not a rotation still holds.
     #[test]
-    fn rotation_set_aside_ramps_from_the_last_play() {
+    fn rotation_set_aside_ramps_from_the_end_of_the_capped_block() {
         let p = windows();
         let rec_rec = seconds(DEF_RECOVERY_REC);
         let art_rec = seconds(DEF_RECOVERY_ART);
+        let cap = HOUR;
+        assert!(seconds(DEF_ROTATION_REC) > cap, "the default rotation is longer than the cap");
 
-        // Played a day ago: blocked as ever, and a day into its ramp set aside.
+        // Played a day ago: blocked as ever, and 23 hours into its ramp under the cap.
         let mut c = candidate();
         c.recording_age_s = Some(DAY);
         assert_eq!(weigh(&c, &p).excluded, Some(Exclusion::RecordingRotationBlock));
         let w = weigh_under(&c, &p, aside());
         assert!(w.is_eligible());
-        assert!((w.recording_ramp - DAY / rec_rec).abs() < 1e-12, "ramp {}", w.recording_ramp);
+        assert!((w.recording_ramp - (DAY - cap) / rec_rec).abs() < 1e-12, "ramp {}", w.recording_ramp);
 
         // The work tier too, and an artist heard two hours ago: its rotation
-        // goes, its recovery stays.
+        // goes, all but the gap, and its recovery runs from the last play.
         let artists = [credit(Some(2.0 * HOUR))];
         let mut c = candidate();
         c.work_age_s = Some(3.0 * DAY);
@@ -1207,12 +1220,34 @@ mod tests {
         assert_eq!(weigh(&c, &p).excluded, Some(Exclusion::ArtistRotationBlock));
         let w = weigh_under(&c, &p, aside());
         assert!((w.artist_weight - 2.0 * HOUR / art_rec).abs() < 1e-12, "artist {}", w.artist_weight);
-        assert!((w.recording_ramp - 3.0 * DAY / rec_rec).abs() < 1e-12);
+        assert!((w.recording_ramp - (3.0 * DAY - cap) / rec_rec).abs() < 1e-12);
 
-        // Played this instant: weighs nothing, so the floor keeps it out.
+        // Within the hour every identity tier blocks, as rotation does, and
+        // past it the passage is back (the 26-minute replays of 2026-12-03).
+        for tier in 0..3 {
+            let at = |age: f64| {
+                let mut c = candidate();
+                match tier {
+                    0 => c.passage_age_s = Some(age),
+                    1 => c.recording_age_s = Some(age),
+                    _ => c.work_age_s = Some(age),
+                }
+                weigh_under(&c, &p, aside())
+            };
+            let blocked = if tier == 2 { Exclusion::WorkRotationBlock } else { Exclusion::RecordingRotationBlock };
+            assert_eq!(at(0.0).excluded, Some(blocked), "tier {tier}, just played");
+            assert_eq!(at(26.0 * 60.0).excluded, Some(blocked), "tier {tier}, 26 minutes");
+            assert_eq!(at(cap - 1.0).excluded, Some(blocked), "tier {tier}, a second short");
+            // Just past it the ramp has barely begun, and the floor keeps it out.
+            assert_eq!(at(cap + 1.0).excluded, Some(Exclusion::BelowMinWeight), "tier {tier}");
+            assert!(at(cap + 2.0 * HOUR).is_eligible(), "tier {tier}, two hours past");
+        }
+
+        // A related recording heard within the hour blocks as well.
+        let related = [Related { age_s: Some(30.0 * 60.0), strength: 1.0 }];
         let mut c = candidate();
-        c.passage_age_s = Some(0.0);
-        assert_eq!(weigh_under(&c, &p, aside()).excluded, Some(Exclusion::BelowMinWeight));
+        c.related = &related;
+        assert_eq!(weigh_under(&c, &p, aside()).excluded, Some(Exclusion::RelatedRotationBlock));
 
         // Fully recovered, or never played: no different from `weigh`.
         let mut c = candidate();
@@ -1226,9 +1261,35 @@ mod tests {
         assert_eq!(weigh_under(&c, &p, aside()).excluded, Some(Exclusion::SkipSuppressed));
     }
 
-    /// Rotation as the Christmas reserve sets it aside `[SPEC-XMR-050]`.
+    /// Rotation as the Christmas reserve cuts it `[SPEC-XMR-050]`.
     fn aside() -> Rotation {
-        Rotation::SetAside { artist_gap: super::super::christmas::ARTIST_GAP_SHARE }
+        Rotation::SetAside {
+            artist_gap: super::super::christmas::ARTIST_GAP_SHARE,
+            rotation_cap_s: super::super::christmas::ROTATION_CAP_S,
+        }
+    }
+
+    /// The cap shortens a rotation and never lengthens one: a recording
+    /// whose own rotation is six minutes keeps six minutes in a reserved
+    /// place (the maintainer, 2026-12-03). The hour is written here rather
+    /// than read from the constant, so a change to it is a change to this
+    /// test too.
+    #[test]
+    fn a_rotation_shorter_than_the_cap_keeps_its_own_length() {
+        assert_eq!(super::super::christmas::ROTATION_CAP_S, HOUR);
+        let p = windows();
+        let short = Tuning { rotation: -1.0, ..Tuning::recording_defaults() }; // six minutes
+        assert!((seconds(-1.0) - 360.0).abs() < 1e-6);
+        let at = |age: f64, rotation: Rotation| {
+            let mut c = candidate();
+            c.recording = short;
+            c.recording_age_s = Some(age);
+            weigh_under(&c, &p, rotation)
+        };
+        for age in [0.0, 300.0, 359.0, 361.0, 600.0, 2.0 * HOUR, 3.0 * DAY] {
+            assert_eq!(at(age, aside()), at(age, Rotation::Applies), "age {age}: the cap changed a six-minute rotation");
+        }
+        assert_eq!(at(359.0, aside()).excluded, Some(Exclusion::RecordingRotationBlock));
     }
 
     /// The artist gap `[SPEC-XMR-050]`: a twelfth of the artist's own

@@ -48,7 +48,7 @@ They never mix. Frequency produces a weight; character shapes and orders a pool.
    │                                    Like-Taste, Dislike ...... §4
    │     C. flow ...................... sort by distance to `after`,
    │                                    when `after` has flavor .. §5
-   │     D. roulette .................. top 100 × 0.96^rank, drawn;
+   │     D. roulette .................. top 100 × 0.91^rank, drawn;
    │                                    with no flow, all, undecayed
    │     ─▶ picked: mark as coming, record, enqueue ............. §7
    │
@@ -169,7 +169,7 @@ The orthogonality of `[SPEC-DIR-100]` is what makes this legible: the panel tell
 | length bonus midpoint, cap | 180 s, 4.0 | Proven — see `[SPEC-DIR-125]` for what it favours |
 | `excl_pool` | 1000 | **Re-verified** `[SPEC-DIR-205]` |
 | `rand_pool` | 100 | **Re-verified** |
-| rank `decay` | 0.96 | **Re-verified** |
+| rank `decay` | 0.91 | **Changed 2026-12-03** `[SPEC-DIR-207]` |
 | `dislike_radius`, `like_seed_weight` | 0.5, 1.0 | **New, unvalidated** |
 
 **`[SPEC-DIR-200]` Why they were questioned.** The pool parameters were tuned on 8,116 passages over 11 unweighted characteristics. Lempi measures distance over 18 characteristics with scale normalisation and reliability weighting `[SPEC-FD-040]`, and between-recording spread varies 3× across them `[SPEC-FD-050]`. Carrying 1000/100/0.96 across unchanged was an assumption, so they were re-derived — below.
@@ -183,7 +183,19 @@ The orthogonality of `[SPEC-DIR-100]` is what makes this legible: the panel tell
 | local 18 — *Mellow* | 0.313 | 0.451 | **0.554** | 0.730 |
 | inherited 11 — *Mellow* | 0.167 | 0.282 | **0.454** | 0.766 |
 
-**The boundaries land in the same place**: `excl_pool = 1000` cuts at ~0.50–0.55 under both, and the median nearest-seed distance is within a few percent. The one difference favours the new metric: passages within half the boundary — the near-duplicate zone — drop from 16–59 to **4**, so the gathered pool is less dominated by near-identical recordings. `decay = 0.96` stands too: ×1.000 at rank 0, ×0.130 at rank 50, ×0.018 at rank 99. Settled; revisit only if the library's composition changes substantially, not because the vector grew.
+**The boundaries land in the same place**: `excl_pool = 1000` cuts at ~0.50–0.55 under both, and the median nearest-seed distance is within a few percent. The one difference favours the new metric: passages within half the boundary — the near-duplicate zone — drop from 16–59 to **4**, so the gathered pool is less dominated by near-identical recordings. `decay = 0.96` stood too: ×1.000 at rank 0, ×0.130 at rank 50, ×0.018 at rank 99. Settled then, for this question; changed since for another `[SPEC-DIR-207]`.
+
+**`[SPEC-DIR-207]` The decay is 0.91 since 2026-12-03, for smoother transitions** (the maintainer, who puts them ahead of variety). ×0.39 at rank 10, ×0.009 at rank 50, ×0.0001 at rank 99. Chosen from a sweep of simulated years over the hub's pair of 2026-11-30 `[SPEC-FDR-097]`: each step steeper bought less smoothness, at about the same rise in transitions heard again. A year at 0.91 against the year at 0.96 (run 6 of `data/sim/results.db`):
+
+| | 0.96 | 0.91 |
+| :--- | ---: | ---: |
+| consecutive picks: distance, median | 0.527 | 0.471 |
+| consecutive picks: angle from the library mean, median | 50.8° | 45.3° |
+| transitions heard before that year | 3.0% | 5.9% |
+| passages never played, artists played | 32.3%, 991 | 31.6%, 991 |
+| Christmas plays | 2,656 | 2,623 |
+
+What is played does not narrow: the decay acts only inside the 100 that Stages A and B chose. The same songs follow each other more often. The Christmas reserve keeps the list's last places, so it counts them against the decay to keep its share `[SPEC-XMR-035]`. One seed; the 2,623 includes the reserve's one-hour cap `[SPEC-XMR-050]`.
 
 ---
 

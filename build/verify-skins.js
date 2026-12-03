@@ -2878,8 +2878,8 @@ async function runChristmas(skin) {
   // `Lempi` is a script-scope const, not a property of the window.
   const note = window.eval('Lempi').christmasNote;
   check(note({ christmas: { reserved: 0 }, place: 'flow' }) === '', 'nothing reserved says nothing');
-  check(/rotation set aside/.test(note({ christmas: { reserved: 96 }, place: 'filler' })),
-        'a filler must say its rotation was set aside');
+  check(/rotation cut to an hour/.test(note({ christmas: { reserved: 96 }, place: 'filler' })),
+        'a filler must say its rotation was cut to an hour');
   check(/96 of the places/.test(note({ christmas: { reserved: 96 }, place: 'moved_up' })),
         'a moved-up pick must say how many places were kept');
 

@@ -412,7 +412,7 @@ pub mod playsim {
     pub const DIRECTION_LOTTERY: Opt = Opt::text(
         "--direction-lottery",
         "rank:D|score:H",
-        "with --similarity direction, the odds: decay D per rank, or by score, halving at the H-th best's (the player's rank:0.96 if absent)",
+        "with --similarity direction, the odds: decay D per rank, or by score, halving at the H-th best's (the player's rank:0.91 if absent)",
     )
     .short("dl");
 
