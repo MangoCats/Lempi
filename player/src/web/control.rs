@@ -399,6 +399,62 @@ pub(super) async fn set_christmas_reserve(
     StatusCode::NO_CONTENT
 }
 
+/// Choose how this player's Director measures likeness `[SPEC-FDR-012]`:
+/// `distance` or `direction`. This player's alone, and persisted as the
+/// Christmas switch is.
+pub(super) async fn set_director_similarity(
+    State(ui): State<Ui>,
+    axum::extract::Path(value): axum::extract::Path<String>,
+) -> StatusCode {
+    let Some(sim) = crate::director::library::parse_similarity(&value) else {
+        return StatusCode::BAD_REQUEST;
+    };
+    {
+        let Ok(mut c) = ui.controls.lock() else { return StatusCode::INTERNAL_SERVER_ERROR };
+        c.director_similarity = Some(sim);
+    }
+    let db = ui.db.clone();
+    let library = ui.library.clone();
+    let _ = tokio::task::spawn_blocking(move || match crate::db::PlayerStore::open_split(&db, &library) {
+        Ok(store) => {
+            if let Err(e) = store.save_director_similarity(sim) {
+                tracing::error!("save likeness switch: {e}");
+            }
+        }
+        Err(e) => tracing::error!("save likeness switch: {e}"),
+    })
+    .await;
+    StatusCode::NO_CONTENT
+}
+
+/// Set this player's rank decay `[SPEC-DIR-208]`: a number from 0.85 to
+/// 0.98, both included; anything else is refused and changes nothing.
+/// Persisted as the switches are.
+pub(super) async fn set_rank_decay(
+    State(ui): State<Ui>,
+    axum::extract::Path(value): axum::extract::Path<String>,
+) -> StatusCode {
+    let Some(decay) = crate::director::library::parse_rank_decay(&value) else {
+        return StatusCode::BAD_REQUEST;
+    };
+    {
+        let Ok(mut c) = ui.controls.lock() else { return StatusCode::INTERNAL_SERVER_ERROR };
+        c.rank_decay = Some(decay);
+    }
+    let db = ui.db.clone();
+    let library = ui.library.clone();
+    let _ = tokio::task::spawn_blocking(move || match crate::db::PlayerStore::open_split(&db, &library) {
+        Ok(store) => {
+            if let Err(e) = store.save_rank_decay(decay) {
+                tracing::error!("save rank decay: {e}");
+            }
+        }
+        Err(e) => tracing::error!("save rank decay: {e}"),
+    })
+    .await;
+    StatusCode::NO_CONTENT
+}
+
 /// `GET /director/similar` `[SPEC-SSD-060]`: whether the recompute is
 /// available, how many recordings are rated by hand, and the sentence that
 /// says why, for the Settings button.

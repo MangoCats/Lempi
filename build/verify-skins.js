@@ -2921,6 +2921,48 @@ async function runChristmas(skin) {
       check(!$('christmasnote').hidden && /bose/.test($('christmasnote').textContent) &&
             /no effect while following/.test($('christmasnote').textContent),
             `a follower must say it has no effect, got hidden=${$('christmasnote').hidden} "${$('christmasnote').textContent}"`);
+
+      // Likeness and rank decay [SPEC-FDR-012], [SPEC-DIR-208]: in Settings,
+      // read from the snapshot, sent on change, a decay out of range refused
+      // with the range and the default, and a note while following.
+      const sim = $('similarity'), decay = $('rankdecay'), dnote = $('directornote');
+      check(sim && decay && dnote, 'the Lempi skin must offer likeness and rank decay');
+      if (sim && decay && dnote) {
+        check($('panel-settings').contains(sim) && $('panel-settings').contains(decay), 'both on the Settings page');
+        sock.onmessage({ data: JSON.stringify(SPARSE) });
+        check(sim.value === 'distance' && decay.value === '0.91',
+              `a snapshot without the fields reads as distance and 0.91, got ${sim.value} ${decay.value}`);
+        check(dnote.hidden, 'no note while independent and in range');
+        check(/default is 0\.91/.test(decay.parentElement.parentElement.textContent),
+              'the page must say the default is 0.91');
+        sock.onmessage({ data: JSON.stringify({ ...SPARSE, director_similarity: 'direction', rank_decay: 0.95,
+                                                rank_decay_min: 0.85, rank_decay_max: 0.98, rank_decay_default: 0.91 }) });
+        check(sim.value === 'direction' && decay.value === '0.95' && decay.min === '0.85' && decay.max === '0.98',
+              `the snapshot's values and range must show, got ${sim.value} ${decay.value} ${decay.min}..${decay.max}`);
+        sim.value = 'distance';
+        sim.dispatchEvent(new window.Event('change'));
+        check(posted.includes('/director/similarity/distance'), `choosing distance must POST it, got ${JSON.stringify(posted)}`);
+        sim.value = 'direction';
+        sim.dispatchEvent(new window.Event('change'));
+        check(posted.includes('/director/similarity/direction'), 'choosing direction must POST it');
+        decay.value = '0.88';
+        decay.dispatchEvent(new window.Event('change'));
+        check(posted.includes('/director/decay/0.88'), `a decay in range must POST it, got ${JSON.stringify(posted)}`);
+        const before = posted.length;
+        decay.value = '0.80';
+        decay.dispatchEvent(new window.Event('change'));
+        check(posted.length === before, 'a decay out of range must not be sent');
+        check(decay.value === '0.95', `and the box goes back to the value in force, got ${decay.value}`);
+        check(!dnote.hidden && /0\.85 to 0\.98/.test(dnote.textContent) && /0\.91/.test(dnote.textContent),
+              `and the note gives the range and the default, got hidden=${dnote.hidden} "${dnote.textContent}"`);
+        decay.value = '0.98';
+        decay.dispatchEvent(new window.Event('change'));
+        check(posted.includes('/director/decay/0.98') && dnote.hidden, 'a good value clears the note');
+        sock.onmessage({ data: JSON.stringify(following(0)) });
+        check(!sim.disabled && !decay.disabled && !dnote.hidden && /bose/.test(dnote.textContent) &&
+              /no effect while following/.test(dnote.textContent),
+              `a follower may still set its own, with a note, got "${dnote.textContent}"`);
+      }
     }
     if (input && skin === 'mulibplay') {
       // Only in season, and never while following.
@@ -2936,7 +2978,7 @@ async function runChristmas(skin) {
   }
   console.log(`${label} ${errors.length ? 'FAIL' : 'OK  '}  ` +
               (skin === 'winamp' ? 'no control, as designed; note verified'
-               : skin === 'lempi' ? 'in Settings: state, readout, change, follower note verified'
+               : skin === 'lempi' ? 'in Settings: state, readout, change, follower note verified; likeness and rank decay too'
                : 'state, readout, change, in season only, hidden on a follower verified'));
   for (const e of errors) console.log('    ! ' + e);
   if (errors.length) failures++;

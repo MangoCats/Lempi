@@ -81,6 +81,11 @@ pub struct Controls {
     /// intent cell. `None` until read from the store; the Director's own
     /// default is on.
     pub christmas_reserve: Option<bool>,
+    /// This player's likeness switch `[SPEC-FDR-012]` and rank decay
+    /// `[SPEC-DIR-208]`, the same intent cells. `None` until read from the
+    /// store; the Director's own defaults are distance and 0.91.
+    pub director_similarity: Option<crate::director::flavor::Similarity>,
+    pub rank_decay: Option<f64>,
     /// The Christmas ramp now, as the engine last resolved it on the
     /// listener's clock `[SPEC-XMR-020]`, for the page to show.
     pub christmas_ramp: f64,
@@ -576,6 +581,8 @@ impl Session {
             // until it lands obeys the stored value too `[SPEC-PTL-080]`.
             c.profanity_tolerance = store.as_ref().map(|s| s.load_profanity_tolerance());
             c.christmas_reserve = store.as_ref().map(|s| s.load_christmas_reserve());
+            c.director_similarity = store.as_ref().map(|s| s.load_director_similarity());
+            c.rank_decay = store.as_ref().map(|s| s.load_rank_decay());
             // The slots too, from the store, so one can be held before the
             // Director lands `[SPEC-DIR-185]`: `POST /programme/slot/:id`
             // checks this list, and it was filled only from a Director, so
@@ -651,6 +658,8 @@ impl Session {
         let held = s.load_manual_slot();
         let profanity = s.load_profanity_tolerance();
         let christmas = s.load_christmas_reserve();
+        let similarity = s.load_director_similarity();
+        let decay = s.load_rank_decay();
         let offset = s.stored_utc_offset();
         let windows = s.load_settings().map(|x| (x.skip_suppress_h, x.dequeue_suppress_h));
         if let Ok(mut c) = self.controls.lock() {
@@ -665,6 +674,8 @@ impl Session {
             // The player's tolerance, as its held slot `[SPEC-PTL-030]`.
             c.profanity_tolerance = Some(profanity);
             c.christmas_reserve = Some(christmas);
+            c.director_similarity = Some(similarity);
+            c.rank_decay = Some(decay);
         }
         self.followed.rebuilt_at = rebuilt_at;
         self.followed.programme = programme;
@@ -1285,6 +1296,18 @@ impl Session {
             if let Some(on) = c.christmas_reserve {
                 if d.christmas_reserve() != on {
                     d.set_christmas_reserve(on);
+                }
+            }
+            // How it measures likeness, and its decay, by the same rule
+            // `[SPEC-FDR-012]`, `[SPEC-DIR-208]`.
+            if let Some(sim) = c.director_similarity {
+                if d.similarity() != sim {
+                    d.set_similarity(sim);
+                }
+            }
+            if let Some(decay) = c.rank_decay {
+                if d.rank_decay() != decay {
+                    d.set_rank_decay(decay);
                 }
             }
             c.christmas_ramp = d.christmas_ramp(now);
@@ -2195,6 +2218,43 @@ mod tests {
         assert!(session.director.as_ref().unwrap().christmas_reserve(), "live");
         PlayerStore::open(&tmp).unwrap().save_christmas_reserve(true).unwrap();
         assert!(PlayerStore::open(&tmp).unwrap().load_christmas_reserve(), "and kept");
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    /// The likeness switch and the rank decay are read at open, reach a
+    /// Director built later, and follow the page `[SPEC-FDR-012]`,
+    /// `[SPEC-DIR-208]`.
+    #[test]
+    fn the_likeness_switch_and_the_decay_reach_the_director() {
+        use crate::director::flavor::Similarity;
+        let tmp = director_library_on_disk("likeness-decay");
+        let store = PlayerStore::open(&tmp).unwrap();
+        assert_eq!(store.load_director_similarity(), Similarity::Distance, "distance when never set");
+        assert_eq!(store.load_rank_decay(), crate::director::library::RANK_DECAY, "0.91 when never set");
+        store.save_director_similarity(Similarity::Direction).unwrap();
+        store.save_rank_decay(0.95).unwrap();
+        drop(store);
+        let mut session = Session::open(&tmp, &tmp, 5).unwrap();
+        {
+            let controls = session.controls();
+            let c = controls.lock().unwrap();
+            assert_eq!((c.director_similarity, c.rank_decay), (Some(Similarity::Direction), Some(0.95)), "read at open");
+        }
+        session.build_director_now().unwrap();
+        let mut b = Behind { ahead_ms: 0, got: Vec::new() };
+        session.refill(&mut b, (0, 0));
+        let d = session.director.as_ref().unwrap();
+        assert_eq!((d.similarity(), d.rank_decay()), (Similarity::Direction, 0.95));
+
+        {
+            let controls = session.controls();
+            let mut c = controls.lock().unwrap();
+            c.director_similarity = Some(Similarity::Distance);
+            c.rank_decay = Some(0.88);
+        }
+        session.refill(&mut b, (0, 0));
+        let d = session.director.as_ref().unwrap();
+        assert_eq!((d.similarity(), d.rank_decay()), (Similarity::Distance, 0.88), "live");
         let _ = std::fs::remove_file(&tmp);
     }
 

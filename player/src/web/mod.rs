@@ -320,6 +320,15 @@ pub struct Snapshot {
     /// switch does nothing while it follows, as its tolerance does not.
     pub christmas_reserve: bool,
     pub christmas_ramp: f64,
+    /// This player's likeness switch, `distance` or `direction`
+    /// `[SPEC-FDR-012]`, and its rank decay with the range a page may offer
+    /// and the default `[SPEC-DIR-208]`. A follower's own do nothing while
+    /// it follows, as its Christmas switch does not.
+    pub director_similarity: &'static str,
+    pub rank_decay: f64,
+    pub rank_decay_min: f64,
+    pub rank_decay_max: f64,
+    pub rank_decay_default: f64,
     /// What a live Director rebuild is doing, if one has been asked for
     /// `[IMPL-SUI-075]`. `None` until something requests one.
     /// What this server is `[REQ-VIS-200]`. Sent to every skin so a person
@@ -511,6 +520,11 @@ impl From<&PlayerState> for Snapshot {
             profanity_tolerance: 1.0,
             christmas_reserve: true,
             christmas_ramp: 0.0,
+            director_similarity: "distance",
+            rank_decay: crate::director::library::RANK_DECAY,
+            rank_decay_min: crate::director::library::RANK_DECAY_MIN,
+            rank_decay_max: crate::director::library::RANK_DECAY_MAX,
+            rank_decay_default: crate::director::library::RANK_DECAY,
             slots: Vec::new(),
             programs: Vec::new(),
             cue_sheets: s.cue_sheets,
@@ -709,6 +723,10 @@ pub fn router(ui: Ui) -> Router {
         .route("/program/:id", post(set_slot))
         .route("/director/profanity/:value", post(set_profanity_tolerance))
         .route("/director/christmas/:on", post(set_christmas_reserve))
+        // How likeness is measured, and Stage D's decay `[SPEC-FDR-012]`,
+        // `[SPEC-DIR-208]`.
+        .route("/director/similarity/:value", post(set_director_similarity))
+        .route("/director/decay/:value", post(set_rank_decay))
         // Similar-song values: whether a recompute may run, and asking for one
         // `[SPEC-SSD-060]`.
         .route("/director/similar", get(similar_status))
@@ -925,6 +943,8 @@ async fn push_state(mut socket: WebSocket, ui: Ui) {
             snap.profanity_tolerance = c.profanity_tolerance.unwrap_or_default().get();
             snap.christmas_reserve = c.christmas_reserve.unwrap_or(true);
             snap.christmas_ramp = c.christmas_ramp;
+            snap.director_similarity = c.director_similarity.unwrap_or_default().as_str();
+            snap.rank_decay = c.rank_decay.unwrap_or(crate::director::library::RANK_DECAY);
             snap.reload_status = c.reload_status.clone();
             snap.backend = c.backend.clone();
             snap.guest_available = c.guest_available;
@@ -1578,7 +1598,8 @@ mod tests {
             "last_played", "position_ms", "duration_ms", "queue_len", "queue",
             "volume_db", "fader_min_db", "skip", "slot", "slot_manual", "slots",
             "program", "program_manual", "programs", "profanity_tolerance", "christmas_reserve",
-            "christmas_ramp", "underrun_samples",
+            "christmas_ramp", "director_similarity", "rank_decay", "rank_decay_min", "rank_decay_max",
+            "rank_decay_default", "underrun_samples",
             "branch", "commit_date",
             "commit_subject", "dirty_files",
         ] {
@@ -1972,6 +1993,52 @@ mod tests {
 
         assert!(ask(a, "POST", "/director/christmas/on", None).await.contains(" 204 "));
         assert_eq!((live(), stored().as_deref()), (Some(true), Some("on")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// `POST /director/similarity/:value` and `/director/decay/:value`
+    /// `[SPEC-FDR-012]`, `[SPEC-DIR-208]`: anything but a choice or a decay
+    /// in range is refused and changes nothing; a good one takes effect for
+    /// the next pick and is stored as the player reads it back.
+    #[tokio::test]
+    async fn the_likeness_and_decay_routes_refuse_nonsense_and_keep_the_choice() {
+        use crate::director::flavor::Similarity;
+        let d = std::env::temp_dir().join(format!("lempi-likeness-route-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let db = d.join("listener.db");
+        let (a, controls) = serve_at(db.clone()).await;
+        let stored = |key: &str| -> Option<String> {
+            rusqlite::Connection::open(&db)
+                .unwrap()
+                .query_row("SELECT value FROM player_settings WHERE key = ?1", [key], |r| r.get(0))
+                .ok()
+        };
+        let live = || {
+            let c = controls.lock().unwrap();
+            (c.director_similarity, c.rank_decay)
+        };
+
+        for bad in ["angle", "1", ""] {
+            let r = ask(a, "POST", &format!("/director/similarity/{bad}"), None).await;
+            assert!(r.contains(" 400 ") || r.contains(" 404 "), "{bad:?}: {r}");
+        }
+        for bad in ["0.84", "0.99", "1", "nan", "fast", "-0.9"] {
+            assert!(ask(a, "POST", &format!("/director/decay/{bad}"), None).await.contains(" 400 "), "{bad:?}");
+        }
+        assert_eq!(live(), (None, None), "a refusal changes nothing");
+        assert_eq!((stored("director_similarity"), stored("rank_decay")), (None, None));
+
+        assert!(ask(a, "POST", "/director/similarity/direction", None).await.contains(" 204 "));
+        assert!(ask(a, "POST", "/director/decay/0.85", None).await.contains(" 204 "));
+        assert_eq!(live(), (Some(Similarity::Direction), Some(0.85)));
+        assert_eq!(stored("director_similarity").as_deref(), Some("direction"));
+        let store = crate::db::PlayerStore::open_split(&db, &db).unwrap();
+        assert_eq!((store.load_director_similarity(), store.load_rank_decay()), (Similarity::Direction, 0.85));
+
+        assert!(ask(a, "POST", "/director/similarity/distance", None).await.contains(" 204 "));
+        assert!(ask(a, "POST", "/director/decay/0.98", None).await.contains(" 204 "));
+        assert_eq!(live(), (Some(Similarity::Distance), Some(0.98)));
         let _ = std::fs::remove_dir_all(&d);
     }
 

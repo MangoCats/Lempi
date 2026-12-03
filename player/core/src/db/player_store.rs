@@ -2243,6 +2243,41 @@ impl PlayerStore {
         crate::director::library::load_christmas_reserve(&self.conn)
     }
 
+    fn save_player_setting(&self, key: &str, value: &str) -> Result<(), DbError> {
+        self.conn
+            .execute(
+                "INSERT INTO player_settings (key, value, updated_at)
+                 VALUES (?1, ?2, datetime('now'))
+                 ON CONFLICT(key) DO UPDATE SET
+                     value = excluded.value, updated_at = excluded.updated_at",
+                rusqlite::params![key, value],
+            )
+            .map(|_| ())
+            .map_err(DbError::query)
+    }
+
+    /// This player's likeness switch, its own as the reserve's switch is
+    /// `[SPEC-FDR-012]`.
+    pub fn save_director_similarity(&self, sim: crate::director::flavor::Similarity) -> Result<(), DbError> {
+        self.save_player_setting(crate::director::library::DIRECTOR_SIMILARITY_KEY, sim.as_str())
+    }
+
+    /// Distance when never set `[SPEC-FDR-012]`.
+    pub fn load_director_similarity(&self) -> crate::director::flavor::Similarity {
+        crate::director::library::load_director_similarity(&self.conn)
+    }
+
+    /// This player's rank decay `[SPEC-DIR-208]`. The caller checks the
+    /// range; one stored out of it reads back as the default.
+    pub fn save_rank_decay(&self, decay: f64) -> Result<(), DbError> {
+        self.save_player_setting(crate::director::library::RANK_DECAY_KEY, &decay.to_string())
+    }
+
+    /// 0.91 when never set `[SPEC-DIR-208]`.
+    pub fn load_rank_decay(&self) -> f64 {
+        crate::director::library::load_rank_decay(&self.conn)
+    }
+
     /// `None` both when nothing has ever been chosen and when a stored value
     /// no longer parses -- either way there is nothing to override the clock
     /// with, and `Programme::active_slot`'s own stale-id fallback already handles

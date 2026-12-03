@@ -322,16 +322,23 @@ mod tests {
         assert_eq!(RAMP_DECAY, 0.96);
         let share = |d: f64, r: usize| (d.powi(100 - r as i32) - d.powi(100)) / (1.0 - d.powi(100));
         let draws: Vec<f64> = (0..10_000).map(|i| (f64::from(i) + 0.5) / 10_000.0).collect();
-        for ramp in (0..=100).map(|i| f64::from(i) / 100.0) {
-            let base = reserved(ramp, 100);
-            let held = share(0.96, base);
-            let counts: Vec<usize> = draws.iter().map(|&u| reserved_under(ramp, 100, Some(0.91), u)).collect();
-            let (lo, hi) = (*counts.iter().min().unwrap(), *counts.iter().max().unwrap());
-            assert!(hi - lo <= 1, "ramp {ramp}: {lo}..{hi}, two neighbouring counts at most");
-            assert!(lo >= base, "ramp {ramp}: steeper never keeps fewer");
-            assert!(share(0.91, lo) <= held + 1e-15 && share(0.91, hi) >= held - 1e-15, "ramp {ramp}: either side");
-            let mean = counts.iter().map(|&r| share(0.91, r)).sum::<f64>() / draws.len() as f64;
-            assert!((mean - held).abs() < 1e-3, "ramp {ramp}: mean share {mean} against {held}");
+        // The player's range `[SPEC-DIR-208]`, steeper and flatter than the ramp's own.
+        for d in [0.85, 0.91, 0.98] {
+            for ramp in (0..=100).map(|i| f64::from(i) / 100.0) {
+                let base = reserved(ramp, 100);
+                let held = share(0.96, base);
+                let counts: Vec<usize> = draws.iter().map(|&u| reserved_under(ramp, 100, Some(d), u)).collect();
+                let (lo, hi) = (*counts.iter().min().unwrap(), *counts.iter().max().unwrap());
+                assert!(hi - lo <= 1, "{d}, ramp {ramp}: {lo}..{hi}, two neighbouring counts at most");
+                if d < 0.96 {
+                    assert!(lo >= base, "{d}, ramp {ramp}: steeper never keeps fewer");
+                } else {
+                    assert!(hi <= base, "{d}, ramp {ramp}: flatter never keeps more");
+                }
+                assert!(share(d, lo) <= held + 1e-15 && share(d, hi) >= held - 1e-15, "{d}, ramp {ramp}: either side");
+                let mean = counts.iter().map(|&r| share(d, r)).sum::<f64>() / draws.len() as f64;
+                assert!((mean - held).abs() < 1e-3, "{d}, ramp {ramp}: mean share {mean} against {held}");
+            }
         }
         assert_eq!(reserved_under(0.01, 100, Some(0.91), 0.0), 25, "one place at 0.96, the count above");
         assert_eq!(reserved_under(0.01, 100, Some(0.91), 0.9999), 24, "and the count below");

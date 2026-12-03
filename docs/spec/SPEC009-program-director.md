@@ -169,7 +169,7 @@ The orthogonality of `[SPEC-DIR-100]` is what makes this legible: the panel tell
 | length bonus midpoint, cap | 180 s, 4.0 | Proven — see `[SPEC-DIR-125]` for what it favours |
 | `excl_pool` | 1000 | **Re-verified** `[SPEC-DIR-205]` |
 | `rand_pool` | 100 | **Re-verified** |
-| rank `decay` | 0.91 | **Changed 2026-12-03** `[SPEC-DIR-207]` |
+| rank `decay` | 0.91, a player's own from 0.85 to 0.98 | **Changed 2026-12-03** `[SPEC-DIR-207]`, `[SPEC-DIR-208]` |
 | `dislike_radius`, `like_seed_weight` | 0.5, 1.0 | **New, unvalidated** |
 
 **`[SPEC-DIR-200]` Why they were questioned.** The pool parameters were tuned on 8,116 passages over 11 unweighted characteristics. Lempi measures distance over 18 characteristics with scale normalisation and reliability weighting `[SPEC-FD-040]`, and between-recording spread varies 3× across them `[SPEC-FD-050]`. Carrying 1000/100/0.96 across unchanged was an assumption, so they were re-derived — below.
@@ -196,6 +196,8 @@ The orthogonality of `[SPEC-DIR-100]` is what makes this legible: the panel tell
 | Christmas plays | 2,656 | 2,623 |
 
 What is played does not narrow: the decay acts only inside the 100 that Stages A and B chose. The same songs follow each other more often. The Christmas reserve keeps the list's last places, so it counts them against the decay to keep its share `[SPEC-XMR-035]`. One seed; the 2,623 includes the reserve's one-hour cap `[SPEC-XMR-050]`.
+
+**`[SPEC-DIR-208]` Each player may set its own decay, from 0.85 to 0.98, both included; 0.91 when unset** (the maintainer, 2026-12-03). *Rank decay* on the Lempi skin's Settings page, whose note says the default. It is kept as `rank_decay` in the player's `player_settings`, never shared, live from the next pick, as the Christmas switch is `[SPEC-XMR-080]`. `POST /director/decay/:value` refuses anything outside the range, or not a number, with 400; a stored value out of range reads as 0.91, and the Director holds any value it is given to the range. The page sends nothing out of range: the box goes back to the value in force and a note gives the range and the default. The snapshot carries `rank_decay` with `rank_decay_min`, `rank_decay_max` and `rank_decay_default`. The Christmas reserve counts its places against the decay in force `[SPEC-XMR-035]`, and both measures of likeness draw at it `[SPEC-FDR-012]`. From the sweep, 0.85 is the smoothest and repeats transitions most; 0.98 is looser than the 0.96 of before.
 
 ---
 

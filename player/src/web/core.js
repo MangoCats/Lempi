@@ -1568,6 +1568,57 @@ const Lempi = (() => {
     },
     // This player's Christmas reserve, on or off [SPEC-XMR-080].
     christmas: on => post(`/director/christmas/${on ? 'on' : 'off'}`),
+    // How this player's Director measures likeness [SPEC-FDR-012], and its
+    // rank decay [SPEC-DIR-208].
+    similarity: v => post(`/director/similarity/${v === 'direction' ? 'direction' : 'distance'}`),
+    rankDecay: v => post(`/director/decay/${v}`),
+    // Wire a select (distance | direction) and a number input up as this
+    // player's likeness switch and rank decay [SPEC-FDR-012],
+    // [SPEC-DIR-208]; returns the render to call with each snapshot. The
+    // decay's range and default come from the snapshot. One out of range is
+    // not sent: the box goes back to the value in force and `note` says
+    // the range. A follower plays what its leader chose, so `note` also
+    // says these do nothing while it follows; both stay usable.
+    directorControl(select, decay, { note = null } = {}) {
+      let refused = '';
+      let leader = '';
+      let current = null;
+      const say = () => {
+        if (!note) return;
+        const text = [leader ? `Following ${leader}: these have no effect while following.` : '', refused]
+          .filter(Boolean).join(' ');
+        if (note.textContent !== text) note.textContent = text;
+        if (note.hidden !== !text) note.hidden = !text;
+      };
+      select.addEventListener('change', () => Lempi.similarity(select.value));
+      decay.addEventListener('change', () => {
+        const v = Number(decay.value);
+        const min = Number(decay.min), max = Number(decay.max);
+        if (decay.value.trim() === '' || !(v >= min && v <= max)) {
+          refused = `Rank decay is from ${min.toFixed(2)} to ${max.toFixed(2)}; ` +
+            `the default is ${decay.dataset.default}.`;
+          if (current != null) decay.value = current.toFixed(2);
+        } else {
+          refused = '';
+          Lempi.rankDecay(v);
+        }
+        say();
+      });
+      return s => {
+        leader = s?.echo_node?.follow_host || '';
+        const sim = s?.director_similarity === 'direction' ? 'direction' : 'distance';
+        if (document.activeElement !== select && select.value !== sim) select.value = sim;
+        const def = s?.rank_decay_default ?? 0.91;
+        const min = String(s?.rank_decay_min ?? 0.85), max = String(s?.rank_decay_max ?? 0.98);
+        if (decay.min !== min) decay.min = min;
+        if (decay.max !== max) decay.max = max;
+        if (decay.dataset.default !== def.toFixed(2)) decay.dataset.default = def.toFixed(2);
+        current = s?.rank_decay ?? def;
+        const shown = current.toFixed(2);
+        if (document.activeElement !== decay && decay.value !== shown) decay.value = shown;
+        say();
+      };
+    },
     // Wire a checkbox and its readout up as the Christmas reserve switch
     // [SPEC-XMR-080]; returns the render to call with each snapshot. The
     // readout is how much of the roulette the reserve keeps now -- "on" out

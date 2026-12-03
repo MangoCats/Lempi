@@ -546,6 +546,11 @@
   // follows another [SPEC-XMR-080].
   const showChristmas = Lempi.christmasControl($('christmas'), $('christmasnum'),
                                                { note: $('christmasnote') });
+  // How likeness is measured, and the rank decay, in Settings, with a note
+  // while this node follows another or a decay is out of range
+  // [SPEC-FDR-012], [SPEC-DIR-208].
+  const showDirector = Lempi.directorControl($('similarity'), $('rankdecay'),
+                                             { note: $('directornote') });
   // Recompute similar-song values, disabled with the reason until enough
   // songs are rated by hand [SPEC-SSD-060].
   Lempi.similarControl($('similarrecompute'), $('similarnote'));
@@ -1045,6 +1050,7 @@
     renderAudioControls(s);
     showProfanity(s);
     showChristmas(s);
+    showDirector(s);
     setText($('state'), s.playing ? 'playing' : 'paused');
     // The ground shifts with it, so the state is legible without reading.
     setHidden($('devmode'), !s.dev_mode);

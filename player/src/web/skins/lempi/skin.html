@@ -260,6 +260,29 @@
          on 26 December. Beside the box, how far into the season it is.</p>
       <p id="christmasnote" hidden></p>
     </div>
+    <!-- This player's own; distance unless changed [SPEC-FDR-012]. -->
+    <div class="setting">
+      <label for="similarity">Likeness by</label>
+      <span><select id="similarity">
+        <option value="distance">flavor distance</option>
+        <option value="direction">distance and direction</option>
+      </select></span>
+      <p>How the Program Director judges which song follows another best.
+         Flavor distance is how it has always judged. Distance and direction
+         also asks whether two songs differ from the library's average in the
+         same way: next songs a little closer in kind, a little further
+         apart. Experimental.</p>
+    </div>
+    <!-- This player's own; 0.91 unless changed [SPEC-DIR-208]. -->
+    <div class="setting">
+      <label for="rankdecay">Rank decay</label>
+      <span><input type="number" id="rankdecay" min="0.85" max="0.98" step="0.01" data-default="0.91"></span>
+      <p>How strongly the Program Director favours the songs that follow best,
+         from 0.85 to 0.98. Lower is smoother, and hears the same song follow
+         another more often; higher is looser, with more surprise. The
+         default is 0.91.</p>
+      <p id="directornote" hidden></p>
+    </div>
     <!-- Disabled, saying why, until enough songs are rated [SPEC-SSD-060]. -->
     <div class="setting">
       <label for="similarrecompute">Similar-song values</label>

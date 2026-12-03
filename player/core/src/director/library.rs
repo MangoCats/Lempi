@@ -119,6 +119,11 @@ pub(crate) const IDLE_FLOOR_S: f64 = 60.0;
 /// The Christmas reserve counts its places against it `[SPEC-XMR-035]`.
 pub const RANK_DECAY: f64 = 0.91;
 
+/// The least and most rank decay a listener may set `[SPEC-DIR-208]`
+/// (the maintainer, 2026-12-03). [`RANK_DECAY`] is the default.
+pub const RANK_DECAY_MIN: f64 = 0.85;
+pub const RANK_DECAY_MAX: f64 = 0.98;
+
 /// How direction mode's lottery turns Stage C's list into odds
 /// `[SPEC-FDR-090]`. A simulation's knob: the default is `Rank(RANK_DECAY)`,
 /// which is Stage D unchanged, and distance mode never reads it.
@@ -469,6 +474,10 @@ pub struct Director {
     /// How Stages B and C measure likeness `[SPEC-FDR-010]`. Distance unless
     /// the player has chosen direction.
     similarity: Similarity,
+    /// Stage D's decay per rank `[SPEC-DIR-208]`: [`RANK_DECAY`] unless the
+    /// player has set another, between [`RANK_DECAY_MIN`] and
+    /// [`RANK_DECAY_MAX`].
+    rank_decay: f64,
     /// Which stages direction mode reaches: Stage B's shaping, Stage C's
     /// flow `[SPEC-FDR-040]`. Stage C only, unless a simulation says
     /// otherwise: Stage B's direction bought variety at twice the distance
@@ -880,6 +889,7 @@ impl Director {
             christmas,
             christmas_on: true,
             similarity: Similarity::Distance,
+            rank_decay: RANK_DECAY,
             direction_shaping: false,
             direction_flow: true,
             direction_lottery: Lottery::default(),
@@ -944,6 +954,20 @@ impl Director {
 
     pub fn similarity(&self) -> Similarity {
         self.similarity
+    }
+
+    /// Set Stage D's decay per rank `[SPEC-DIR-208]`. Live, as the switches
+    /// are. Held to [`RANK_DECAY_MIN`]..=[`RANK_DECAY_MAX`]; a value that is
+    /// not a number leaves it as it was. The route refuses what is out of
+    /// range, so the hold is for any other caller.
+    pub fn set_rank_decay(&mut self, decay: f64) {
+        if decay.is_finite() {
+            self.rank_decay = decay.clamp(RANK_DECAY_MIN, RANK_DECAY_MAX);
+        }
+    }
+
+    pub fn rank_decay(&self) -> f64 {
+        self.rank_decay
     }
 
     /// Set direction's radial weight κ `[SPEC-FDR-020]`. A simulation's
@@ -1725,7 +1749,7 @@ impl Director {
         // `[SPEC-XMR-035]`. The draw that settles between two counts is
         // taken only in season, so a pick out of it draws as it did.
         let due = if self.christmas_on && ramp > 0.0 {
-            let decay = flowed.then_some(RANK_DECAY);
+            let decay = flowed.then_some(self.rank_decay);
             let between = if decay.is_some() { rng.unit() } else { 0.0 };
             christmas::reserved_under(ramp, take, decay, between)
         } else {
@@ -1795,7 +1819,7 @@ impl Director {
                 let decayed = match &odds {
                     Some(o) => w.weight * o[rank],
                     None => {
-                        if flowed { w.weight * RANK_DECAY.powi(rank as i32) } else { w.weight }
+                        if flowed { w.weight * self.rank_decay.powi(rank as i32) } else { w.weight }
                     }
                 };
                 (e, w.clone(), d, decayed)
@@ -2429,6 +2453,46 @@ pub fn load_christmas_reserve(conn: &QualifyingConn) -> bool {
     .ok()
     .and_then(|v| parse_switch(&v))
     .unwrap_or(true)
+}
+
+/// Where this player keeps how it measures likeness `[SPEC-FDR-012]`.
+pub const DIRECTOR_SIMILARITY_KEY: &str = "director_similarity";
+
+/// Where this player keeps its rank decay `[SPEC-DIR-208]`.
+pub const RANK_DECAY_KEY: &str = "rank_decay";
+
+fn load_player_setting(conn: &QualifyingConn, key: &str) -> Option<String> {
+    conn.query_row("SELECT value FROM player_settings WHERE key = ?1", [key], |r| r.get::<_, String>(0)).ok()
+}
+
+/// This player's likeness switch, from `player_settings` `[SPEC-FDR-012]`.
+/// Distance unless stored as direction: absent, or a value that does not
+/// read, is the Director as it was.
+pub fn load_director_similarity(conn: &QualifyingConn) -> Similarity {
+    load_player_setting(conn, DIRECTOR_SIMILARITY_KEY)
+        .and_then(|v| parse_similarity(&v))
+        .unwrap_or_default()
+}
+
+/// `distance` or `direction`, in any case.
+pub fn parse_similarity(v: &str) -> Option<Similarity> {
+    Similarity::parse(&v.trim().to_ascii_lowercase())
+}
+
+/// This player's rank decay, from `player_settings` `[SPEC-DIR-208]`.
+/// [`RANK_DECAY`] unless a value in range is stored: absent, unreadable or
+/// out of range is the default.
+pub fn load_rank_decay(conn: &QualifyingConn) -> f64 {
+    load_player_setting(conn, RANK_DECAY_KEY)
+        .and_then(|v| parse_rank_decay(&v))
+        .unwrap_or(RANK_DECAY)
+}
+
+/// A decay between [`RANK_DECAY_MIN`] and [`RANK_DECAY_MAX`], both included;
+/// `None` for anything else.
+pub fn parse_rank_decay(v: &str) -> Option<f64> {
+    let d: f64 = v.trim().parse().ok()?;
+    (d.is_finite() && (RANK_DECAY_MIN..=RANK_DECAY_MAX).contains(&d)).then_some(d)
 }
 
 /// `on`/`off`, and the other spellings a person or a URL might use.
@@ -3076,6 +3140,46 @@ mod tests {
         c.execute("UPDATE player_settings SET value = 'sometimes' WHERE key = 'christmas_reserve'", []).unwrap();
         assert!(load_christmas_reserve(&c), "unreadable is the default, on");
         assert!(load_christmas_reserve(&fixture()), "no table at all is on");
+    }
+
+    /// The likeness switch and the rank decay, as stored `[SPEC-FDR-012]`,
+    /// `[SPEC-DIR-208]`: absent, unreadable or out of range is the default.
+    #[test]
+    fn the_likeness_switch_and_the_decay_read_back_or_default() {
+        let c = fixture();
+        c.execute_batch(
+            "CREATE TABLE IF NOT EXISTS player_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT)",
+        )
+        .unwrap();
+        assert_eq!(load_director_similarity(&c), Similarity::Distance, "absent is distance");
+        assert_eq!(load_rank_decay(&c), RANK_DECAY, "absent is the default");
+        c.execute("INSERT INTO player_settings VALUES ('director_similarity', 'Direction', 'now')", []).unwrap();
+        c.execute("INSERT INTO player_settings VALUES ('rank_decay', '0.95', 'now')", []).unwrap();
+        assert_eq!(load_director_similarity(&c), Similarity::Direction);
+        assert_eq!(load_rank_decay(&c), 0.95);
+        for bad in ["0.84", "0.99", "1", "nan", "inf", "", "fast"] {
+            c.execute("UPDATE player_settings SET value = ?1 WHERE key = 'rank_decay'", [bad]).unwrap();
+            assert_eq!(load_rank_decay(&c), RANK_DECAY, "{bad:?} is the default");
+        }
+        c.execute("UPDATE player_settings SET value = 'angle' WHERE key = 'director_similarity'", []).unwrap();
+        assert_eq!(load_director_similarity(&c), Similarity::Distance, "unreadable is distance");
+        assert_eq!(parse_rank_decay("0.85"), Some(0.85), "both ends included");
+        assert_eq!(parse_rank_decay("0.98"), Some(0.98));
+        assert_eq!((RANK_DECAY_MIN, RANK_DECAY, RANK_DECAY_MAX), (0.85, 0.91, 0.98));
+    }
+
+    /// The decay a player sets is the one Stage D draws at, held to its
+    /// range `[SPEC-DIR-208]`.
+    #[test]
+    fn the_decay_a_player_sets_is_the_one_the_draw_uses() {
+        let mut d = Director::load(&fixture()).unwrap();
+        assert_eq!(d.rank_decay(), RANK_DECAY);
+        d.set_rank_decay(0.95);
+        assert_eq!(d.rank_decay(), 0.95);
+        d.set_rank_decay(0.5);
+        assert_eq!(d.rank_decay(), RANK_DECAY_MIN, "held to the range");
+        d.set_rank_decay(f64::NAN);
+        assert_eq!(d.rank_decay(), RANK_DECAY_MIN, "not a number changes nothing");
     }
 
     /// lempi02w, 2026-10-16, in miniature: art-1 is Prince on a 26.5-hour
@@ -3893,6 +3997,17 @@ mod tests {
                 dec.why.rank,
                 dec.why.decayed_weight
             );
+        }
+        // And at the decay a player sets `[SPEC-DIR-208]`, in either mode.
+        for sim in [Similarity::Distance, Similarity::Direction] {
+            let mut d = Director::load(&c).unwrap();
+            d.set_similarity(sim);
+            d.set_rank_decay(0.97);
+            for seed in 0..30 {
+                let dec = d.decide(NOW, &mut Rng::seeded(seed), &[1], Some(1)).unwrap();
+                let expect = dec.why.weight * 0.97f64.powi(dec.why.rank as i32);
+                assert!((dec.why.decayed_weight - expect).abs() < 1e-12, "{sim:?}, rank {}", dec.why.rank);
+            }
         }
     }
 

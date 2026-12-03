@@ -20,6 +20,8 @@ The Director judges how alike two songs are by flavor distance alone. This spec 
 
 **The lottery is reached only through rank.** Stage D's odds are the Stage A weight × decay^rank (0.96 until 2026-12-03, 0.91 since `[SPEC-DIR-207]`), the rank being the place in Stage C's order. So direction moves a candidate up or down and its odds follow its place; how much better it scored is not used. Distance's own order works the same way.
 
+**`[SPEC-FDR-012]` The switch is each player's own, on the Lempi skin's Settings page** (the maintainer, 2026-12-03). *Likeness by* offers *flavor distance* and *distance and direction*. It is kept as `director_similarity` in the player's `player_settings`, `distance` or `direction`; absent or unreadable is distance. `POST /director/similarity/:value` sets it, live from the next pick, and refuses anything else with 400. The snapshot carries `director_similarity`. Like the Christmas switch `[SPEC-XMR-080]`, it is never shared, and a follower's own does nothing while it follows, which a note says. Beside it is the rank decay `[SPEC-DIR-208]`. `playsim --similarity` still sets it for a simulation.
+
 It does **not** reach:
 
 - **The Dislike.** `DISLIKE_RADIUS` is a radius in distance, the only unit it was ever set in. It stays one.
@@ -165,7 +167,7 @@ So 1952ac3's own release build and this spec's agree for 17,647 picks, part wher
 
 **`[SPEC-FDR-900]` Not yet done:**
 
-- **The listener's switch.** Settings in the Lempi skin, a `player_settings` key, a route and the snapshot field, as the Christmas reserve's switch has `[SPEC-XMR-080]`. Until then only `playsim --similarity` reaches it.
+- **The switch on other skins.** Lempi's Settings page has it `[SPEC-FDR-012]`; MuLibPlay and WinAmp do not.
 - **κ.** Zero, chosen by simulation `[SPEC-FDR-060]`.
 - **The lottery.** A steeper decay is the larger lever for smoothness in either mode, and odds by score are not `[SPEC-FDR-095]`. The sweep is in `[SPEC-FDR-097]`. The decay is 0.91 since 2026-12-03 `[SPEC-DIR-207]`, so `Lottery::default()` is `Rank(0.91)`, and every run above at 0.96 is now the old decay.
 - **Perceptual check.** SPEC005's retrieval test `[SPEC-FD-060]` has not been run on the score.
