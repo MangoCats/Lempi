@@ -21,7 +21,7 @@
 
 use std::collections::HashSet;
 
-use super::flavor::{distance, Flavor, FlavorSchema};
+use super::flavor::{distance, measure, Flavor, FlavorSchema, Similarity};
 
 /// `[SPEC-DIR-195]`. Re-derived and kept `[SPEC-DIR-205]`: measured against the
 /// retrieval harness on the local 18-characteristic metric, the pool
@@ -104,9 +104,15 @@ pub fn too_disliked(schema: &FlavorSchema, f: &Flavor, seeds: &[Seed<'_>], disli
 /// exemplars, not a single centre. Public for the Christmas reserve, whose
 /// fillers are the Christmas passages nearest the programme `[SPEC-XMR-050]`.
 pub fn nearest_seed(schema: &FlavorSchema, f: &Flavor, seeds: &[Seed<'_>]) -> Option<f64> {
+    nearest_seed_by(schema, Similarity::Distance, f, seeds)
+}
+
+/// [`nearest_seed`] by the Director's similarity measure `[SPEC-FDR-040]`;
+/// `Distance` is [`nearest_seed`] exactly.
+pub fn nearest_seed_by(schema: &FlavorSchema, sim: Similarity, f: &Flavor, seeds: &[Seed<'_>]) -> Option<f64> {
     seeds
         .iter()
-        .filter_map(|s| distance(schema, f, s.flavor).map(|d| d / s.weight.max(f64::EPSILON)))
+        .filter_map(|s| measure(schema, sim, f, s.flavor).map(|d| d / s.weight.max(f64::EPSILON)))
         .fold(None, |acc: Option<f64>, d| Some(acc.map_or(d, |a| a.min(d))))
 }
 
@@ -127,6 +133,21 @@ pub fn nearest_seed(schema: &FlavorSchema, f: &Flavor, seeds: &[Seed<'_>]) -> Op
 /// there were none.
 pub fn shape<K: Copy + Eq + std::hash::Hash>(
     schema: &FlavorSchema,
+    candidates: &[(K, Option<&Flavor>)],
+    seeds: &[Seed<'_>],
+    dislike: Option<&Flavor>,
+    stats: &mut Shaping,
+) -> Vec<K> {
+    shape_by(schema, Similarity::Distance, candidates, seeds, dislike, stats)
+}
+
+/// [`shape`] by the Director's similarity measure `[SPEC-FDR-040]`: the
+/// prune and the gather measure by `sim`. The Dislike is still a radius in
+/// distance, whatever `sim` is -- `DISLIKE_RADIUS` is in distance's units
+/// and was never measured in any other.
+pub fn shape_by<K: Copy + Eq + std::hash::Hash>(
+    schema: &FlavorSchema,
+    sim: Similarity,
     candidates: &[(K, Option<&Flavor>)],
     seeds: &[Seed<'_>],
     dislike: Option<&Flavor>,
@@ -176,7 +197,7 @@ pub fn shape<K: Copy + Eq + std::hash::Hash>(
     }
     stats.unmeasured_out = unmeasured.len();
 
-    let nearest = |f: &Flavor| nearest_seed(schema, f, seeds);
+    let nearest = |f: &Flavor| nearest_seed_by(schema, sim, f, seeds);
 
     // --- prune: keep the excl_pool closest to any seed ---
     let mut scored: Vec<(K, &Flavor, Option<f64>)> =
@@ -200,7 +221,7 @@ pub fn shape<K: Copy + Eq + std::hash::Hash>(
     for seed in seeds {
         ranked.clear();
         for (i, (_, f, _)) in scored.iter().enumerate() {
-            if let Some(d) = distance(schema, f, seed.flavor) {
+            if let Some(d) = measure(schema, sim, f, seed.flavor) {
                 ranked.push((d / seed.weight.max(f64::EPSILON), i));
             }
         }
@@ -302,6 +323,28 @@ mod tests {
         assert!(out.iter().any(|&i| i < 60), "the low seed's neighbourhood");
         assert!(out.iter().any(|&i| i > 440), "the high seed's neighbourhood");
         assert_eq!(st.seeds_used, 2);
+    }
+
+    /// `[SPEC-FDR-040]`: `shape_by` in Distance mode is `shape`, in the same
+    /// order; in Direction mode it still gathers the seed's own end.
+    #[test]
+    fn shaping_by_direction_leaves_distance_mode_as_it_was() {
+        let idx = library(1500);
+        let cands: Vec<(usize, Option<&Flavor>)> =
+            (0..1500).map(|i| (key(i), idx.get(&format!("s{i:04}")))).collect();
+        let seeds = [Seed { flavor: idx.get("s0100").unwrap(), weight: 1.0 }];
+        let mut a = Shaping::default();
+        let mut b = Shaping::default();
+        assert_eq!(
+            shape(&idx.schema, &cands, &seeds, None, &mut a),
+            shape_by(&idx.schema, Similarity::Distance, &cands, &seeds, None, &mut b)
+        );
+        assert_eq!(a, b);
+        let mut d = Shaping::default();
+        let out = shape_by(&idx.schema, Similarity::Direction, &cands, &seeds, None, &mut d);
+        assert_eq!(out.len(), RAND_POOL * 2);
+        assert!(out.contains(&100), "the seed's own neighbourhood");
+        assert!(out.iter().all(|&i| i < 750), "and nothing from the far side of the mean");
     }
 
     #[test]

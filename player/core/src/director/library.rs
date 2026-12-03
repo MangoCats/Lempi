@@ -20,10 +20,10 @@ use super::frequency::{
     weigh_under, ArtistCredit, Candidate, DefaultTunings, Exclusion, Policy, ProfanityTolerance, Related,
     Rotation, SetTuning, TimeScale, Tuning, Weighing,
 };
-use super::flavor::{centroid, Flavor, FlavorIndex};
+use super::flavor::{centroid, measure, Flavor, FlavorIndex, Similarity};
 use super::occasion::{civil_from_unix, ordinal, Curve, Interp, Occasions};
 use super::programme::Programme;
-use super::shape::{nearest_first, shape, too_disliked, Seed, Shaping, LIKE_SEED_WEIGHT, RAND_POOL};
+use super::shape::{nearest_first, shape_by, too_disliked, Seed, Shaping, LIKE_SEED_WEIGHT, RAND_POOL};
 use crate::db::{row_to_entry, DbError, COLS, FROM};
 use crate::queue::QueueEntry;
 
@@ -111,6 +111,44 @@ pub(crate) const IDLE_FLOOR_S: f64 = 60.0;
 /// passages that follow the queue tail best are favoured — without ever
 /// becoming certain. At rank 99, the last of `RAND_POOL`, this is ×0.018.
 pub const RANK_DECAY: f64 = 0.96;
+
+/// How direction mode's lottery turns Stage C's list into odds
+/// `[SPEC-FDR-090]`. A simulation's knob: the default is `Rank(RANK_DECAY)`,
+/// which is Stage D unchanged, and distance mode never reads it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Lottery {
+    /// `decay^rank`, as Stage D always has, at another rate.
+    Rank(f64),
+    /// By the score itself rather than the place: odds halve for every step
+    /// the size of the gap between the best score and the `half_rank`-th.
+    /// Where scores are evenly spaced, 16 matches 0.96 per rank
+    /// (0.96^16 = 0.52); where the best stand clear, they get clearly more.
+    Score { half_rank: usize },
+}
+
+impl Default for Lottery {
+    fn default() -> Self {
+        Lottery::Rank(RANK_DECAY)
+    }
+}
+
+impl Lottery {
+    /// `rank:0.92` or `score:16`, as `playsim --direction-lottery` takes it.
+    pub fn parse(s: &str) -> Option<Self> {
+        let (kind, v) = s.split_once(':')?;
+        match kind {
+            "rank" => v.parse::<f64>().ok().filter(|d| *d > 0.0 && *d <= 1.0).map(Lottery::Rank),
+            "score" => v.parse::<usize>().ok().filter(|h| *h >= 1).map(|half_rank| Lottery::Score { half_rank }),
+            _ => None,
+        }
+    }
+    pub fn tag(&self) -> String {
+        match self {
+            Lottery::Rank(d) => format!("rank:{d}"),
+            Lottery::Score { half_rank } => format!("score:{half_rank}"),
+        }
+    }
+}
 
 /// A complete answer to "why this passage?" `[REQ-VIS-100]`.
 ///
@@ -420,6 +458,18 @@ pub struct Director {
     /// This player's switch for the Christmas reserve `[SPEC-XMR-080]`. On
     /// unless the player has turned it off.
     christmas_on: bool,
+    /// How Stages B and C measure likeness `[SPEC-FDR-010]`. Distance unless
+    /// the player has chosen direction.
+    similarity: Similarity,
+    /// Which stages direction mode reaches: Stage B's shaping, Stage C's
+    /// flow `[SPEC-FDR-040]`. Stage C only, unless a simulation says
+    /// otherwise: Stage B's direction bought variety at twice the distance
+    /// per degree, and transitions come first (the maintainer, 2026-12-02).
+    direction_shaping: bool,
+    direction_flow: bool,
+    /// Direction mode's lottery `[SPEC-FDR-090]`; Stage D's own unless a
+    /// simulation says otherwise.
+    direction_lottery: Lottery,
     flavor: FlavorIndex,
     programme: Programme,
     /// Centroids of liked and disliked flavor `[SPEC-DIR-150]`. Built once:
@@ -821,6 +871,10 @@ impl Director {
             christmas_rows,
             christmas,
             christmas_on: true,
+            similarity: Similarity::Distance,
+            direction_shaping: false,
+            direction_flow: true,
+            direction_lottery: Lottery::default(),
             flavor,
             programme,
             like,
@@ -872,6 +926,99 @@ impl Director {
 
     pub fn christmas_reserve(&self) -> bool {
         self.christmas_on
+    }
+
+    /// Choose how Stages B and C measure likeness `[SPEC-FDR-010]`. Live, as
+    /// the reserve's switch is.
+    pub fn set_similarity(&mut self, sim: Similarity) {
+        self.similarity = sim;
+    }
+
+    pub fn similarity(&self) -> Similarity {
+        self.similarity
+    }
+
+    /// Set direction's radial weight κ `[SPEC-FDR-020]`. A simulation's
+    /// knob, as the default tunings are: the player keeps the constant.
+    pub fn set_direction_radial_weight(&mut self, k: f64) {
+        self.flavor.schema.set_direction_radial_weight(k);
+    }
+
+    /// Set direction's largest share `[SPEC-FDR-020]`. A simulation's knob.
+    pub fn set_direction_weight_cap(&mut self, cap: f64) {
+        self.flavor.schema.set_direction_weight_cap(cap);
+    }
+
+    /// Which stages direction mode reaches `[SPEC-FDR-040]`: Stage B's
+    /// shaping, Stage C's flow. A simulation's knob; the player uses flow only.
+    pub fn set_direction_stages(&mut self, shaping: bool, flow: bool) {
+        self.direction_shaping = shaping;
+        self.direction_flow = flow;
+    }
+
+    /// Set direction mode's lottery `[SPEC-FDR-090]`. A simulation's knob.
+    pub fn set_direction_lottery(&mut self, lottery: Lottery) {
+        self.direction_lottery = lottery;
+    }
+
+    pub fn direction_lottery(&self) -> Lottery {
+        self.direction_lottery
+    }
+
+    /// Direction mode's odds for each place in `ids`, Stage C's list in
+    /// order `[SPEC-FDR-090]`; `None` leaves Stage D exactly as it was --
+    /// distance mode, no flow order, or the default lottery.
+    fn direction_odds(&self, flowed: bool, anchor: Option<&Flavor>, ids: &[i64]) -> Option<Vec<f64>> {
+        if self.similarity != Similarity::Direction || !flowed || self.direction_lottery == Lottery::default() {
+            return None;
+        }
+        match self.direction_lottery {
+            Lottery::Rank(decay) => Some((0..ids.len()).map(|r| decay.powi(r as i32)).collect()),
+            Lottery::Score { half_rank } => {
+                let by_rank = |r: usize| 0.5f64.powf(r as f64 / half_rank as f64);
+                let scores: Vec<Option<f64>> = ids.iter().map(|&id| self.flow_measure(anchor, id)).collect();
+                let mut known: Vec<f64> = scores.iter().flatten().copied().collect();
+                known.sort_by(f64::total_cmp);
+                // The gap the odds halve over. Measured on the scores, not
+                // the places: the reserve's places need not be in score order.
+                let gap = match (known.first(), known.get(half_rank.min(known.len().saturating_sub(1)))) {
+                    (Some(best), Some(at)) => at - best,
+                    _ => 0.0,
+                };
+                // No spread to measure by -- every score equal, or one or
+                // none known: by place, at the same half-rank.
+                if gap <= 0.0 {
+                    return Some((0..ids.len()).map(by_rank).collect());
+                }
+                let best = known[0];
+                // One that cannot be scored is odded by its place, as the
+                // unmeasured are ordered by none `[SPEC-DIR-147]`.
+                Some(
+                    scores
+                        .iter()
+                        .enumerate()
+                        .map(|(r, s)| s.map_or_else(|| by_rank(r), |s| 0.5f64.powf((s - best) / gap)))
+                        .collect(),
+                )
+            }
+        }
+    }
+
+    /// The measure Stage B shapes by: distance unless direction mode reaches it.
+    fn shaping_sim(&self) -> Similarity {
+        if self.direction_shaping { self.similarity } else { Similarity::Distance }
+    }
+
+    /// The measure Stage C orders by.
+    fn flow_sim(&self) -> Similarity {
+        if self.direction_flow { self.similarity } else { Similarity::Distance }
+    }
+
+    /// The library constants direction is measured with, for saying what
+    /// was used `[SPEC-FDR-030]`; `None` where there are none, and direction
+    /// is then distance.
+    pub fn direction_constants(&self) -> Option<&super::flavor::DirectionConstants> {
+        self.flavor.schema.direction()
     }
 
     /// The Christmas ramp for a pick projected to start at `starts_at`, on
@@ -1491,8 +1638,9 @@ impl Director {
             .filter(|(e, w)| w.is_eligible() && !skip.contains(&e.passage_id))
             .map(|(e, _)| (e.passage_id, self.flavor_of(e.passage_id)))
             .collect();
-        let shaped: std::collections::HashSet<i64> = shape(
+        let shaped: std::collections::HashSet<i64> = shape_by(
             &self.flavor.schema,
+            self.shaping_sim(),
             &candidates,
             &seeds,
             self.dislike.as_ref(),
@@ -1527,7 +1675,20 @@ impl Director {
         if flowed {
             // One that cannot be measured from the tail sorts last: it can
             // still play, it simply cannot claim to follow well.
-            ranked.sort_by(|a, b| nearest_first(a.2, b.2));
+            match self.flow_sim() {
+                Similarity::Distance => ranked.sort_by(|a, b| nearest_first(a.2, b.2)),
+                // **Ordered by the direction score, recorded by distance**
+                // `[SPEC-FDR-040]`: the third field stays the flow distance
+                // the record and the Christmas reserve read. The score is
+                // `None` exactly where distance is, so the unmeasured still
+                // gather at the end for the shuffle below.
+                Similarity::Direction => {
+                    let mut keyed: Vec<(Option<f64>, _)> =
+                        ranked.drain(..).map(|x| (self.flow_measure(anchor, x.0.passage_id), x)).collect();
+                    keyed.sort_by(|a, b| nearest_first(a.0, b.0));
+                    ranked.extend(keyed.into_iter().map(|(_, x)| x));
+                }
+            }
             // **And among those, no order at all.** Left as they sorted, they
             // kept the order the rows were read in, and the cut to `RAND_POOL`
             // below then let only the first of them into the draw, decayed by
@@ -1599,23 +1760,56 @@ impl Director {
             .map(|(e, w)| (e.passage_id, w))
             .collect();
 
+        // Direction mode's lottery, where a simulation has set one
+        // `[SPEC-FDR-090]`. `None` everywhere else, and Stage D's line below
+        // is then the line it always was.
+        let ids: Vec<i64> = listed.iter().map(|x| x.0 .0.passage_id).collect();
+        let odds = self.direction_odds(flowed, anchor, &ids);
+
         let pool: Vec<(&QueueEntry, Weighing, Option<f64>, f64)> = listed
             .into_iter()
             .enumerate()
             .map(|(rank, ((e, w, d), place))| {
                 let w = if place == Place::MovedUp { reweighed.get(&e.passage_id).unwrap_or(w) } else { w };
-                let decayed =
-                    if flowed { w.weight * RANK_DECAY.powi(rank as i32) } else { w.weight };
+                let decayed = match &odds {
+                    Some(o) => w.weight * o[rank],
+                    None => {
+                        if flowed { w.weight * RANK_DECAY.powi(rank as i32) } else { w.weight }
+                    }
+                };
                 (e, w.clone(), d, decayed)
             })
             .collect();
 
-        let stages = if flowed {
-            "frequency, shaping, flow, rank decay"
-        } else if anchor.is_some() {
-            "frequency, shaping; no flow -- nothing in the pool has flavor to follow by"
-        } else {
-            "frequency, shaping; no flow -- nothing with flavor queued to follow"
+        // Distance mode says exactly what it said before SPEC085; direction
+        // mode says so in every case, so a record shows which measure chose
+        // it `[SPEC-FDR-050]`.
+        let stages = match (self.similarity, flowed, anchor.is_some()) {
+            (Similarity::Distance, true, _) => "frequency, shaping, flow, rank decay",
+            (Similarity::Distance, false, true) => {
+                "frequency, shaping; no flow -- nothing in the pool has flavor to follow by"
+            }
+            (Similarity::Distance, false, false) => {
+                "frequency, shaping; no flow -- nothing with flavor queued to follow"
+            }
+            (Similarity::Direction, true, _) => match (odds.is_some(), self.direction_lottery) {
+                (true, Lottery::Score { .. }) => {
+                    "frequency, shaping, flow, odds by score; likeness by distance and direction"
+                }
+                (true, Lottery::Rank(_)) => {
+                    "frequency, shaping, flow, rank decay at a simulation's rate; \
+                     likeness by distance and direction"
+                }
+                (false, _) => "frequency, shaping, flow, rank decay; likeness by distance and direction",
+            },
+            (Similarity::Direction, false, true) => {
+                "frequency, shaping; no flow -- nothing in the pool has flavor to follow by; \
+                 likeness by distance and direction"
+            }
+            (Similarity::Direction, false, false) => {
+                "frequency, shaping; no flow -- nothing with flavor queued to follow; \
+                 likeness by distance and direction"
+            }
         };
         Some(Roulette { pool, places, tally, shaping, seeds, stages })
     }
@@ -1669,7 +1863,14 @@ impl Director {
                     return None;
                 }
                 let flow = self.flow_distance(anchor, e.passage_id);
-                let by = if seeds.is_empty() { flow } else { super::shape::nearest_seed(schema, f, seeds) };
+                // By the Director's measure, as Stages B and C order
+                // `[SPEC-FDR-040]`; in Distance mode `flow_measure` is
+                // `flow_distance` and `nearest_seed_by` is `nearest_seed`.
+                let by = if seeds.is_empty() {
+                    self.flow_measure(anchor, e.passage_id)
+                } else {
+                    super::shape::nearest_seed_by(schema, self.shaping_sim(), f, seeds)
+                };
                 Some((e, w, flow, by))
             })
             .collect();
@@ -1710,8 +1911,9 @@ impl Director {
         let mut shaping = Shaping::default();
         let candidates: Vec<(i64, Option<&Flavor>)> =
             open.iter().map(|(e, _)| (e.passage_id, self.flavor_of(e.passage_id))).collect();
-        let shaped: HashSet<i64> = shape(
+        let shaped: HashSet<i64> = shape_by(
             &self.flavor.schema,
+            self.shaping_sim(),
             &candidates,
             &seeds,
             self.dislike.as_ref(),
@@ -1742,8 +1944,16 @@ impl Director {
             tally,
             &shaping,
             &seeds,
-            "fallback: every candidate was blocked by rotation; rotation and recovery \
-             set aside, the longest unplayed favoured",
+            match self.similarity {
+                Similarity::Distance => {
+                    "fallback: every candidate was blocked by rotation; rotation and recovery \
+                     set aside, the longest unplayed favoured"
+                }
+                Similarity::Direction => {
+                    "fallback: every candidate was blocked by rotation; rotation and recovery \
+                     set aside, the longest unplayed favoured; likeness by distance and direction"
+                }
+            },
         )
     }
 
@@ -1863,6 +2073,12 @@ impl Director {
     /// fillers alike. `None` where either has no flavor.
     fn flow_distance(&self, anchor: Option<&Flavor>, passage_id: i64) -> Option<f64> {
         super::flavor::distance(&self.flavor.schema, self.flavor_of(passage_id)?, anchor?)
+    }
+
+    /// Stage C's measure by the Director's similarity `[SPEC-FDR-040]`: what
+    /// the order is sorted by. In Distance mode, [`Self::flow_distance`].
+    fn flow_measure(&self, anchor: Option<&Flavor>, passage_id: i64) -> Option<f64> {
+        measure(&self.flavor.schema, self.flow_sim(), self.flavor_of(passage_id)?, anchor?)
     }
 
     /// Distance from the chosen passage to each seed, for the panel
@@ -3597,6 +3813,46 @@ mod tests {
         }
     }
 
+    /// `[SPEC-FDR-050]`: Distance is the default and says what it always
+    /// said; Direction decides from the same pool, keeps the record's flow
+    /// distance a distance, and says which measure chose.
+    #[test]
+    fn direction_mode_decides_and_says_so() {
+        let c = fixture();
+        with_flavor(&c);
+        let mut d = Director::load(&c).unwrap();
+        assert_eq!(d.similarity(), Similarity::Distance);
+        let plain = d.decide(NOW, &mut Rng::seeded(3), &[1], Some(1)).unwrap();
+        assert_eq!(plain.why.stages, "frequency, shaping, flow, rank decay");
+        d.set_similarity(Similarity::Direction);
+        for seed in 0..30 {
+            let dec = d.decide(NOW, &mut Rng::seeded(seed), &[1], Some(1)).unwrap();
+            assert!([2, 3].contains(&dec.why.passage_id));
+            assert!(dec.why.stages.ends_with("likeness by distance and direction"), "{}", dec.why.stages);
+            let dist = d.flow_distance(d.flavor_of(1), dec.why.passage_id);
+            assert_eq!(dec.why.flow_distance, dist, "the record's flow distance is still a distance");
+        }
+    }
+
+    /// `[SPEC-FDR-040]`: direction reaching neither stage decides exactly as
+    /// distance does -- the stages switch is the whole of the difference.
+    #[test]
+    fn direction_reaching_no_stage_is_distance() {
+        let c = fixture();
+        with_flavor(&c);
+        let plain = Director::load(&c).unwrap();
+        let mut none = Director::load(&c).unwrap();
+        none.set_similarity(Similarity::Direction);
+        none.set_direction_stages(false, false);
+        for seed in 0..30 {
+            let a = plain.decide(NOW, &mut Rng::seeded(seed), &[1], Some(1)).unwrap();
+            let b = none.decide(NOW, &mut Rng::seeded(seed), &[1], Some(1)).unwrap();
+            assert_eq!(a.why.passage_id, b.why.passage_id, "seed {seed}");
+            assert_eq!(a.why.rank, b.why.rank, "seed {seed}");
+            assert_eq!(a.why.flow_distance, b.why.flow_distance, "seed {seed}");
+        }
+    }
+
     /// Stage D: the roulette weight is exactly weight x decay^rank
     /// [SPEC-DIR-165].
     #[test]
@@ -3614,6 +3870,56 @@ mod tests {
                 dec.why.decayed_weight
             );
         }
+    }
+
+    /// `[SPEC-FDR-090]`: direction's lottery. The default is Stage D's own; a
+    /// rate is that rate; by score, the best scored draws at its full weight
+    /// and the other of the two at half, the gap being theirs; and distance
+    /// mode never reads it.
+    #[test]
+    fn direction_lottery_sets_the_odds_and_distance_ignores_it() {
+        let c = fixture();
+        with_flavor(&c);
+        let check = |d: &Director, f: &dyn Fn(usize) -> f64, what: &str| {
+            for seed in 0..30 {
+                let dec = d.decide(NOW, &mut Rng::seeded(seed), &[1], Some(1)).unwrap();
+                let expect = dec.why.weight * f(dec.why.rank);
+                assert!(
+                    (dec.why.decayed_weight - expect).abs() < 1e-12,
+                    "{what}, seed {seed}: rank {} drew on {} expected {expect}",
+                    dec.why.rank,
+                    dec.why.decayed_weight
+                );
+            }
+        };
+        let mut d = Director::load(&c).unwrap();
+        d.set_direction_lottery(Lottery::Score { half_rank: 16 });
+        check(&d, &|r| RANK_DECAY.powi(r as i32), "distance mode ignores the lottery");
+
+        d.set_similarity(Similarity::Direction);
+        d.set_direction_lottery(Lottery::default());
+        check(&d, &|r| RANK_DECAY.powi(r as i32), "direction, default lottery");
+
+        d.set_direction_lottery(Lottery::Rank(0.92));
+        check(&d, &|r| 0.92f64.powi(r as i32), "direction, rank at 0.92");
+        let dec = d.decide(NOW, &mut Rng::seeded(1), &[1], Some(1)).unwrap();
+        assert!(dec.why.stages.contains("a simulation's rate"), "{}", dec.why.stages);
+
+        // two candidates, scored apart: the gap is theirs, so 1 and 1/2
+        d.set_direction_lottery(Lottery::Score { half_rank: 16 });
+        check(&d, &|r| if r == 0 { 1.0 } else { 0.5 }, "direction, by score");
+        let dec = d.decide(NOW, &mut Rng::seeded(1), &[1], Some(1)).unwrap();
+        assert!(dec.why.stages.contains("odds by score"), "{}", dec.why.stages);
+    }
+
+    #[test]
+    fn lottery_parses_what_playsim_takes() {
+        assert_eq!(Lottery::parse("rank:0.92"), Some(Lottery::Rank(0.92)));
+        assert_eq!(Lottery::parse("score:16"), Some(Lottery::Score { half_rank: 16 }));
+        for bad in ["rank:0", "rank:1.5", "score:0", "score:x", "odds:3", "rank"] {
+            assert_eq!(Lottery::parse(bad), None, "{bad}");
+        }
+        assert_eq!(Lottery::parse(&Lottery::Rank(0.92).tag()), Some(Lottery::Rank(0.92)));
     }
 
     /// The stated chance is the weight drawn on over the total drawn on --

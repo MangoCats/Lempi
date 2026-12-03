@@ -383,6 +383,38 @@ pub mod playsim {
         "with --nearest, multiply a derived cooldown's time by X where no artist is tuned (1)",
     )
     .short("u");
+    pub const SIMILARITY: Opt = Opt::text(
+        "--similarity",
+        "distance|direction",
+        "how the Director measures likeness: flavor distance, or distance and direction [SPEC-FDR-010]",
+    )
+    .or("distance")
+    .short("sim");
+    pub const RADIAL_WEIGHT: Opt = Opt::real(
+        "--radial-weight",
+        "K",
+        "with --similarity direction, the radial term's weight (the player's constant if absent)",
+    )
+    .short("rw");
+    pub const DIRECTION_STAGES: Opt = Opt::text(
+        "--direction-stages",
+        "both|shaping|flow",
+        "with --similarity direction, the stages it reaches: Stage B's shaping, Stage C's flow (the player's), or both",
+    )
+    .or("flow")
+    .short("ds");
+    pub const DIRECTION_CAP: Opt = Opt::real(
+        "--direction-cap",
+        "W",
+        "with --similarity direction, direction's largest share (the player's 0.75 if absent)",
+    )
+    .short("dc");
+    pub const DIRECTION_LOTTERY: Opt = Opt::text(
+        "--direction-lottery",
+        "rank:D|score:H",
+        "with --similarity direction, the odds: decay D per rank, or by score, halving at the H-th best's (the player's rank:0.96 if absent)",
+    )
+    .short("dl");
 
     pub const SPEC: Cli = Cli {
         program: "playsim",
@@ -390,7 +422,7 @@ pub mod playsim {
         opts: &[
             LISTENER, LIBRARY, OUT, LABEL, FROM, DAYS, SEED, CHRISTMAS, REC_ROTATION, REC_RECOVERY,
             REC_RESTRAINT, ART_ROTATION, ART_RECOVERY, ART_RESTRAINT, NEAREST, NEAREST_WEIGHT, NEAREST_MEAN,
-            UNTUNED_ARTIST_COOLDOWN,
+            UNTUNED_ARTIST_COOLDOWN, SIMILARITY, RADIAL_WEIGHT, DIRECTION_STAGES, DIRECTION_CAP, DIRECTION_LOTTERY,
         ],
         notes: &[
             "Each pick is taken at its start, played whole, and stamped as a play; nothing is skipped.",

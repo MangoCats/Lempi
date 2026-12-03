@@ -59,9 +59,125 @@ pub struct FlavorSchema {
     beta: Vec<f64>,
     weight: Vec<f64>,
     total: usize,
+    /// Where direction is measured from, and the three scales its score is
+    /// put on `[SPEC-FDR-030]`. `None` where the library is too small to
+    /// measure them; [`measure`] then falls back to distance.
+    direction: Option<DirectionConstants>,
+}
+
+/// How Stage B and Stage C compare a candidate with what it is measured
+/// against `[SPEC-FDR-010]`. A listener's switch; the Director keeps it.
+///
+/// **`Distance` is the Director as it was before SPEC085, exactly**: every
+/// call [`measure`] makes in that mode is the [`distance`] call the code made
+/// before, with the same arguments in the same order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Similarity {
+    #[default]
+    Distance,
+    /// Distance, plus how far apart two songs point from the library's
+    /// average, plus how much more or less distinctive one is.
+    Direction,
+}
+
+impl Similarity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Similarity::Distance => "distance",
+            Similarity::Direction => "direction",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "distance" => Some(Similarity::Distance),
+            "direction" => Some(Similarity::Direction),
+            _ => None,
+        }
+    }
+}
+
+/// Direction's largest share of the score `[SPEC-FDR-020]`, reached when the
+/// shorter of the two lengths is the library's median length, and kept
+/// beyond it. 0.75 since run 11: the same alignment as 0.5 in both stages, for
+/// half the distance, with smooth transitions put ahead of variety (the
+/// maintainer, 2026-12-02).
+pub const DIRECTION_WEIGHT_CAP: f64 = 0.75;
+
+/// The radial term's weight by default `[SPEC-FDR-020]`, against distance's
+/// share. Set per run in a simulation (`set_direction_radial_weight`).
+pub const DIRECTION_RADIAL_WEIGHT: f64 = 0.0;
+
+/// The library constants direction is measured with `[SPEC-FDR-030]`.
+#[derive(Clone, Debug)]
+pub struct DirectionConstants {
+    /// The library's mean flavor, class by class, each characteristic averaged
+    /// over the subjects that carry it: the origin directions point from.
+    mean: Vec<f64>,
+    /// `w_c / β_c²` per characteristic, so a coordinate is weighted exactly
+    /// as distance weighs it; zero where β is, as distance skips it.
+    scale2: Vec<f64>,
+    /// Medians over a fixed sample of pairs, which put the terms on one
+    /// scale: distance, the angle, and `|r_a − r_b|`.
+    pub distance_median: f64,
+    pub angle_median_deg: f64,
+    pub radial_median: f64,
+    /// The median subject's length from the mean: where direction's weight
+    /// reaches its cap.
+    pub length_median: f64,
+    pub pairs: usize,
+    /// κ, the radial term's weight. [`DIRECTION_RADIAL_WEIGHT`] unless set.
+    pub radial_weight: f64,
+    /// Direction's largest share. [`DIRECTION_WEIGHT_CAP`] unless set.
+    pub weight_cap: f64,
+}
+
+/// What direction mode compares, for one candidate against one reference --
+/// a seed, or the queue tail.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DirectionTerms {
+    /// [`distance`], unchanged.
+    pub distance: f64,
+    /// Degrees between the two, each measured from the library mean. `None`
+    /// where either sits exactly on it over what they share: a direction
+    /// from the origin is undefined at the origin.
+    pub angle_deg: Option<f64>,
+    /// Each one's length from the mean, over what the two share: how
+    /// distinctive it is.
+    pub reference_len: f64,
+    pub candidate_len: f64,
+}
+
+impl DirectionTerms {
+    /// How much more or less distinctive the candidate is.
+    pub fn radial(&self) -> f64 {
+        (self.candidate_len - self.reference_len).abs()
+    }
+    /// Direction's share `[SPEC-FDR-020]`: zero when either sits on the mean,
+    /// rising with the shorter length to the cap at the median length.
+    pub fn direction_weight(&self, dc: &DirectionConstants) -> f64 {
+        let shorter = self.reference_len.min(self.candidate_len);
+        dc.weight_cap * (shorter / dc.length_median).min(1.0)
+    }
 }
 
 impl FlavorSchema {
+    pub fn direction(&self) -> Option<&DirectionConstants> {
+        self.direction.as_ref()
+    }
+    /// Set κ, for a simulation comparing radial weights. Nothing where
+    /// there are no constants.
+    pub fn set_direction_radial_weight(&mut self, k: f64) {
+        if let Some(dc) = self.direction.as_mut() {
+            dc.radial_weight = k;
+        }
+    }
+    /// Set direction's largest share, for a simulation comparing caps.
+    pub fn set_direction_weight_cap(&mut self, cap: f64) {
+        if let Some(dc) = self.direction.as_mut() {
+            dc.weight_cap = cap;
+        }
+    }
     pub fn characteristic_count(&self) -> usize {
         self.names.len()
     }
@@ -230,6 +346,95 @@ pub fn distance(schema: &FlavorSchema, a: &Flavor, b: &Flavor) -> Option<f64> {
     Some(num / den)
 }
 
+/// The similarity measure the Director shapes and orders by
+/// `[SPEC-FDR-010]`: smaller is more alike, `None` where the two cannot be
+/// compared at all.
+///
+/// In `Distance` mode this **is** `distance(schema, candidate, reference)`,
+/// which is the argument order every caller used before it existed.
+pub fn measure(schema: &FlavorSchema, sim: Similarity, candidate: &Flavor, reference: &Flavor) -> Option<f64> {
+    match sim {
+        Similarity::Distance => distance(schema, candidate, reference),
+        Similarity::Direction => direction_score(schema, reference, candidate),
+    }
+}
+
+/// `(1−w)·D/D̃ + w·θ/θ̃ + κ·|Δr|/R̃` `[SPEC-FDR-020]`, with
+/// `w = 0.5·min(1, min(r_ref, r_cand)/r̃)`. Where either sits on the mean, `w`
+/// is zero and so is the angle's part: distance alone, as the maintainer set
+/// it. Without the library constants it is distance itself, unscaled.
+pub fn direction_score(schema: &FlavorSchema, reference: &Flavor, candidate: &Flavor) -> Option<f64> {
+    let Some(dc) = schema.direction.as_ref() else {
+        return distance(schema, candidate, reference);
+    };
+    let t = terms_with(schema, dc, reference, candidate)?;
+    let w = t.direction_weight(dc);
+    Some(
+        (1.0 - w) * t.distance / dc.distance_median
+            + t.angle_deg.map_or(0.0, |a| w * a / dc.angle_median_deg)
+            + dc.radial_weight * t.radial() / dc.radial_median,
+    )
+}
+
+/// The terms of [`direction_score`], for the record and for tests. `None`
+/// where distance is: no shared characteristic.
+pub fn direction_terms(schema: &FlavorSchema, reference: &Flavor, candidate: &Flavor) -> Option<DirectionTerms> {
+    match schema.direction.as_ref() {
+        Some(dc) => terms_with(schema, dc, reference, candidate),
+        None => Some(DirectionTerms {
+            distance: distance(schema, candidate, reference)?,
+            angle_deg: None,
+            reference_len: 0.0,
+            candidate_len: 0.0,
+        }),
+    }
+}
+
+/// Over shared characteristics only, as distance is `[MFL-DIST-010]`: both
+/// lengths are taken over what the two share, so a partial vector is not
+/// read as a short one.
+fn terms_with(
+    schema: &FlavorSchema,
+    dc: &DirectionConstants,
+    reference: &Flavor,
+    candidate: &Flavor,
+) -> Option<DirectionTerms> {
+    let d = distance(schema, candidate, reference)?;
+    let (mut dot, mut nc, mut nr) = (0.0f64, 0.0f64, 0.0f64);
+    let mut bits = reference.present & candidate.present;
+    while bits != 0 {
+        let c = bits.trailing_zeros() as usize;
+        bits &= bits - 1;
+        let s2 = dc.scale2[c];
+        if s2 <= 0.0 {
+            continue;
+        }
+        let o = schema.offset[c];
+        let (mut cd, mut cc, mut cr) = (0.0f64, 0.0f64, 0.0f64);
+        for k in o..o + schema.width[c] {
+            let x = candidate.values[k] as f64 - dc.mean[k];
+            let y = reference.values[k] as f64 - dc.mean[k];
+            cd += x * y;
+            cc += x * x;
+            cr += y * y;
+        }
+        dot += s2 * cd;
+        nc += s2 * cc;
+        nr += s2 * cr;
+    }
+    let angle_deg =
+        (nc > 0.0 && nr > 0.0).then(|| (dot / (nc * nr).sqrt()).clamp(-1.0, 1.0).acos().to_degrees());
+    Some(DirectionTerms { distance: d, angle_deg, reference_len: nr.sqrt(), candidate_len: nc.sqrt() })
+}
+
+fn median(mut v: Vec<f64>) -> Option<f64> {
+    if v.is_empty() {
+        return None;
+    }
+    v.sort_by(f64::total_cmp);
+    Some(v[v.len() / 2])
+}
+
 /// Every subject's flavor, plus the schema they share.
 pub struct FlavorIndex {
     pub schema: FlavorSchema,
@@ -349,7 +554,7 @@ impl FlavorIndex {
             .collect();
 
         let mut schema =
-            FlavorSchema { names, index, class_index, offset, width, beta, weight, total };
+            FlavorSchema { names, index, class_index, offset, width, beta, weight, total, direction: None };
 
         // Second pass: fill the vectors.
         let mut by_subject: HashMap<String, Flavor> = HashMap::new();
@@ -383,6 +588,9 @@ impl FlavorIndex {
         }
 
         schema.estimate_missing_beta(&by_subject);
+        // After β, which it scales by: a characteristic whose β was only now
+        // estimated must be weighed by that estimate.
+        schema.direction = schema.measure_direction(&by_subject);
         Ok(Self { schema, by_subject, malformed })
     }
 
@@ -397,6 +605,7 @@ impl FlavorIndex {
                 beta: Vec::new(),
                 weight: Vec::new(),
                 total: 0,
+                direction: None,
             },
             by_subject: HashMap::new(),
             malformed: 0,
@@ -449,6 +658,96 @@ impl FlavorSchema {
             // and distance() skips it rather than dividing by zero.
             self.beta[c] = if n > 0 { sum / n as f64 } else { 0.0 };
         }
+    }
+
+    /// The library mean and the three medians `[SPEC-FDR-030]`, measured
+    /// once per load.
+    ///
+    /// **Deterministic, unlike a walk of the map**: subjects are taken in
+    /// MBID order, so the mean is summed in one order and the pairs are the
+    /// same pairs on every load of the same library. A constant that moved
+    /// between two loads of one library would make a simulation
+    /// irreproducible `[GDE-SIM-015]`.
+    ///
+    /// Sampled pairs, as β is, for the same reason: a median's third decimal
+    /// is not worth an O(n²) pass. `None` with fewer than two subjects, or
+    /// where a median comes out zero and could not scale anything.
+    fn measure_direction(&self, subjects: &HashMap<String, Flavor>) -> Option<DirectionConstants> {
+        const PAIRS: usize = 4_000;
+        let mut keys: Vec<&String> = subjects.keys().collect();
+        keys.sort_unstable();
+        let all: Vec<&Flavor> = keys.iter().map(|k| &subjects[*k]).collect();
+        let n = all.len();
+        if n < 2 {
+            return None;
+        }
+        let mut acc = vec![0.0f64; self.total];
+        let mut held = vec![0usize; self.names.len()];
+        for f in &all {
+            let mut bits = f.present;
+            while bits != 0 {
+                let c = bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                held[c] += 1;
+                let span = self.offset[c]..self.offset[c] + self.width[c];
+                for (a, v) in acc[span.clone()].iter_mut().zip(&f.values[span]) {
+                    *a += *v as f64;
+                }
+            }
+        }
+        let mut mean = acc;
+        for c in 0..self.names.len() {
+            for m in &mut mean[self.offset[c]..self.offset[c] + self.width[c]] {
+                *m = if held[c] > 0 { *m / held[c] as f64 } else { 0.0 };
+            }
+        }
+        let scale2: Vec<f64> = (0..self.names.len())
+            .map(|c| if self.beta[c] > 0.0 { self.weight[c] / (self.beta[c] * self.beta[c]) } else { 0.0 })
+            .collect();
+        // Each subject's own length from the mean, over what it carries.
+        let lengths: Vec<f64> = all
+            .iter()
+            .map(|f| {
+                let mut sum = 0.0f64;
+                let mut bits = f.present;
+                while bits != 0 {
+                    let c = bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+                    let o = self.offset[c];
+                    let sq: f64 = (o..o + self.width[c]).map(|k| (f.values[k] as f64 - mean[k]).powi(2)).sum();
+                    sum += scale2[c] * sq;
+                }
+                sum.sqrt()
+            })
+            .collect();
+        let mut dc = DirectionConstants {
+            mean,
+            scale2,
+            distance_median: 1.0,
+            angle_median_deg: 1.0,
+            radial_median: 1.0,
+            length_median: median(lengths)?,
+            pairs: 0,
+            radial_weight: DIRECTION_RADIAL_WEIGHT,
+            weight_cap: DIRECTION_WEIGHT_CAP,
+        };
+        let (mut ds, mut angles, mut radials) = (Vec::new(), Vec::new(), Vec::new());
+        for k in 0..PAIRS {
+            // Spread across the whole sorted list, and never a subject with
+            // itself: the offset is 1..=n-1.
+            let i = if n >= PAIRS { k * n / PAIRS } else { k % n };
+            let j = (i + 1 + (k * 7_919) % (n - 1)) % n;
+            let Some(t) = terms_with(self, &dc, all[i], all[j]) else { continue };
+            ds.push(t.distance);
+            angles.extend(t.angle_deg);
+            radials.push(t.radial());
+        }
+        dc.pairs = ds.len();
+        dc.distance_median = median(ds)?;
+        dc.angle_median_deg = median(angles)?;
+        dc.radial_median = median(radials)?;
+        (dc.distance_median > 0.0 && dc.angle_median_deg > 0.0 && dc.radial_median > 0.0 && dc.length_median > 0.0)
+            .then_some(dc)
     }
 }
 
@@ -630,5 +929,145 @@ mod tests {
             FlavorIndex::load(&c).unwrap().distance("a", "b").unwrap()
         };
         assert!((mk(false) - mk(true)).abs() < 1e-12);
+    }
+
+    /// A library along two binary characteristics, for direction: `s{i}`
+    /// sits at (happy, x) = (h_i, x_i).
+    fn plane(points: &[(f64, f64)]) -> FlavorIndex {
+        let c = fixture();
+        for (i, (h, x)) in points.iter().enumerate() {
+            add(&c, &format!("s{i}"), "mood_happy", &[("happy", *h), ("not_happy", 1.0 - h)]);
+            add(&c, &format!("s{i}"), "genre_x", &[("p", *x), ("q", 1.0 - x)]);
+        }
+        FlavorIndex::load(&c).unwrap()
+    }
+
+    /// `[SPEC-FDR-010]`: in Distance mode `measure` is `distance`, to the
+    /// bit, for every pair -- the guarantee that switching nothing changes
+    /// nothing.
+    #[test]
+    fn distance_mode_is_distance_exactly() {
+        let idx = plane(&[(0.1, 0.9), (0.4, 0.3), (0.7, 0.6), (0.95, 0.05), (0.5, 0.5)]);
+        for a in 0..5 {
+            for b in 0..5 {
+                let (fa, fb) = (idx.get(&format!("s{a}")).unwrap(), idx.get(&format!("s{b}")).unwrap());
+                assert_eq!(
+                    measure(&idx.schema, Similarity::Distance, fa, fb).map(f64::to_bits),
+                    distance(&idx.schema, fa, fb).map(f64::to_bits),
+                );
+            }
+        }
+    }
+
+    /// The constants are measured from the library, and are the same on
+    /// every load of it, whatever order the map walks in.
+    #[test]
+    fn direction_constants_are_measured_and_reproducible() {
+        let pts: Vec<(f64, f64)> = (0..40).map(|i| ((i % 7) as f64 / 6.0, (i % 5) as f64 / 4.0)).collect();
+        let a = plane(&pts);
+        let b = plane(&pts);
+        let (da, db) = (a.schema.direction().unwrap(), b.schema.direction().unwrap());
+        assert!(da.distance_median > 0.0 && da.angle_median_deg > 0.0 && da.radial_median > 0.0);
+        assert_eq!(da.distance_median.to_bits(), db.distance_median.to_bits());
+        assert_eq!(da.angle_median_deg.to_bits(), db.angle_median_deg.to_bits());
+        assert_eq!(da.radial_median.to_bits(), db.radial_median.to_bits());
+        assert!(da.pairs > 0);
+    }
+
+    /// What direction adds `[SPEC-FDR-020]`: two candidates the same distance
+    /// from a reference, one a stronger version of it and one off to the
+    /// side, have different angles -- and the stronger one's difference is
+    /// radial.
+    #[test]
+    fn the_angle_separates_more_of_the_same_from_something_else() {
+        // The mean of these is (0.5, 0.5). The reference points along +happy
+        // from it; "stronger" goes further along +happy, "aside" moves the
+        // same distance along +x.
+        let idx = plane(&[(0.6, 0.5), (0.8, 0.5), (0.6, 0.7), (0.4, 0.5), (0.4, 0.3), (0.6, 0.5)]);
+        let s = &idx.schema;
+        let mean_h = s.direction().unwrap().mean[s.offset[s.index_of("mood_happy").unwrap()]];
+        assert!((mean_h - 0.5667).abs() < 1e-3, "mean happy {mean_h}");
+        let reference = idx.get("s0").unwrap();
+        let stronger = idx.get("s1").unwrap();
+        let aside = idx.get("s2").unwrap();
+        let t_s = direction_terms(s, reference, stronger).unwrap();
+        let t_a = direction_terms(s, reference, aside).unwrap();
+        assert!(t_s.angle_deg.unwrap() < t_a.angle_deg.unwrap(), "{t_s:?} vs {t_a:?}");
+        assert!(t_s.radial() > 0.0 && t_s.candidate_len > t_s.reference_len);
+        // identical vectors: no distance, no angle, no radial change
+        let same = direction_terms(s, reference, idx.get("s5").unwrap()).unwrap();
+        assert_eq!(same.distance, 0.0);
+        // acos near 1 is steep, so "zero" is a small angle, not 0.0 exactly
+        assert!(same.angle_deg.unwrap() < 1e-3 && same.radial() < 1e-12, "{same:?}");
+        assert!(direction_score(s, reference, idx.get("s5").unwrap()).unwrap() < 1e-4);
+    }
+
+    /// The maintainer's weighting `[SPEC-FDR-020]`: direction's share is zero
+    /// when either sits on the mean, half the cap at half the median length,
+    /// and the cap from the median length up -- whichever of the two is
+    /// shorter decides.
+    #[test]
+    fn direction_weight_follows_the_shorter_length_and_is_capped() {
+        let pts: Vec<(f64, f64)> = (0..40).map(|i| ((i % 7) as f64 / 6.0, (i % 5) as f64 / 4.0)).collect();
+        let idx = plane(&pts);
+        let dc = idx.schema.direction().unwrap();
+        let m = dc.length_median;
+        let w = |a: f64, b: f64| {
+            DirectionTerms { distance: 0.0, angle_deg: None, reference_len: a, candidate_len: b }.direction_weight(dc)
+        };
+        assert_eq!(w(0.0, 3.0 * m), 0.0, "either on the mean: distance alone");
+        assert_eq!(w(3.0 * m, 0.0), 0.0);
+        assert!((w(0.5 * m, 2.0 * m) - 0.5 * DIRECTION_WEIGHT_CAP).abs() < 1e-12, "half the median: half the cap");
+        assert!((w(m, m) - DIRECTION_WEIGHT_CAP).abs() < 1e-12);
+        assert!((w(5.0 * m, 9.0 * m) - DIRECTION_WEIGHT_CAP).abs() < 1e-12, "capped beyond");
+    }
+
+    /// With κ at zero, a reference on the mean is ranked by distance alone,
+    /// scaled; κ is the simulation's to set.
+    #[test]
+    fn a_reference_on_the_mean_ranks_by_distance_alone() {
+        // symmetric about (0.5, 0.5), which s0 sits on exactly
+        let pts = [(0.5, 0.5), (0.9, 0.5), (0.1, 0.5), (0.5, 0.8), (0.5, 0.2), (0.7, 0.7), (0.3, 0.3)];
+        let mut idx = plane(&pts);
+        let dc = idx.schema.direction().unwrap().clone();
+        let centre = idx.get("s0").unwrap();
+        for i in 1..pts.len() {
+            let f = idx.get(&format!("s{i}")).unwrap();
+            let s = direction_score(&idx.schema, centre, f).unwrap();
+            let d = distance(&idx.schema, f, centre).unwrap();
+            // 1e-6: values are f32, so the mean sits ~1e-9 off the centre
+            // and w is a few billionths, not zero
+            assert!((s - d / dc.distance_median).abs() < 1e-6, "s{i}: {s} against {d}");
+        }
+        idx.schema.set_direction_radial_weight(0.3);
+        assert_eq!(idx.schema.direction().unwrap().radial_weight, 0.3);
+    }
+
+    /// Comparable exactly where distance is: nothing shared is `None` in
+    /// both modes, never a large number.
+    #[test]
+    fn direction_is_not_comparable_where_distance_is_not() {
+        let c = fixture();
+        for i in 0..4 {
+            add(&c, &format!("m{i}"), "mood_happy", &[("happy", i as f64 / 3.0), ("not_happy", 1.0 - i as f64 / 3.0)]);
+        }
+        add(&c, "g", "genre_x", &[("p", 1.0), ("q", 0.0)]);
+        let idx = FlavorIndex::load(&c).unwrap();
+        let (a, g) = (idx.get("m0").unwrap(), idx.get("g").unwrap());
+        assert!(measure(&idx.schema, Similarity::Direction, a, g).is_none());
+        assert!(measure(&idx.schema, Similarity::Distance, a, g).is_none());
+    }
+
+    /// A library too small to measure direction from falls back to distance
+    /// itself, and an empty one has no constants at all.
+    #[test]
+    fn without_constants_direction_is_distance() {
+        let c = fixture();
+        add(&c, "a", "mood_happy", &[("happy", 1.0), ("not_happy", 0.0)]);
+        let idx = FlavorIndex::load(&c).unwrap();
+        assert!(idx.schema.direction().is_none());
+        let a = idx.get("a").unwrap();
+        assert_eq!(direction_score(&idx.schema, a, a), distance(&idx.schema, a, a));
+        assert!(FlavorIndex::empty().schema.direction().is_none());
     }
 }

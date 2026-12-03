@@ -20,7 +20,7 @@ The player's settings come from the copy: queue depth, suppression windows, prof
 
 **Nothing is skipped and nobody queues by hand.** Every passage plays whole and back to back, about 335 picks a day. A real player plays fewer, because it is paused and skipped. Read its figures as *the Director's own tendency*, not a forecast of a particular household.
 
-**`[GDE-SIM-015]` Runs are reproducible.** The same pair, `--from`, `--seed` and defaults give the same plays. Two 2-day runs on 2026-11-30 matched pick for pick. So when two runs differ in one default only, the difference between them comes from that default.
+**`[GDE-SIM-015]` Runs are reproducible for about 83 days, not a year.** The same pair, `--from`, `--seed` and defaults give the same plays. Two 2-day runs on 2026-11-30 matched pick for pick, and two 90-day runs of one build on 2026-12-02 matched for 27,935 picks, then parted at the next, at the same pick both times ([SPEC085](spec/SPEC085-flavor-direction.md) `[SPEC-FDR-070]`). Something chosen per process decides a near-tie there. The suspect is β estimated by walking a `HashMap`, which is unconfirmed. **Different builds part earlier**, at pick 17,648, even from one source: LTO on and off differ there, since floating-point detail such as `powi` may be compiled differently. Until both are fixed, read a year-long difference smaller than two runs of one build differ by as noise. Runs 6 and 7 in `data/sim/results.db` are such a pair.
 
 ## 2. Why it cannot affect the player
 
@@ -39,7 +39,7 @@ player/target/release/playsim --listener data/sim/pair-2026-11-30/listener.db \
     --from 2026-11-30 --days 365 --seed 1 --label baseline
 ```
 
-Add `--nearest 5` to derive the recording values from flavor neighbours `[GDE-SIM-050]`.
+Add `--nearest 5` to derive the recording values from flavor neighbours `[GDE-SIM-050]`. Add `--similarity direction` to shape and order by distance and direction rather than distance alone ([SPEC085](spec/SPEC085-flavor-direction.md) `[SPEC-FDR-010]`). The run's opening lines give the constants it measured, and `runs.similarity` records the choice; every run before it is `distance`.
 
 Build it with `env -u CC cargo build --release --bin playsim` (CLAUDE.md §2). A pick takes about 15 ms on the desktop, so a year of about 123,000 picks takes about half an hour. Progress prints every 30 simulated days. `data/sim/` is untracked, as the rest of `data/` is.
 

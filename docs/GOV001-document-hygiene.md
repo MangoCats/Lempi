@@ -241,6 +241,7 @@ grep -rn "SPEC-PD" docs/
 | `[SPEC-XMR-*]` | The Christmas reserve: roulette places kept for Christmas from 1 December | [SPEC078-a-christmas-reserve.md](spec/SPEC078-a-christmas-reserve.md) |
 | `[SPEC-SSD-*]` | Similar-song values: an unrated song weighed on the values of the rated songs nearest it by flavor | [SPEC083-similar-song-values.md](spec/SPEC083-similar-song-values.md) |
 | `[SPEC-REW-*]` | Rewind: the previous track played again, and the one interrupted queued next | [SPEC084-rewind.md](spec/SPEC084-rewind.md) |
+| `[SPEC-FDR-*]` | Flavor direction: likeness by distance and by direction from the library mean, a switch beside distance alone | [SPEC085-flavor-direction.md](spec/SPEC085-flavor-direction.md) |
 | `[SPEC-UID-*]`, `[IMPL-UID-*]` | Permanent passage identity, one catalogue on every node, and a hub that can move; and the plan that builds the identity | [SPEC075-permanent-identity-and-a-movable-hub.md](spec/SPEC075-permanent-identity-and-a-movable-hub.md), [IMPL023](IMPL023-permanent-identity.md) |
 | `[SPEC-TN-*]` | Trusted networks: discovery and the mesh only on networks the operator chose | [SPEC051-trusted-networks.md](spec/SPEC051-trusted-networks.md) |
 | `[SPEC-WAG-*]` | The web access guard: which HTTP requests the player answers | [SPEC052-web-access-guard.md](spec/SPEC052-web-access-guard.md) |

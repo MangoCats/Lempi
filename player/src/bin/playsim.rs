@@ -38,8 +38,9 @@ use rusqlite::{params, Connection};
 
 use lempi_player::cli::specs::playsim as opt;
 use lempi_player::db::Library;
+use lempi_player::director::flavor::Similarity;
 use lempi_player::director::frequency::{DefaultTunings, Tuning};
-use lempi_player::director::library::{Director, NearestRule, NearestTunings, Rng};
+use lempi_player::director::library::{Director, Lottery, NearestRule, NearestTunings, Rng};
 use lempi_player::director::occasion::civil_from_unix;
 
 /// Days since 1970-01-01 of a civil date: the inverse of `civil_from_unix`.
@@ -200,6 +201,37 @@ fn main() {
     if rule.untuned_artist_rotation <= 0.0 {
         opt::SPEC.fail("--untuned-artist-cooldown must be above zero");
     }
+    let similarity = Similarity::parse(args.need(&opt::SIMILARITY))
+        .unwrap_or_else(|| opt::SPEC.fail("--similarity is distance or direction"));
+    let radial_weight = args.text(&opt::RADIAL_WEIGHT).map(|_| real_or(&args, &opt::RADIAL_WEIGHT, 0.0));
+    if radial_weight.is_some() && similarity != Similarity::Direction {
+        opt::SPEC.fail("--radial-weight is for --similarity direction");
+    }
+    if radial_weight.is_some_and(|k| k < 0.0) {
+        opt::SPEC.fail("--radial-weight must not be negative");
+    }
+    let stages_arg = args.need(&opt::DIRECTION_STAGES).to_string();
+    let (dir_shaping, dir_flow) = match stages_arg.as_str() {
+        "both" => (true, true),
+        "shaping" => (true, false),
+        "flow" => (false, true),
+        _ => opt::SPEC.fail("--direction-stages is both, shaping or flow"),
+    };
+    let direction_cap = args.text(&opt::DIRECTION_CAP).map(|_| real_or(&args, &opt::DIRECTION_CAP, 0.5));
+    if direction_cap.is_some_and(|w| !(0.0..=1.0).contains(&w)) {
+        opt::SPEC.fail("--direction-cap is between 0 and 1");
+    }
+    if similarity != Similarity::Direction && (direction_cap.is_some() || stages_arg != "flow") {
+        opt::SPEC.fail("--direction-cap and --direction-stages are for --similarity direction");
+    }
+    let lottery = args.text(&opt::DIRECTION_LOTTERY).map(|s| {
+        Lottery::parse(s).unwrap_or_else(|| {
+            opt::SPEC.fail("--direction-lottery is rank:D with D in (0, 1], or score:H with H at least 1")
+        })
+    });
+    if lottery.is_some() && similarity != Similarity::Direction {
+        opt::SPEC.fail("--direction-lottery is for --similarity direction");
+    }
 
     let base = DefaultTunings::default();
     let defaults = DefaultTunings {
@@ -232,6 +264,11 @@ fn main() {
         (nearest > 0 && rule.untuned_artist_rotation != 1.0)
             .then(|| format!("untuned_artist_cooldown={}", rule.untuned_artist_rotation)),
     )
+    .chain((similarity != Similarity::Distance).then(|| format!("similarity={}", similarity.as_str())))
+    .chain(radial_weight.map(|k| format!("radial={k}")))
+    .chain((stages_arg != "flow").then(|| format!("direction_stages={stages_arg}")))
+    .chain(direction_cap.map(|w| format!("direction_cap={w}")))
+    .chain(lottery.filter(|l| *l != Lottery::default()).map(|l| format!("direction_lottery={}", l.tag())))
     .collect();
     let changed = changed.join(" ");
 
@@ -263,6 +300,17 @@ fn main() {
     dir.programme_mut().set_manual_slot(manual);
     dir.set_christmas_reserve(reserve);
     dir.set_default_tunings(defaults);
+    dir.set_similarity(similarity);
+    if let Some(k) = radial_weight {
+        dir.set_direction_radial_weight(k);
+    }
+    if let Some(w) = direction_cap {
+        dir.set_direction_weight_cap(w);
+    }
+    dir.set_direction_stages(dir_shaping, dir_flow);
+    if let Some(l) = lottery {
+        dir.set_direction_lottery(l);
+    }
     let tn = Instant::now();
     let found = dir.nearest_tuned(nearest, rule);
     if nearest > 0 {
@@ -314,6 +362,33 @@ fn main() {
         defaults.artist.restraint,
         if changed.is_empty() { ", the player's own".to_string() } else { format!(", changed: {changed}") },
     );
+    // Which measure shapes and orders, and with what constants: a direction
+    // run on a library too small to measure them is a distance run, and must
+    // say so here rather than in a year of identical plays `[SPEC-FDR-030]`.
+    match (similarity, dir.direction_constants()) {
+        (Similarity::Distance, _) => println!("similarity: distance, as the Director has always measured"),
+        (Similarity::Direction, Some(dc)) => println!(
+            "similarity: distance and direction; library medians over {} pairs: distance {:.4}, \
+             angle {:.2} deg, radial {:.4}; median length {:.4}, where direction's weight reaches {}; \
+             radial weight {}; stages: {}; lottery {}",
+            dc.pairs,
+            dc.distance_median,
+            dc.angle_median_deg,
+            dc.radial_median,
+            dc.length_median,
+            dc.weight_cap,
+            dc.radial_weight,
+            match (dir_shaping, dir_flow) {
+                (true, true) => "B shaping and C flow",
+                (true, false) => "B shaping only; C flow by distance",
+                _ => "C flow only; B shaping by distance",
+            },
+            dir.direction_lottery().tag(),
+        ),
+        (Similarity::Direction, None) => {
+            println!("similarity: direction asked for, but this library has no direction constants -- DISTANCE IN FORCE")
+        }
+    }
     if nearest > 0 {
         let n = found.derived.len().max(1) as f64;
         let mean = |g: fn(&Tuning) -> f64| found.derived.iter().map(|d| g(&d.tuning)).sum::<f64>() / n;
@@ -400,6 +475,8 @@ fn main() {
             weight_by: &weight_by,
             mean_by: &mean_by,
             untuned_artist_cooldown: rule.untuned_artist_rotation,
+            similarity,
+            direction_stages: &stages_arg,
             found: &found,
             relaxed: relaxed_n,
             stopped,
@@ -450,6 +527,8 @@ struct Results<'a> {
     weight_by: &'a str,
     mean_by: &'a str,
     untuned_artist_cooldown: f64,
+    similarity: Similarity,
+    direction_stages: &'a str,
     found: &'a NearestTunings,
     relaxed: usize,
     stopped: Option<i64>,
@@ -480,6 +559,15 @@ fn write_results(
         ("runs", "nearest_weight", "TEXT NOT NULL DEFAULT 'equal'"),
         ("runs", "nearest_mean", "TEXT NOT NULL DEFAULT 'log'"),
         ("runs", "untuned_artist_cooldown", "REAL NOT NULL DEFAULT 1.0"),
+        // Every run before SPEC085 measured by distance alone.
+        ("runs", "similarity", "TEXT NOT NULL DEFAULT 'distance'"),
+        // κ for a direction run, as the run weighed it; NULL for distance.
+        ("runs", "radial_weight", "REAL"),
+        // Direction's largest share, and the stages it reached; NULL for distance.
+        ("runs", "direction_cap", "REAL"),
+        ("runs", "direction_stages", "TEXT"),
+        // Direction's lottery, `rank:D` or `score:H`; NULL for distance.
+        ("runs", "direction_lottery", "TEXT"),
     ] {
         let has: bool = conn.query_row(
             &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
@@ -498,9 +586,10 @@ fn write_results(
              utc_offset_min, days, seed, reserve, queue_depth, profanity, artist_scale,
              recording_scale, rec_rotation, rec_recovery, rec_restraint, art_rotation,
              art_recovery, art_restraint, changed, radio_passages, picks, relaxed, stopped_at,
-             elapsed_s, nearest, nearest_weight, nearest_mean, untuned_artist_cooldown)
+             elapsed_s, nearest, nearest_weight, nearest_mean, untuned_artist_cooldown, similarity,
+             radial_weight, direction_cap, direction_stages, direction_lottery)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,
-                 ?23,?24,?25,?26,?27,?28,?29,?30,?31)",
+                 ?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36)",
         params![
             r.label,
             created,
@@ -533,6 +622,15 @@ fn write_results(
             r.weight_by,
             r.mean_by,
             r.untuned_artist_cooldown,
+            r.similarity.as_str(),
+            (r.similarity == Similarity::Direction)
+                .then(|| dir.direction_constants().map(|dc| dc.radial_weight))
+                .flatten(),
+            (r.similarity == Similarity::Direction)
+                .then(|| dir.direction_constants().map(|dc| dc.weight_cap))
+                .flatten(),
+            (r.similarity == Similarity::Direction).then_some(r.direction_stages),
+            (r.similarity == Similarity::Direction).then(|| dir.direction_lottery().tag()),
         ],
     )?;
     let run_id = tx.last_insert_rowid();
