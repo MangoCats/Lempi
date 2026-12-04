@@ -86,6 +86,10 @@ pub struct Controls {
     /// store; the Director's own defaults are distance and 0.91.
     pub director_similarity: Option<crate::director::flavor::Similarity>,
     pub rank_decay: Option<f64>,
+    /// The Pause slot holding this node now, its leader's while following
+    /// `[SPEC-PAU-090]`; `None` while music plays. Set by the host loop each
+    /// pass, for the snapshot a follower reads.
+    pub pause_slot: Option<i64>,
     /// The Christmas ramp now, as the engine last resolved it on the
     /// listener's clock `[SPEC-XMR-020]`, for the page to show.
     pub christmas_ramp: f64,
@@ -1701,6 +1705,34 @@ impl Session {
         Arc::clone(&self.controls)
     }
 
+    /// The Pause slot in force now, a hold included `[SPEC-PAU-020]`:
+    /// `Some(None)` while a music slot is, and `None` before there is a
+    /// Director to ask -- which is not the same as music, and the host acts
+    /// on neither.
+    pub fn pause_slot_now(&self) -> Option<Option<i64>> {
+        let d = self.director.as_ref()?;
+        Some(d.programme().pause_slot_at(unix_now()).map(|p| p.id))
+    }
+
+    /// A slot's name, for a line in the log.
+    pub fn slot_name(&self, id: i64) -> Option<String> {
+        self.director.as_ref()?.programme().slot(id).map(|p| p.name.clone())
+    }
+
+    /// What a Pause slot will put back, as the store kept it `[SPEC-PAU-080]`.
+    pub fn load_pause_held(&self) -> Option<crate::pause_slots::Held> {
+        self.decisions.as_ref()?.load_pause_held().and_then(|v| crate::pause_slots::Held::from_setting(&v))
+    }
+
+    /// Keep it, or clear it. A write that fails costs only a restart in the
+    /// middle of a Pause slot starting it again; said in the log.
+    pub fn keep_pause_held(&self, held: Option<crate::pause_slots::Held>) {
+        let Some(s) = self.decisions.as_ref() else { return };
+        if let Err(e) = s.save_pause_held(held.map(|h| h.to_setting()).as_deref()) {
+            tracing::error!("pause slots: could not keep what to put back: {e}");
+        }
+    }
+
     /// The programme slot in force `[SPEC-DIR-180]`.
     pub fn slot(&self) -> Option<String> {
         let d = self.director.as_ref()?;
@@ -2218,6 +2250,36 @@ mod tests {
         assert!(session.director.as_ref().unwrap().christmas_reserve(), "live");
         PlayerStore::open(&tmp).unwrap().save_christmas_reserve(true).unwrap();
         assert!(PlayerStore::open(&tmp).unwrap().load_christmas_reserve(), "and kept");
+        let _ = std::fs::remove_file(&tmp);
+    }
+
+    /// A Pause slot held by hand is the Pause slot in force, named for the
+    /// log, and what it will put back is kept over a restart
+    /// `[SPEC-PAU-020]`, `[SPEC-PAU-080]`. Before a Director there is no answer.
+    #[test]
+    fn the_pause_slot_in_force_is_read_and_what_it_puts_back_is_kept() {
+        use crate::pause_slots::Held;
+        let tmp = director_library_on_disk("pause-slot");
+        let mut session = Session::open(&tmp, &tmp, 5).unwrap();
+        assert_eq!(session.pause_slot_now(), None, "no Director yet: unknown, not music");
+        rusqlite::Connection::open(&tmp)
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO listener_programs (program_id, name, start_time, pause) VALUES (41, 'Nap', '03:00', 1);
+                 INSERT INTO player_settings (key, value, updated_at) VALUES ('manual_program', '41', 'now');",
+            )
+            .unwrap();
+        session.build_director_now().unwrap();
+        let mut b = Behind { ahead_ms: 0, got: Vec::new() };
+        session.refill(&mut b, (0, 0));
+        assert_eq!(session.pause_slot_now(), Some(Some(41)));
+        assert_eq!(session.slot_name(41).as_deref(), Some("Nap"));
+        assert_eq!(session.load_pause_held(), None);
+        session.keep_pause_held(Some(Held { slot: 41, play: true }));
+        let again = Session::open(&tmp, &tmp, 5).unwrap();
+        assert_eq!(again.load_pause_held(), Some(Held { slot: 41, play: true }), "kept over a restart");
+        again.keep_pause_held(None);
+        assert_eq!(again.load_pause_held(), None);
         let _ = std::fs::remove_file(&tmp);
     }
 

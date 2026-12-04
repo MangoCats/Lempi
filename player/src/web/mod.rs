@@ -329,6 +329,10 @@ pub struct Snapshot {
     pub rank_decay_min: f64,
     pub rank_decay_max: f64,
     pub rank_decay_default: f64,
+    /// The Pause slot holding this node now, its leader's while it follows;
+    /// `null` while music plays `[SPEC-PAU-090]`. What a follower reads to
+    /// pause with it.
+    pub pause_slot: Option<i64>,
     /// What a live Director rebuild is doing, if one has been asked for
     /// `[IMPL-SUI-075]`. `None` until something requests one.
     /// What this server is `[REQ-VIS-200]`. Sent to every skin so a person
@@ -525,6 +529,7 @@ impl From<&PlayerState> for Snapshot {
             rank_decay_min: crate::director::library::RANK_DECAY_MIN,
             rank_decay_max: crate::director::library::RANK_DECAY_MAX,
             rank_decay_default: crate::director::library::RANK_DECAY,
+            pause_slot: None,
             slots: Vec::new(),
             programs: Vec::new(),
             cue_sheets: s.cue_sheets,
@@ -945,6 +950,7 @@ async fn push_state(mut socket: WebSocket, ui: Ui) {
             snap.christmas_ramp = c.christmas_ramp;
             snap.director_similarity = c.director_similarity.unwrap_or_default().as_str();
             snap.rank_decay = c.rank_decay.unwrap_or(crate::director::library::RANK_DECAY);
+            snap.pause_slot = c.pause_slot;
             snap.reload_status = c.reload_status.clone();
             snap.backend = c.backend.clone();
             snap.guest_available = c.guest_available;
@@ -1599,7 +1605,7 @@ mod tests {
             "volume_db", "fader_min_db", "skip", "slot", "slot_manual", "slots",
             "program", "program_manual", "programs", "profanity_tolerance", "christmas_reserve",
             "christmas_ramp", "director_similarity", "rank_decay", "rank_decay_min", "rank_decay_max",
-            "rank_decay_default", "underrun_samples",
+            "rank_decay_default", "pause_slot", "underrun_samples",
             "branch", "commit_date",
             "commit_subject", "dirty_files",
         ] {
@@ -2691,9 +2697,11 @@ mod tests {
             serde_json::from_str(BOUNDARY_PARAMS).expect("boundary-params.json must parse");
         assert!(defaults["radio"].is_object() && defaults["album"].is_object(),
                 "both kinds' parameter sets must be present");
-        // Silences the server's own transport on entry `[SPEC-SUI-217]` --
-        // the same route the main skin's own pause button sends.
-        assert!(EDIT_JS.contains("/command/pause"));
+        // Silences the server's own transport on entry `[SPEC-SUI-217]`, by
+        // its own command: not a person's Pause, which a Pause slot would
+        // remember `[SPEC-PAU-030]`.
+        assert!(EDIT_JS.contains("/command/editor-pause"));
+        assert!(!EDIT_JS.contains("/command/pause'"), "not the person's pause");
     }
 
     /// Unconditional, like `/browse` beside it -- and the page/router

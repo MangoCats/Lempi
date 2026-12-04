@@ -644,6 +644,9 @@ fn engine_thread(setup: EngineSetup, tx: SyncSender<Started>) {
     let primed = std::time::Instant::now();
     session.prime(&mut engine);
     tracing::info!("session prime: {}ms", primed.elapsed().as_millis());
+    // Kept back before the handle goes: what a Pause slot asks is sent from
+    // this loop `[SPEC-PAU-020]`.
+    let pause_handle = handle.twin();
     if tx.send(Ok((handle, session.explanations(), session.controls()))).is_err() {
         return; // nobody left to control it
     }
@@ -769,6 +772,8 @@ fn engine_thread(setup: EngineSetup, tx: SyncSender<Started>) {
     // thread's lines are queued, not written `[GDE-HST-140]`.
     crate::logging::this_thread_must_not_block();
     let mut rewinder = crate::rewind::Rewinder::new();
+    // What a Pause slot will put back, carried over a restart `[SPEC-PAU-080]`.
+    let mut pauser = crate::pause_slots::PauseSlots::new(session.load_pause_held());
     while !crate::playback::Playback::is_shutdown(&backend) {
         let submitted = crate::playback::Playback::tick(&mut backend);
         // Continuous radio: the queue never runs dry, so playback never ends.
@@ -906,6 +911,7 @@ fn engine_thread(setup: EngineSetup, tx: SyncSender<Started>) {
             }
         }
         session.refill(&mut backend, suppress);
+        pause_slots_pass(&session, &published, &controls_for_switch, pause_handle.as_ref(), &mut pauser);
         // Rew `[SPEC-REW-010]`, here because the backend is, and after the
         // refill because that is where the departures that return its
         // pointer to the top are drained `[SPEC-REW-030]`.
@@ -936,6 +942,71 @@ fn engine_thread(setup: EngineSetup, tx: SyncSender<Started>) {
     // The tick is over, so this thread may wait: let what it queued be
     // written before the program goes on to exit `[GDE-HST-140]`.
     crate::logging::flush(Duration::from_millis(500));
+}
+
+/// One pass of the Pause slots `[SPEC-PAU-020]`: ask what is in force --
+/// this node's own programme, or its leader's Pause slot while it follows
+/// `[SPEC-PAU-090]` -- and send what that asks.
+///
+/// **Nothing is done while what is in force is unknown**: before the first
+/// Director is built, or while following a node that has not said. Unknown
+/// is not music, and taking it for music would play a player a Pause slot
+/// had paused, at every start.
+fn pause_slots_pass(
+    session: &Session,
+    published: &Arc<Mutex<crate::engine::PlayerState>>,
+    controls: &crate::session::SharedControls,
+    handle: Option<&EngineHandle>,
+    pauser: &mut crate::pause_slots::PauseSlots,
+) {
+    use crate::pause_slots::{Act, Seen};
+    let Ok((playing, presses, following, leader)) = published.lock().map(|s| {
+        (s.playing, s.presses, !s.echo_node.follow_host.trim().is_empty(), s.echo_node.leader_pause)
+    }) else {
+        return;
+    };
+    // A follower's own Pause slots do nothing while it follows `[SPEC-PAU-090]`.
+    let slot = if following { leader.map(|l| l.slot) } else { session.pause_slot_now() };
+    let Some(slot) = slot else { return };
+    if let Ok(mut c) = controls.lock() {
+        c.pause_slot = slot;
+    }
+    let leader_playing = if following { leader.map(|l| l.playing) } else { None };
+    let was = pauser.held();
+    let step = pauser.pass(Seen { slot, playing, presses, leader_playing });
+    if let Some(act) = step.act {
+        let named = |id: i64| session.slot_name(id).unwrap_or_else(|| format!("slot {id}"));
+        let why = match (slot, following) {
+            (Some(id), false) => format!("{} on air", named(id)),
+            (Some(_), true) => "the followed node's Pause slot".to_string(),
+            (None, false) => "a music slot on air, putting back what the Pause slot found".to_string(),
+            (None, true) => "the followed node's Pause slot over, putting back what it found".to_string(),
+        };
+        match handle {
+            Some(h) => {
+                h.send(match act {
+                    Act::Pause => Command::AutoPause,
+                    Act::Play => Command::AutoPlay,
+                });
+                tracing::info!("pause slots: {} -- {why}", if act == Act::Pause { "paused" } else { "playing" });
+            }
+            // Said, not silent: a Pause slot that cannot reach the engine
+            // is a player that will not pause `[CLAUDE.md §5]`.
+            None => tracing::error!("pause slots: would have {act:?} ({why}), but no handle reaches the engine"),
+        }
+    }
+    if step.changed {
+        session.keep_pause_held(pauser.held());
+        if let (Some(h), Some(old)) = (pauser.held(), was) {
+            if h.play != old.play && h.slot == old.slot {
+                tracing::info!(
+                    "pause slots: {} pressed; the end of the Pause slots will {}",
+                    if h.play { "Play" } else { "Pause" },
+                    if h.play { "keep playing" } else { "leave it paused" }
+                );
+            }
+        }
+    }
 }
 
 /// Run one folder-writing setting when the browser has asked for it.

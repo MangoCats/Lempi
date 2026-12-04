@@ -18,7 +18,9 @@
 
 The player's settings come from the copy: queue depth, suppression windows, profanity tolerance, a held slot, both time scales and the Christmas reserve's switch (`--christmas on|off` overrides that switch). The programme slots follow the simulated clock.
 
-**Nothing is skipped and nobody queues by hand.** Every passage plays whole and back to back, about 335 picks a day. A real player plays fewer, because it is paused and skipped. Read its figures as *the Director's own tendency*, not a forecast of a particular household.
+**Pause slots are honoured** ([SPEC086](spec/SPEC086-pause-slots.md) `[SPEC-PAU-070]`): while one is on air nothing is picked, as if Play were never pressed, and `runs.paused_s` records how long. A programme with Pause slots is how a simulated year gets the silent hours a real one has.
+
+**Nothing is skipped and nobody queues by hand.** Outside Pause slots every passage plays whole and back to back, about 335 picks a day. A real player plays fewer, because it is paused and skipped. Read its figures as *the Director's own tendency*, not a forecast of a particular household.
 
 **`[GDE-SIM-015]` Runs are reproducible for about 83 days, not a year.** The same pair, `--from`, `--seed` and defaults give the same plays. Two 2-day runs on 2026-11-30 matched pick for pick, and two 90-day runs of one build on 2026-12-02 matched for 27,935 picks, then parted at the next, at the same pick both times ([SPEC085](spec/SPEC085-flavor-direction.md) `[SPEC-FDR-070]`). Something chosen per process decides a near-tie there. The suspect is β estimated by walking a `HashMap`, which is unconfirmed. **Different builds part earlier**, at pick 17,648, even from one source: LTO on and off differ there, since floating-point detail such as `powi` may be compiled differently. Until both are fixed, read a year-long difference smaller than two runs of one build differ by as noise. Runs 6 and 7 in `data/sim/results.db` are such a pair.
 
@@ -109,7 +111,7 @@ Every list takes `--csv FILE`. `--run` defaults to the newest run.
 
 **`[GDE-SIM-060]` Read each figure against what was left out:**
 
-- **listening**: skips, dequeues, pauses, hand-queued passages and silent hours. Each of these changes the history the next pick sees;
+- **listening**: skips, dequeues, pauses other than Pause slots, hand-queued passages, and silent hours the programme does not mark. Each of these changes the history the next pick sees;
 - **the rest of the fleet**: plays made elsewhere do not arrive. Each node's history is its own, as in life `[REQ-PD-113]`;
 - **a library that grows**: what gets added, re-rated or held during the year;
 - **taste**: likes and dislikes stay as they were in the snapshot.

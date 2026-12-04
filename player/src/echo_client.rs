@@ -50,6 +50,13 @@ struct Snapshot {
     /// it, so a chain passes on the setting at its head.
     #[serde(default)]
     echo_node: Option<LeaderNode>,
+    /// The Pause slot holding the followed node, and whether it plays
+    /// `[SPEC-PAU-090]`: what this node pauses and plays with. Absent from a
+    /// build before Pause slots, and then no Pause slot.
+    #[serde(default)]
+    pause_slot: Option<i64>,
+    #[serde(default)]
+    playing: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -708,6 +715,16 @@ fn set_leader_profanity(handle: &EngineHandle, v: Option<f64>) {
     }
 }
 
+/// Publish what the followed node says about its Pause slot, or clear it
+/// `[SPEC-PAU-090]`. Like `follow_status`, only the follower knows it.
+fn set_leader_pause(handle: &EngineHandle, v: Option<crate::engine::LeaderPause>) {
+    if let Ok(mut s) = handle.state.lock() {
+        if s.echo_node.leader_pause != v {
+            s.echo_node.leader_pause = v;
+        }
+    }
+}
+
 /// Follow whatever node the settings name, for as long as they name one.
 ///
 /// Reconnection is a plain retry with no backoff state and no resynchronising
@@ -722,6 +739,7 @@ pub async fn run(cfg: Following, handle: Arc<EngineHandle>) {
             // what every node does by default `[GDE-ECHO-500]`.
             set_status(&handle, "");
             set_leader_profanity(&handle, None);
+            set_leader_pause(&handle, None);
             // And an independent node trims nothing. Leaving a rate behind
             // would have it quietly correcting towards a master it is no
             // longer listening to.
@@ -781,6 +799,10 @@ pub async fn run(cfg: Following, handle: Arc<EngineHandle>) {
             };
             let Ok(mut snap) = serde_json::from_str::<Snapshot>(&text) else { continue };
             set_leader_profanity(&handle, snap.governing_profanity());
+            set_leader_pause(
+                &handle,
+                Some(crate::engine::LeaderPause { slot: snap.pause_slot, playing: snap.playing }),
+            );
             into_own_numbers(&mut snap, &cfg, &mut fs).await;
             if check_warp_suspension(&snap.echo, &handle, &mut fs) {
                 continue;
@@ -790,6 +812,9 @@ pub async fn run(cfg: Following, handle: Arc<EngineHandle>) {
         }
         set_status(&handle, "Not connected.");
         set_leader_profanity(&handle, None);
+        // Not known, rather than music: a follower that loses its leader in a
+        // Pause slot stays as it is until it hears again.
+        set_leader_pause(&handle, None);
         // Same reasoning as going independent: no master, no trim.
         handle.send(Command::SetEchoRate(0.0));
         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -1446,6 +1471,18 @@ mod tests {
         assert_eq!(s.governing_profanity(), None, "a build that sends no tolerance");
     }
 
+    /// A leader's Pause slot and whether it plays are read from its message,
+    /// and a build that sends neither is no Pause slot `[SPEC-PAU-090]`.
+    #[test]
+    fn a_leaders_pause_slot_and_playing_are_read() {
+        let s = leader(r#"{"pause_slot": 12, "playing": false}"#);
+        assert_eq!((s.pause_slot, s.playing), (Some(12), false));
+        let s = leader(r#"{"pause_slot": null, "playing": true}"#);
+        assert_eq!((s.pause_slot, s.playing), (None, true));
+        let s = leader(r#"{"echo": {}}"#);
+        assert_eq!(s.pause_slot, None, "a build before Pause slots");
+    }
+
     /// A catalogue holding these passages under these numbers, on disk, each
     /// with the uid its birth key gives it, as every node's passage has.
     fn catalogue(name: &str, rows: &[(i64, &str, &str, i64, i64)]) -> crate::db::Library {
@@ -1500,6 +1537,8 @@ mod tests {
             queue: queue.into_iter().map(|passage_uid| AnnouncedEntry { passage_id: 0, passage_uid }).collect(),
             profanity_tolerance: None,
             echo_node: None,
+            pause_slot: None,
+            playing: false,
         }
     }
 

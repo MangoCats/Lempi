@@ -27,10 +27,20 @@ pub enum Placement {
 /// the initial power-on fill.
 #[derive(Debug)]
 pub enum Command {
+    /// A person's Play, from wherever it was pressed. Counted `[SPEC-PAU-030]`.
     Play,
+    /// A person's Pause. Counted.
     Pause,
     /// Toggle between playing and paused, flipping state and publishing immediately.
+    /// A person's, and counted.
     TogglePlayPause,
+    /// Play or pause for a reason that is not a person's press: a Pause slot
+    /// coming on air or ending, a leader followed through one
+    /// `[SPEC-PAU-020]`, or the passage editor making room for its preview
+    /// `[SPEC-SUI-217]`. Not counted, so a Pause slot does not take it for a
+    /// choice to remember.
+    AutoPlay,
+    AutoPause,
     /// Drop the playing passage and start the next immediately.
     Skip,
     /// Master volume, clamped to 0.0..=1.0.
@@ -183,13 +193,22 @@ impl Engine {
     pub(super) fn drain_commands(&mut self) {
         loop {
             match self.rx.try_recv() {
-                Ok(Command::Play) => self.set_playing(true),
-                Ok(Command::Pause) => self.set_playing(false),
+                Ok(Command::Play) => {
+                    self.presses += 1;
+                    self.set_playing(true);
+                }
+                Ok(Command::Pause) => {
+                    self.presses += 1;
+                    self.set_playing(false);
+                }
                 Ok(Command::TogglePlayPause) => {
+                    self.presses += 1;
                     let next = !self.playing;
                     self.set_playing(next);
                     self.publish();
                 }
+                Ok(Command::AutoPlay) => self.set_playing(true),
+                Ok(Command::AutoPause) => self.set_playing(false),
                 Ok(Command::ReopenOutput) => self.path.reopen(),
                 Ok(Command::QuietOutput(on)) => self.path.quiet(on),
                 Ok(Command::Cue(c)) => {

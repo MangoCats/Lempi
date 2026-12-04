@@ -412,6 +412,19 @@ pub struct EchoNode {
     /// -- and the log said the passage was missed, which reads like the
     /// master's fault. Two models of one quantity, now one.
     pub start_lead_ms: u64,
+    /// The followed node's Pause slot and whether it plays `[SPEC-PAU-090]`,
+    /// as it last said. `None` while independent, and while following a node
+    /// that has not said. Written by the follower task, as
+    /// `leader_profanity` is.
+    pub leader_pause: Option<LeaderPause>,
+}
+
+/// What a followed node says about its Pause slot `[SPEC-PAU-090]`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct LeaderPause {
+    /// The Pause slot holding it, or `None` while it plays music.
+    pub slot: Option<i64>,
+    pub playing: bool,
 }
 
 /// Derived in every field but one.
@@ -437,6 +450,7 @@ impl Default for EchoNode {
             follow_status: String::new(),
             leader_profanity: None,
             start_lead_ms: 0,
+            leader_pause: None,
         }
     }
 }
@@ -445,6 +459,10 @@ impl Default for EchoNode {
 #[derive(Debug, Clone)]
 pub struct PlayerState {
     pub playing: bool,
+    /// How many times a person has pressed Play, Pause or the toggle, from
+    /// anywhere, since the process started `[SPEC-PAU-030]`. A Pause slot reads
+    /// a change as a press; its own pausing is not counted.
+    pub presses: u64,
     pub current: Option<QueueEntry>,
     /// Audible position, not mixed position. The output ring holds ~14 s, so
     /// what has been mixed runs well ahead of what is being heard; saving the
@@ -526,6 +544,7 @@ impl Default for PlayerState {
     fn default() -> Self {
         Self {
             playing: false,
+            presses: 0,
             current: None,
             position_ms: 0,
             queue_len: 0,
@@ -591,6 +610,14 @@ impl EngineHandle {
     }
     pub fn snapshot(&self) -> PlayerState {
         self.state.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    /// A second handle on the same engine, for the host loop to send what a
+    /// Pause slot asks after this one has gone to the web side
+    /// `[SPEC-PAU-020]`.
+    pub fn twin(&self) -> Option<EngineHandle> {
+        let tx = self.tx.lock().ok()?.clone();
+        Some(EngineHandle { tx: Mutex::new(tx), state: Arc::clone(&self.state) })
     }
 }
 
@@ -669,6 +696,8 @@ pub struct Engine {
     state: Arc<Mutex<PlayerState>>,
     rx: Receiver<Command>,
     playing: bool,
+    /// Play, Pause and the toggle pressed, counted `[SPEC-PAU-030]`.
+    presses: u64,
     shutdown: bool,
     pub power_off_allowed: bool,
     shutdown_saved: bool,
@@ -885,6 +914,7 @@ impl Engine {
             state: Arc::clone(&state),
             rx,
             playing: false,
+            presses: 0,
             shutdown: false,
             power_off_allowed: false,
             shutdown_saved: false,
@@ -3562,8 +3592,10 @@ placing at the ring's own depth, which sounds early",
                 follow_status: s.echo_node.follow_status.clone(),
                 leader_profanity: s.echo_node.leader_profanity,
                 start_lead_ms: self.echo_start_lead_ms(),
+                leader_pause: s.echo_node.leader_pause,
             };
             s.playing = self.playing;
+            s.presses = self.presses;
             s.current = self.shown.as_ref().map(|(e, _)| e.clone());
             s.position_ms = self.shown.as_ref().map(|(_, p)| *p).unwrap_or(0);
             // What is still to come FOR THE LISTENER `[REQ-AUD-164]`. A
@@ -4171,6 +4203,27 @@ mod tests {
         e.tick();
         assert!(!h.snapshot().playing);
         assert!(!e.is_shutdown(), "pause must not shut the engine down");
+    }
+
+    /// A person's Play, Pause and toggle are counted, from any handle; a
+    /// Pause slot's own pausing and playing, and the editor's, are not
+    /// `[SPEC-PAU-030]`.
+    #[test]
+    fn a_persons_presses_are_counted_and_automatic_ones_are_not() {
+        let (mut e, h) = Engine::new(crate::path::PathHandle::silent(), 3);
+        let twin = h.twin().expect("a second handle on the same engine");
+        let after = |e: &mut Engine, c: Command, by: &EngineHandle| {
+            by.send(c);
+            e.tick();
+            e.publish();
+            let s = h.snapshot();
+            (s.playing, s.presses)
+        };
+        assert_eq!(after(&mut e, Command::Play, &h), (true, 1));
+        assert_eq!(after(&mut e, Command::AutoPause, &twin), (false, 1), "the slot's pause is not a press");
+        assert_eq!(after(&mut e, Command::TogglePlayPause, &h), (true, 2));
+        assert_eq!(after(&mut e, Command::Pause, &h), (false, 3));
+        assert_eq!(after(&mut e, Command::AutoPlay, &twin), (true, 3), "nor its play");
     }
 
     /// A device that would not open holds playback rather than racing it

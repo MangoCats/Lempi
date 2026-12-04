@@ -42,6 +42,7 @@ use lempi_player::director::flavor::Similarity;
 use lempi_player::director::frequency::{DefaultTunings, Tuning};
 use lempi_player::director::library::{Director, Lottery, NearestRule, NearestTunings, Rng};
 use lempi_player::director::occasion::civil_from_unix;
+use lempi_player::director::programme::PauseEnd;
 
 /// Days since 1970-01-01 of a civil date: the inverse of `civil_from_unix`.
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
@@ -412,10 +413,36 @@ fn main() {
     let mut plays: Vec<Play> = Vec::new();
     let mut relaxed_n = 0usize;
     let mut stopped: Option<i64> = None;
+    // Time spent in Pause slots `[SPEC-PAU-070]`, as a listener who never
+    // pressed Play there would have it: no picks, and play again when the
+    // next music slot comes on air.
+    let mut paused_s: i64 = 0;
+    let pause_slots = dir.programme().slots().iter().filter(|p| p.pause).count();
+    println!(
+        "pause slots: {}",
+        match pause_slots {
+            0 => "none in the programme; every hour plays".to_string(),
+            n => format!("{n} in the programme; nothing is picked while one is on air, as if Play were never pressed"),
+        }
+    );
     let mut t = start;
     let mut next_report = start + 30 * 86_400;
     let tr = Instant::now();
     while t < end {
+        match dir.programme().pause_ends(t) {
+            PauseEnd::NotPaused => {}
+            PauseEnd::At(resume) => {
+                let resume = resume.min(end);
+                paused_s += resume - t;
+                t = resume;
+                continue;
+            }
+            PauseEnd::Never => {
+                eprintln!("a Pause slot at {t} never ends -- held by hand, or no music slot -- so the run stops here");
+                stopped = Some(t);
+                break;
+            }
+        }
         let tail = recent.last().copied();
         let (decision, relaxed) = match dir.decide(t, &mut rng, &recent, tail) {
             Some(x) => (Some(x), false),
@@ -481,6 +508,7 @@ fn main() {
             relaxed: relaxed_n,
             stopped,
             elapsed,
+            paused_s,
         },
         &dir,
         &lib,
@@ -501,8 +529,15 @@ fn main() {
         100.0 * (eligible.saturating_sub(distinct.len())) as f64 / eligible.max(1) as f64,
         elapsed,
     );
+    if paused_s > 0 {
+        println!(
+            "paused {:.1} h in Pause slots, {:.1} h a day",
+            paused_s as f64 / 3600.0,
+            paused_s as f64 / 3600.0 / days.max(1) as f64
+        );
+    }
     if let Some(at) = stopped {
-        println!("STOPPED at {at}: found nothing to choose; the run is shorter than asked");
+        println!("STOPPED at {at}: the run is shorter than asked -- nothing to choose, or a Pause slot that never ends");
     }
     println!("report: python tools/simreport.py {} report --run {run_id}", out.display());
 }
@@ -533,6 +568,8 @@ struct Results<'a> {
     relaxed: usize,
     stopped: Option<i64>,
     elapsed: f64,
+    /// Seconds spent in Pause slots `[SPEC-PAU-070]`.
+    paused_s: i64,
 }
 
 /// The run, the catalogue as it saw it, and every pick, in one transaction:
@@ -568,6 +605,8 @@ fn write_results(
         ("runs", "direction_stages", "TEXT"),
         // Direction's lottery, `rank:D` or `score:H`; NULL for distance.
         ("runs", "direction_lottery", "TEXT"),
+        // Seconds in Pause slots, picking nothing `[SPEC-PAU-070]`; 0 before them.
+        ("runs", "paused_s", "INTEGER NOT NULL DEFAULT 0"),
     ] {
         let has: bool = conn.query_row(
             &format!("SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = ?1"),
@@ -587,9 +626,9 @@ fn write_results(
              recording_scale, rec_rotation, rec_recovery, rec_restraint, art_rotation,
              art_recovery, art_restraint, changed, radio_passages, picks, relaxed, stopped_at,
              elapsed_s, nearest, nearest_weight, nearest_mean, untuned_artist_cooldown, similarity,
-             radial_weight, direction_cap, direction_stages, direction_lottery)
+             radial_weight, direction_cap, direction_stages, direction_lottery, paused_s)
          VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,
-                 ?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36)",
+                 ?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37)",
         params![
             r.label,
             created,
@@ -631,6 +670,7 @@ fn write_results(
                 .flatten(),
             (r.similarity == Similarity::Direction).then_some(r.direction_stages),
             (r.similarity == Similarity::Direction).then(|| dir.direction_lottery().tag()),
+            r.paused_s,
         ],
     )?;
     let run_id = tx.last_insert_rowid();

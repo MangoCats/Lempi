@@ -1849,7 +1849,10 @@ async function runEdit() {
   // The main transport is silenced on entry regardless of whether the audio
   // itself ever decodes `[SPEC-SUI-217]` -- it happens before the audio
   // fetch, not after.
-  check(posted.includes('/command/pause'), `expected a pause command, got ${JSON.stringify(posted)}`);
+  // Its own command, not a person's Pause, which a Pause slot would remember
+  // as a choice [SPEC-PAU-030].
+  check(posted.includes('/command/editor-pause') && !posted.includes('/command/pause'),
+        `expected the editor's own pause, got ${JSON.stringify(posted)}`);
   check(/paused/i.test($('pausenote').textContent), 'the page must say the main player was paused');
 
   // A second instance for the passage the server does not have -- its own
@@ -3217,6 +3220,81 @@ async function runLyricsEditor() {
   if (errors.length) failures++;
 }
 
+// The Programme page's Pause box [SPEC-PAU-010]: ticking it on a slot with no
+// name names it "Pause", and a second "Pause HH:MM" [SPEC-PAU-050]; a name a
+// person gave stands; the flag is sent with the slot, and an unticked slot
+// sends false.
+async function runProgrammePause() {
+  const html = fs.readFileSync(path.join(ROOT, 'programme.html'), 'utf8');
+  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://localhost/programme' });
+  const { window } = dom;
+  const errors = [];
+  window.console.error = (...a) => errors.push(a.join(' '));
+  const check = (cond, msg) => { if (!cond) errors.push(msg); };
+  const create = window.document.createElement.bind(window.document);
+  const CURRENT = { name: 'Day', source: 'node', hub_version: null, fingerprint: 'f', slots: [
+    { id: 1, name: 'Evening', start: '18:00', until: '18:00', pause: false,
+      seeds: [{ mbid: 'm1', title: 'Dusk', has_flavor: true }] }] };
+  let sent = null;
+  window.fetch = (url, opts) => {
+    if (url === '/skins') return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+    if (url === '/programme/current' && opts && opts.method === 'POST') {
+      sent = JSON.parse(opts.body);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(CURRENT) });
+    }
+    if (url === '/programme/current') return Promise.resolve({ ok: true, json: () => Promise.resolve(CURRENT) });
+    if (url === '/programme/pending') {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ pending: null, current: CURRENT }) });
+    }
+    return Promise.reject(new Error('unexpected fetch ' + url));
+  };
+  const runScript = src => { const el = create('script'); el.textContent = src; window.document.body.appendChild(el); };
+  runScript(fs.readFileSync(path.join(ROOT, 'core.js'), 'utf8'));
+  runScript(fs.readFileSync(path.join(ROOT, 'programme.js'), 'utf8'));
+  const settle = () => new Promise(r => setTimeout(r, 30));
+  await settle(); await settle();
+  const $ = id => window.document.getElementById(id);
+  const cards = () => [...window.document.querySelectorAll('#slots .card')];
+  const boxOf = card => card.querySelector('.slot-pause input');
+  const nameOf = card => card.querySelector('.slot-name').value;
+  const setStart = (card, t) => {
+    const i = card.querySelector('.slot-start'); i.value = t; i.dispatchEvent(new window.Event('change'));
+  };
+  const tick = card => { const b = boxOf(card); b.checked = true; b.dispatchEvent(new window.Event('change')); };
+
+  check(cards().length === 1 && boxOf(cards()[0]) && !boxOf(cards()[0]).checked,
+        'each slot has a Pause box, unticked for a music slot');
+  $('addslot').click();
+  setStart(cards()[1], '23:00');
+  tick(cards()[1]);
+  check(nameOf(cards()[1]) === 'Pause', `an unnamed slot ticked is named Pause, got "${nameOf(cards()[1])}"`);
+  check(/paused/.test(cards()[1].querySelector('.range').textContent), 'its range says it pauses');
+  check(/slot before it/.test(cards()[1].querySelector('ol.seeds').textContent),
+        'and, with no seeds, says whose seeds a Play would use');
+  $('addslot').click();
+  setStart(cards()[2], '01:00');
+  tick(cards()[2]);
+  check(nameOf(cards()[2]) === 'Pause 01:00', `a second is named for its start, got "${nameOf(cards()[2])}"`);
+  $('addslot').click();
+  const named = cards()[3];
+  named.querySelector('.slot-name').value = 'Nap';
+  named.querySelector('.slot-name').dispatchEvent(new window.Event('input'));
+  setStart(cards()[3], '14:00');
+  tick(cards()[3]);
+  check(nameOf(cards()[3]) === 'Nap', 'a name a person gave stands');
+  $('save').click();
+  await settle();
+  check(sent && sent.slots.length === 4, `the save sends every slot, got ${JSON.stringify(sent)}`);
+  if (sent) {
+    const by = Object.fromEntries(sent.slots.map(s => [s.name, s.pause]));
+    check(by.Evening === false && by.Pause === true && by['Pause 01:00'] === true && by.Nap === true,
+          `the flag goes with each slot, got ${JSON.stringify(by)}`);
+  }
+  console.log(`programme  ${errors.length ? 'FAIL' : 'OK  '}  Pause box: names "Pause", "Pause HH:MM", keeps a given name; sent with each slot`);
+  for (const e of errors) console.log('    ! ' + e);
+  if (errors.length) failures++;
+}
+
 (async () => {
   for (const s of skins) await run(s);
   for (const s of skins) await runLyricsLink(s);
@@ -3237,6 +3315,7 @@ async function runLyricsEditor() {
   await runEditNavigate();
   await runConsoleFlagsPending();
   await runPassage();
+  await runProgrammePause();
   console.log(failures ? `\n${failures} skin(s) failed` : '\nall skins rendered without error');
   process.exit(failures ? 1 : 0);
 })();

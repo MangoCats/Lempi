@@ -123,14 +123,23 @@ def tidy(slots: list) -> list:
             m = str(m).strip()
             if m and m not in seeds:
                 seeds.append(m)
-        out.append({"name": str(s["name"]).strip(), "start": normal_start(s.get("start")), "seeds": seeds})
+        t = {"name": str(s["name"]).strip(), "start": normal_start(s.get("start")), "seeds": seeds}
+        # A Pause slot [SPEC-PAU-010] carries the key; no other slot does, so a
+        # programme from before Pause slots is the content it always was.
+        if s.get("pause"):
+            t["pause"] = True
+        out.append(t)
     return out
 
 
 def canonical(slots: list) -> str:
-    """The one canonical form of a programme's content [SPEC-PGM-110]."""
+    """The one canonical form of a programme's content [SPEC-PGM-110].
+
+    A Pause slot carries `"pause":true`, and no other slot the key, as the
+    player writes it [SPEC-PAU-035]."""
     ordered = sorted(tidy(slots), key=lambda s: (s["start"] is None, s["start"] or "", s["name"].lower()))
-    return json.dumps([{"name": s["name"], "seeds": sorted(set(s["seeds"])), "start": s["start"]}
+    return json.dumps([{"name": s["name"], "seeds": sorted(set(s["seeds"])), "start": s["start"],
+                        **({"pause": True} if s.get("pause") else {})}
                        for s in ordered], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -182,8 +191,14 @@ def read_listener(listener: str) -> tuple[str | None, list]:
     uri = lempi_db.ro_uri(os.path.abspath(listener))
     c = sqlite3.connect(uri, uri=True)
     try:
-        slots = {pid: {"name": n, "start": t, "seeds": []}
-                 for pid, n, t in c.execute("SELECT program_id, name, start_time FROM listener_programs")}
+        # `pause` where the column is [SPEC-PAU-035]: a listener file no build
+        # with Pause slots has opened has none, and every slot plays music.
+        try:
+            rows = c.execute("SELECT program_id, name, start_time, pause FROM listener_programs").fetchall()
+        except sqlite3.OperationalError:
+            rows = [r + (0,) for r in c.execute("SELECT program_id, name, start_time FROM listener_programs")]
+        slots = {pid: {"name": n, "start": t, "seeds": [], **({"pause": True} if p else {})}
+                 for pid, n, t, p in rows}
         for pid, m in c.execute("SELECT program_id, mbid FROM listener_program_seeds ORDER BY program_id, position"):
             if pid in slots:
                 slots[pid]["seeds"].append(m)

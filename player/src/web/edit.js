@@ -314,8 +314,9 @@
     // this page's own preview. Silencing the server side once, on entry, is
     // simpler and more reliable than trying to keep both in sync
     // `[SPEC-SUI-217]`. Best-effort -- a failed pause is not worth blocking
-    // the editor over.
-    fetch('/command/pause', { method: 'POST' }).catch(() => {});
+    // the editor over. Its own command, not a person's Pause, so a Pause
+    // slot on air does not take it for a choice to remember [SPEC-PAU-030].
+    fetch('/command/editor-pause', { method: 'POST' }).catch(() => {});
     $('pausenote').textContent =
       'The main player was paused so only this preview plays. Its own Play ' +
       'button on the player page resumes it when you are done here.';

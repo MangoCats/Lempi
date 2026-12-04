@@ -163,6 +163,8 @@ pub mod mpd_backend;
 pub mod output;
 pub mod radio;
 pub mod path;
+/// Pause slots: pausing when one comes on air, and putting it back `[SPEC-PAU-010]`.
+pub mod pause_slots;
 pub mod playback;
 /// One shape for what a folder-writing run did `[PI3-API-030]`.
 pub mod report;

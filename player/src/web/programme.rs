@@ -33,6 +33,8 @@ struct SlotView {
     /// the last of the day, the first of the next.
     until: Option<String>,
     seeds: Vec<SeedView>,
+    /// A Pause slot `[SPEC-PAU-010]`, for the page's box.
+    pause: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -69,6 +71,7 @@ fn page_view(store: &crate::db::PlayerStore, v: ProgrammeView) -> PageView {
             name: s.name.clone(),
             start: s.start.clone(),
             until: until(s.start.as_deref()),
+            pause: s.pause,
             seeds: s
                 .seeds
                 .iter()

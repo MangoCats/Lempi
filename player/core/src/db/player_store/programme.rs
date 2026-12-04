@@ -23,7 +23,8 @@ pub(super) fn ensure_programme_tables(conn: &Connection) -> Result<(), DbError> 
         "CREATE TABLE IF NOT EXISTS listener_programs (
              program_id  INTEGER PRIMARY KEY,
              name        TEXT NOT NULL UNIQUE,
-             start_time  TEXT
+             start_time  TEXT,
+             pause       INTEGER NOT NULL DEFAULT 0
          );
          CREATE TABLE IF NOT EXISTS listener_program_seeds (
              program_id  INTEGER NOT NULL REFERENCES listener_programs(program_id) ON DELETE CASCADE,
@@ -50,7 +51,20 @@ pub(super) fn ensure_programme_tables(conn: &Connection) -> Result<(), DbError> 
              answered_at TEXT
          );",
     )
-    .map_err(DbError::open)
+    .map_err(DbError::open)?;
+    // A Pause slot `[SPEC-PAU-035]`, added in place: a file made before it
+    // keeps every slot it had, each playing music.
+    let has_pause: bool = conn
+        .query_row("SELECT COUNT(*) FROM pragma_table_info('listener_programs') WHERE name = 'pause'", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .map_err(DbError::open)?
+        > 0;
+    if !has_pause {
+        conn.execute_batch("ALTER TABLE listener_programs ADD COLUMN pause INTEGER NOT NULL DEFAULT 0")
+            .map_err(DbError::open)?;
+    }
+    Ok(())
 }
 
 /// One time slot `[ENT-SLOT-010]`, as the page edits it and the fingerprint
@@ -72,6 +86,11 @@ pub struct Slot {
     /// Recording mbids, in order `[ENT-SEED-010]`.
     #[serde(default)]
     pub seeds: Vec<String>,
+    /// A Pause slot `[SPEC-PAU-010]`: it pauses the player while it is on air,
+    /// and needs no seeds. Absent from what an older build or hub sends, and
+    /// then false.
+    #[serde(default)]
+    pub pause: bool,
 }
 
 /// The programme as a node holds it, for the page and the picker.
@@ -161,10 +180,18 @@ fn ordered(slots: &[Slot]) -> Vec<&Slot> {
 /// form kept their stored order, so moving a seed up a list -- which the page
 /// briefly offered -- made a programme "differ" with nothing about what plays
 /// changed. Found by the maintainer's question, 2026-10-09.
+///
+/// **A Pause slot carries `"pause":true`, and no other slot carries the key**
+/// `[SPEC-PAU-035]`. So every programme made before Pause slots keeps the
+/// fingerprint it had, and no node is asked about a programme it already
+/// runs. The key sorts between `name` and `seeds`, as Python's `sort_keys`
+/// puts it.
 pub fn canonical(slots: &[Slot]) -> String {
     #[derive(Serialize)]
     struct C<'a> {
         name: &'a str,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        pause: bool,
         seeds: Vec<&'a str>,
         start: Option<&'a str>,
     }
@@ -174,7 +201,7 @@ pub fn canonical(slots: &[Slot]) -> String {
             let mut seeds: Vec<&str> = s.seeds.iter().map(String::as_str).collect();
             seeds.sort_unstable();
             seeds.dedup();
-            C { name: &s.name, seeds, start: s.start.as_deref() }
+            C { name: &s.name, pause: s.pause, seeds, start: s.start.as_deref() }
         })
         .collect();
     serde_json::to_string(&v).unwrap_or_default()
@@ -201,8 +228,9 @@ pub fn validate(name: Option<&str>, slots: &[Slot]) -> Result<(Option<String>, V
     let mut names = std::collections::HashSet::new();
     let mut starts = std::collections::HashSet::new();
     let mut ids = std::collections::HashSet::new();
-    for s in slots {
-        let n = s.name.trim();
+    let named = pause_names(slots);
+    for (s, named) in slots.iter().zip(&named) {
+        let n = named.as_deref().unwrap_or_else(|| s.name.trim());
         if n.is_empty() {
             return Err("Every time slot needs a name.".into());
         }
@@ -242,9 +270,34 @@ pub fn validate(name: Option<&str>, slots: &[Slot]) -> Result<(Option<String>, V
         if seeds.len() > SEEDS_MAX {
             return Err(format!("\"{n}\" has {} seeds; a time slot holds at most {SEEDS_MAX}.", seeds.len()));
         }
-        out.push(Slot { id: s.id, name: n.to_string(), start, seeds });
+        out.push(Slot { id: s.id, name: n.to_string(), start, seeds, pause: s.pause });
     }
     Ok((name, out))
+}
+
+/// A name for each Pause slot left without one `[SPEC-PAU-050]`: "Pause",
+/// or "Pause HH:MM" where another slot already has that name -- the page's
+/// shortcut, made here too so a programme from anywhere gets the same. Every
+/// other slot `None`, keeping its own. A name a person gave is never changed.
+fn pause_names(slots: &[Slot]) -> Vec<Option<String>> {
+    let mut taken: std::collections::HashSet<String> =
+        slots.iter().map(|s| s.name.trim().to_lowercase()).filter(|n| !n.is_empty()).collect();
+    slots
+        .iter()
+        .map(|s| {
+            if !s.pause || !s.name.trim().is_empty() {
+                return None;
+            }
+            let at = s.start.as_deref().and_then(normalize_start);
+            let name = match at {
+                _ if !taken.contains("pause") => "Pause".to_string(),
+                Some(t) => format!("Pause {t}"),
+                None => return None,
+            };
+            taken.insert(name.to_lowercase());
+            Some(name)
+        })
+        .collect()
 }
 
 fn q(e: rusqlite::Error) -> DbError {
@@ -253,7 +306,7 @@ fn q(e: rusqlite::Error) -> DbError {
 
 fn read_slots(conn: &Connection) -> Result<Vec<Slot>, DbError> {
     let mut slots: Vec<Slot> = conn
-        .prepare("SELECT program_id, name, start_time FROM listener_programs")
+        .prepare("SELECT program_id, name, start_time, pause FROM listener_programs")
         .map_err(q)?
         .query_map([], |r| {
             Ok(Slot {
@@ -261,6 +314,7 @@ fn read_slots(conn: &Connection) -> Result<Vec<Slot>, DbError> {
                 name: r.get::<_, Option<String>>(1)?.unwrap_or_default(),
                 start: r.get::<_, Option<String>>(2)?.and_then(|t| normalize_start(&t)),
                 seeds: Vec::new(),
+                pause: r.get::<_, Option<i64>>(3)?.unwrap_or(0) != 0,
             })
         })
         .map_err(q)?
@@ -435,8 +489,8 @@ impl PlayerStore {
             let id = match s.id {
                 Some(id) => {
                     tx.execute(
-                        "UPDATE listener_programs SET name = ?1, start_time = ?2 WHERE program_id = ?3",
-                        rusqlite::params![s.name, s.start, id],
+                        "UPDATE listener_programs SET name = ?1, start_time = ?2, pause = ?3 WHERE program_id = ?4",
+                        rusqlite::params![s.name, s.start, s.pause, id],
                     )
                     .map_err(q)?;
                     id
@@ -445,8 +499,8 @@ impl PlayerStore {
                     let id = next_id;
                     next_id += 1;
                     tx.execute(
-                        "INSERT INTO listener_programs (program_id, name, start_time) VALUES (?1, ?2, ?3)",
-                        rusqlite::params![id, s.name, s.start],
+                        "INSERT INTO listener_programs (program_id, name, start_time, pause) VALUES (?1, ?2, ?3, ?4)",
+                        rusqlite::params![id, s.name, s.start, s.pause],
                     )
                     .map_err(q)?;
                     // A held slot renewed by a change of seeds is still the one
@@ -641,7 +695,8 @@ impl PlayerStore {
     pub fn programme_signature(&self) -> String {
         self.conn
             .query_row(
-                "SELECT IFNULL((SELECT group_concat(program_id || '|' || name || '|' || IFNULL(start_time, ''), ';') \
+                "SELECT IFNULL((SELECT group_concat(program_id || '|' || name || '|' || IFNULL(start_time, '') \
+                                         || '|' || IFNULL(pause, 0), ';') \
                                   FROM (SELECT * FROM listener_programs ORDER BY program_id)), '') || '#' || \
                         IFNULL((SELECT group_concat(program_id || '|' || mbid, ';') \
                                   FROM (SELECT * FROM listener_program_seeds ORDER BY program_id, mbid)), '')",
@@ -669,7 +724,12 @@ mod tests {
             name: name.into(),
             start: start.map(str::to_string),
             seeds: seeds.iter().map(|s| s.to_string()).collect(),
+            pause: false,
         }
+    }
+
+    fn pause(name: &str, start: &str) -> Slot {
+        Slot { pause: true, ..slot(name, Some(start), &[]) }
     }
 
     fn store() -> PlayerStore {
@@ -695,6 +755,68 @@ mod tests {
             r#"[{"name":"Soft","seeds":["c"],"start":"04:00"},{"name":"Mellow","seeds":["a","b"],"start":"22:00"}]"#
         );
         assert_eq!(canonical(&[slot("Ä", None, &[])]), r#"[{"name":"Ä","seeds":[],"start":null}]"#);
+        // A Pause slot alone carries the key, sorted where Python sorts it
+        // `[SPEC-PAU-035]`; tools/test_programmes.py checks the same text.
+        assert_eq!(
+            canonical(&[pause("Night", "23:00"), slot("Soft", Some("04:00"), &["c"])]),
+            r#"[{"name":"Soft","seeds":["c"],"start":"04:00"},{"name":"Night","pause":true,"seeds":[],"start":"23:00"}]"#
+        );
+    }
+
+    /// A programme made before Pause slots keeps its fingerprint; making a
+    /// slot a Pause slot changes it `[SPEC-PAU-035]`.
+    #[test]
+    fn the_pause_flag_is_content_and_only_where_it_is_set() {
+        let plain = vec![slot("Soft", Some("04:00"), &["c"])];
+        let mut paused = plain.clone();
+        paused[0].pause = true;
+        // SHA-256 of the canonical text before Pause slots, taken outside this code.
+        assert_eq!(fingerprint(&plain), "96141e8d971c2a249d9f1485e7d28cffea4f153c73348970ade6b133401c6b2e", "unchanged by the flag's arrival");
+        assert_eq!(canonical(&plain), r#"[{"name":"Soft","seeds":["c"],"start":"04:00"}]"#);
+        assert_ne!(fingerprint(&plain), fingerprint(&paused));
+    }
+
+    /// An unnamed Pause slot is called "Pause", a second "Pause HH:MM"; a
+    /// name a person gave stands, and only Pause slots are named
+    /// `[SPEC-PAU-050]`.
+    #[test]
+    fn an_unnamed_pause_slot_is_named_for_its_start() {
+        let (_, v) = validate(None, &[pause("", "23:00"), pause("", "01:00"), pause("Nap", "14:00")]).unwrap();
+        let names: Vec<&str> = v.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["Pause", "Pause 01:00", "Nap"]);
+        assert!(v.iter().all(|s| s.pause));
+        let (_, v) = validate(None, &[slot("Pause", Some("09:00"), &[]), pause("", "23:00")]).unwrap();
+        assert_eq!(v[1].name, "Pause 23:00", "a music slot already called Pause");
+        assert_eq!(
+            validate(None, &[slot("", Some("09:00"), &[])]).unwrap_err(),
+            "Every time slot needs a name.",
+            "a music slot is not named for anyone"
+        );
+    }
+
+    /// Saved and read back, on a table made before the column; a change of
+    /// the flag alone keeps the slot's id, as a rename does `[SPEC-PAU-035]`.
+    #[test]
+    fn the_pause_flag_is_saved_and_keeps_the_slot_s_id() {
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(
+            "CREATE TABLE listener_programs (program_id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, start_time TEXT);
+             INSERT INTO listener_programs (program_id, name, start_time) VALUES (3, 'Night', '23:00');
+             CREATE TABLE player_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
+             CREATE TABLE selection_decisions (decision_id INTEGER PRIMARY KEY, program_id INTEGER);",
+        )
+        .unwrap();
+        ensure_programme_tables(&c).unwrap();
+        ensure_programme_tables(&c).unwrap();
+        let st = PlayerStore { conn: QualifyingConn::wrap_unsplit(c) };
+        let v = st.programme().unwrap();
+        assert!(!v.slots[0].pause, "an older row plays music");
+        let mut slots = v.slots.clone();
+        slots[0].pause = true;
+        let v = st.save_programme(None, &slots).unwrap();
+        assert_eq!((v.slots[0].id, v.slots[0].pause), (Some(3), true));
+        let p = st.load_programme().unwrap();
+        assert!(p.slot(3).unwrap().pause, "and the Director reads it");
     }
 
     /// Content decides, not how it arrived: slot order, row ids, the
@@ -724,7 +846,7 @@ mod tests {
         let st = store();
         st.conn
             .execute_batch(
-                "INSERT INTO listener_programs VALUES (1, 'Soft', '04:00'), (2, 'Mellow', '22:00');
+                "INSERT INTO listener_programs (program_id, name, start_time) VALUES (1, 'Soft', '04:00'), (2, 'Mellow', '22:00');
                  INSERT INTO listener_program_seeds VALUES (1, 'x', 1);
                  INSERT INTO listener_programme VALUES (1, 'WKMP', 'old', 'hub', 1, 't');",
             )
@@ -754,7 +876,7 @@ mod tests {
         let st = store();
         st.conn
             .execute_batch(
-                "INSERT INTO listener_programs VALUES (1, 'Soft', '04:00');
+                "INSERT INTO listener_programs (program_id, name, start_time) VALUES (1, 'Soft', '04:00');
                  INSERT INTO listener_programme VALUES (1, 'WKMP', 'first-form', 'node', NULL, 't');",
             )
             .unwrap();
@@ -790,7 +912,7 @@ mod tests {
         let st = store();
         st.conn
             .execute_batch(
-                "INSERT INTO listener_programs VALUES (1, 'Soft', '04:00'), (2, 'Mellow', '22:00');
+                "INSERT INTO listener_programs (program_id, name, start_time) VALUES (1, 'Soft', '04:00'), (2, 'Mellow', '22:00');
                  INSERT INTO listener_program_seeds VALUES (1, 'x', 1), (2, 'y', 2), (2, 'z', 1);",
             )
             .unwrap();
@@ -812,7 +934,7 @@ mod tests {
         let st = store();
         st.conn
             .execute_batch(
-                "INSERT INTO listener_programs VALUES (1, 'Soft', '04:00'), (2, 'Mellow', '22:00'), (3, 'Gone', '12:00');
+                "INSERT INTO listener_programs (program_id, name, start_time) VALUES (1, 'Soft', '04:00'), (2, 'Mellow', '22:00'), (3, 'Gone', '12:00');
                  INSERT INTO listener_program_seeds VALUES (1, 's2', 1), (1, 's1', 2);
                  INSERT INTO listener_programme VALUES (1, 'WKMP', 'old', 'hub', 1, 't');",
             )
@@ -842,7 +964,7 @@ mod tests {
         let st = store();
         let mut seen = vec![st.programme_signature()];
         for sql in [
-            "INSERT INTO listener_programs VALUES (1, 'Soft', '04:00')",
+            "INSERT INTO listener_programs (program_id, name, start_time) VALUES (1, 'Soft', '04:00')",
             "INSERT INTO listener_program_seeds VALUES (1, 'a', 1)",
             "UPDATE listener_programs SET name = 'Gentle' WHERE program_id = 1",
             "UPDATE listener_programs SET start_time = '05:00' WHERE program_id = 1",
@@ -949,7 +1071,7 @@ mod tests {
         let st = store();
         st.conn
             .execute_batch(
-                "INSERT INTO listener_programs VALUES (1, 'Soft', '04:00'), (2, 'Late', NULL);
+                "INSERT INTO listener_programs (program_id, name, start_time) VALUES (1, 'Soft', '04:00'), (2, 'Late', NULL);
                  INSERT INTO listener_program_seeds VALUES (2, 'n', 1);",
             )
             .unwrap();
@@ -986,7 +1108,7 @@ mod tests {
         let st = store();
         st.conn
             .execute_batch(
-                "INSERT INTO listener_programs VALUES (1, 'Soft', '04:00');
+                "INSERT INTO listener_programs (program_id, name, start_time) VALUES (1, 'Soft', '04:00');
                  INSERT INTO listener_programme VALUES (1, 'WKMP', 'not-this', 'hub', 1, 't');",
             )
             .unwrap();

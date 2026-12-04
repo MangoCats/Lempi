@@ -1300,12 +1300,14 @@ impl Director {
     /// The seeds shaping the pool for a pick that will start at `starts_at`:
     /// the seeds of the slot in force then `[SPEC-DIR-186]`, plus Like-Taste as
     /// an additional seed `[SPEC-DIR-150]`. A seed without flavor is passed
-    /// over before the cap `[SPEC-DIR-142]`.
+    /// over before the cap `[SPEC-DIR-142]`. A Pause slot without seeds, on air
+    /// because someone pressed Play, takes the seeds of the slot before it
+    /// that has some `[SPEC-PAU-040]`.
     fn seeds_at(&self, starts_at: i64) -> Vec<Seed<'_>> {
         let mut out: Vec<Seed<'_>> = Vec::new();
-        if let Some(p) = self.programme.active_slot(starts_at) {
+        if let Some(id) = self.programme.active_slot(starts_at).and_then(|p| self.programme.seeds_slot(p.id)) {
             let usable = |m: &str| self.flavor.get(m).is_some();
-            for mbid in self.programme.seeds_for(p.id, &self.artist_of, &self.last_played, usable) {
+            for mbid in self.programme.seeds_for(id, &self.artist_of, &self.last_played, usable) {
                 if let Some(f) = self.flavor.get(&mbid) {
                     out.push(Seed { flavor: f, weight: 1.0 });
                 }

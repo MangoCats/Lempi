@@ -126,6 +126,16 @@ def main() -> int:
           "unescaped UTF-8, and a missing start written as null, as the player writes it")
     check(pg.fingerprint([slot("Soft", "4:00", "c"), slot("Mellow", "22:00", "ab")]) == pg.fingerprint(two),
           "a start written 4:00 and seeds in another order are the same content")
+    # A Pause slot alone carries the key [SPEC-PAU-035], as `programme.rs` writes it.
+    night = {"name": "Night", "start": "23:00", "seeds": [], "pause": True}
+    check(pg.canonical([night, slot("Soft", "04:00", "c")])
+          == '[{"name":"Soft","seeds":["c"],"start":"04:00"},'
+             '{"name":"Night","pause":true,"seeds":[],"start":"23:00"}]',
+          "a Pause slot's key sorts where the player's does, and no other slot has one")
+    check(pg.fingerprint([slot("Soft", "04:00", "c")])
+          == "96141e8d971c2a249d9f1485e7d28cffea4f153c73348970ade6b133401c6b2e",
+          "a programme from before Pause slots keeps its fingerprint, the one programme.rs pins")
+    check(pg.fingerprint([dict(night, pause=False)]) != pg.fingerprint([night]), "the flag is content")
 
     tmp = tempfile.mkdtemp()
     db = os.path.join(tmp, "library.db")

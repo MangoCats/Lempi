@@ -4,6 +4,8 @@
     "echo_node",
     "echo_node.follow_host",
     "echo_node.leader_profanity",
+    "pause_slot",
+    "playing",
     "profanity_tolerance",
     "queue",
     "queue[].passage_uid"

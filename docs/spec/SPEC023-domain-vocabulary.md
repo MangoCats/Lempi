@@ -91,7 +91,9 @@ it is not the Program Director, which is the selection engine that runs it
 `[SPEC009]`.
 
 `[ENT-SLOT-010]` **A programme slot is one timed part of a programme**: a
-name ("Mellow"), a local wall-clock start time (22:00) and its seeds. **Every
+name ("Mellow"), a local wall-clock start time (22:00) and its seeds. A
+**Pause slot** pauses the player instead, and needs no seeds
+([SPEC086](SPEC086-pause-slots.md) `[SPEC-PAU-010]`). **Every
 slot in a programme has a start time** (the maintainer, 2026-11-01): the
 Programme page, a node receiving one from the hub, and the hub's library all
 refuse a slot without, and the Director leaves out — and logs — a row an older

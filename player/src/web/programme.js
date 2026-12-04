@@ -19,7 +19,7 @@
   const payload = (p, name) => ({
     name: name !== undefined ? name : (p.name || '').trim() || null,
     slots: p.slots.map(s => ({ id: s.id ?? null, name: s.name, start: s.start || null,
-                               seeds: s.seeds.map(x => x.mbid) })),
+                               seeds: s.seeds.map(x => x.mbid), pause: Boolean(s.pause) })),
   });
 
   const note = (text, kind) => { const n = $('note'); n.textContent = text; n.className = 'note ' + (kind || ''); };
@@ -89,17 +89,40 @@
       missing();
       start.oninput = missing;
       start.onchange = () => { s.start = start.value.trim() || null; touched(true); };
-      head.append(name, start, button('Remove', 'Remove this time slot', () => {
+      // A Pause slot [SPEC-PAU-010]: the player pauses while it is on air.
+      // Ticking it on a slot with no name yet names it -- "Pause", or
+      // "Pause HH:MM" once a slot is already called that [SPEC-PAU-050].
+      const pauseBox = document.createElement('label');
+      pauseBox.className = 'slot-pause';
+      pauseBox.title = "Pause the player from this slot's start until the next music slot; " +
+                       'it plays again then if it was playing when the pause began';
+      const pause = document.createElement('input');
+      pause.type = 'checkbox'; pause.checked = Boolean(s.pause);
+      pause.onchange = () => {
+        s.pause = pause.checked;
+        if (s.pause && !s.name.trim()) {
+          const taken = work.slots.some(o => o !== s && o.name.trim().toLowerCase() === 'pause');
+          s.name = taken ? `Pause ${s.start || ''}`.trim() : 'Pause';
+        }
+        touched(true);
+      };
+      pauseBox.append(pause, ' Pause');
+      head.append(name, start, pauseBox, button('Remove', 'Remove this time slot', () => {
         work.slots.splice(i, 1); touched(true);
       }));
       const r = document.createElement('div');
       r.className = 'range';
-      r.textContent = range(s);
+      r.textContent = range(s) + (s.pause ? ' · paused' : '');
+      card.classList.toggle('pause', Boolean(s.pause));
       const ol = document.createElement('ol');
       ol.className = 'seeds';
       if (!s.seeds.length) {
         const li = document.createElement('li');
-        li.className = 'empty'; li.textContent = 'no seeds';
+        li.className = 'empty';
+        // A Pause slot needs none: if someone presses Play while it is on
+        // air, the slot before it with seeds shapes what plays [SPEC-PAU-040].
+        li.textContent = s.pause ? 'no seeds: if Play is pressed, the seeds of the slot before it are used'
+                                 : 'no seeds';
         ol.appendChild(li);
       }
       // A slot's seeds are a set: the player never reads their order
@@ -288,10 +311,12 @@
     for (const s of p.slots) {
       const o = now.get(key(s));
       if (!o) {
-        lines.push(`${s.name}: new, from ${s.start || '(no start yet)'}, ${s.seeds.length} seed(s)`);
+        lines.push(`${s.name}: new${s.pause ? ' Pause slot' : ''}, from ${s.start || '(no start yet)'}, ` +
+                   `${s.seeds.length} seed(s)`);
         continue;
       }
       const parts = [];
+      if (Boolean(o.pause) !== Boolean(s.pause)) parts.push(s.pause ? 'becomes a Pause slot' : 'plays music again');
       if ((o.start || null) !== (s.start || null)) parts.push(`starts ${s.start || '(no start yet)'} instead of ${o.start || '(none)'}`);
       const gained = s.seeds.filter(m => !o.seeds.includes(m)).length;
       const lost = o.seeds.filter(m => !s.seeds.includes(m)).length;

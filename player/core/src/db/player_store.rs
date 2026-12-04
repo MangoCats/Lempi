@@ -932,6 +932,9 @@ pub(super) fn ensure_library_tables_if_owned(conn: &QualifyingConn) -> Result<()
     Ok(())
 }
 
+/// Where a Pause slot keeps what it will put back `[SPEC-PAU-080]`.
+pub const PAUSE_HELD_KEY: &str = "pause_slot_held";
+
 impl PlayerStore {
     pub fn open(path: &std::path::Path) -> Result<Self, DbError> {
         Self::open_split(path, path)
@@ -2276,6 +2279,28 @@ impl PlayerStore {
     /// 0.91 when never set `[SPEC-DIR-208]`.
     pub fn load_rank_decay(&self) -> f64 {
         crate::director::library::load_rank_decay(&self.conn)
+    }
+
+    /// What a Pause slot will put back when it ends, and the slot it was set
+    /// for, as `play:<slot>` or `pause:<slot>`; `None` clears it
+    /// `[SPEC-PAU-080]`. This player's own, as its switches are.
+    pub fn save_pause_held(&self, held: Option<&str>) -> Result<(), DbError> {
+        match held {
+            Some(v) => self.save_player_setting(PAUSE_HELD_KEY, v),
+            None => self
+                .conn
+                .execute("DELETE FROM player_settings WHERE key = ?1", [PAUSE_HELD_KEY])
+                .map(|_| ())
+                .map_err(DbError::query),
+        }
+    }
+
+    /// `None` when no Pause slot is holding the player, or the store cannot
+    /// say.
+    pub fn load_pause_held(&self) -> Option<String> {
+        self.conn
+            .query_row("SELECT value FROM player_settings WHERE key = ?1", [PAUSE_HELD_KEY], |r| r.get(0))
+            .ok()
     }
 
     /// `None` both when nothing has ever been chosen and when a stored value

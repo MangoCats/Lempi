@@ -39,6 +39,24 @@ pub struct ProgrammeSlot {
     pub name: String,
     /// Minutes past local midnight.
     pub start_minute: i64,
+    /// A **Pause slot** `[SPEC-PAU-010]`: when it comes on air the player
+    /// pauses, and the next music slot puts it back as it was. It needs no
+    /// seeds; without any, a pick made while it is on air takes the seeds of
+    /// the slot before it that has some `[SPEC-PAU-040]`.
+    pub pause: bool,
+}
+
+/// When a Pause slot in force stops holding the player paused, by the clock
+/// `[SPEC-PAU-070]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PauseEnd {
+    /// The slot in force is not a Pause slot.
+    NotPaused,
+    /// A music slot comes on air at this unix second.
+    At(i64),
+    /// No music slot will: the programme is all Pause slots, or a Pause slot
+    /// is held by hand.
+    Never,
 }
 
 /// `HH:MM` to minutes past midnight. Returns `None` for anything unparseable,
@@ -149,6 +167,63 @@ impl Programme {
     /// A slot's seeds as stored, before any down-selection.
     pub fn seeds_of(&self, slot_id: i64) -> &[String] {
         self.seeds.get(&slot_id).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// The slot whose seeds shape a pick made while `slot_id` is on air
+    /// `[SPEC-PAU-040]`. A slot's own, if it has any. A Pause slot without
+    /// any takes the seeds of the nearest slot before it, by start time and
+    /// round through midnight, that has some -- passing over other Pause
+    /// slots without seeds. A music slot without seeds is left as it always
+    /// was: no seeds. `None` when nothing has any.
+    pub fn seeds_slot(&self, slot_id: i64) -> Option<i64> {
+        let slot = self.slot(slot_id)?;
+        if !self.seeds_of(slot_id).is_empty() {
+            return Some(slot_id);
+        }
+        if !slot.pause {
+            return None;
+        }
+        let mut by_start: Vec<&ProgrammeSlot> = self.slots.iter().collect();
+        by_start.sort_by_key(|p| (p.start_minute, p.id));
+        let at = by_start.iter().position(|p| p.id == slot_id)?;
+        let n = by_start.len();
+        (1..n).map(|k| by_start[(at + n - k) % n]).find(|p| !self.seeds_of(p.id).is_empty()).map(|p| p.id)
+    }
+
+    /// The Pause slot in force at `now`, a slot held by hand included
+    /// `[SPEC-PAU-020]`; `None` when what is in force plays music. A Pause
+    /// slot's time does nothing while a music slot is held, since the hold is
+    /// what is in force `[SPEC-PAU-060]`.
+    pub fn pause_slot_at(&self, now: i64) -> Option<&ProgrammeSlot> {
+        self.active_slot(now).filter(|p| p.pause)
+    }
+
+    /// When the Pause slot in force at `now` stops holding the player paused
+    /// `[SPEC-PAU-070]`: the start of the next music slot by the clock. What
+    /// `playsim` skips to, as a listener who never pressed Play would hear it.
+    pub fn pause_ends(&self, now: i64) -> PauseEnd {
+        if self.pause_slot_at(now).is_none() {
+            return PauseEnd::NotPaused;
+        }
+        if self.manual.is_some_and(|id| self.slot(id).is_some()) {
+            return PauseEnd::Never;
+        }
+        let local_min = (self.local_secs(now) / 60).rem_euclid(MINUTES_PER_DAY);
+        // Minutes from now to each music slot's next start, today or tomorrow.
+        let ahead = self
+            .slots
+            .iter()
+            .filter(|p| !p.pause)
+            .map(|p| {
+                let d = (p.start_minute - local_min).rem_euclid(MINUTES_PER_DAY);
+                if d == 0 { MINUTES_PER_DAY } else { d }
+            })
+            .min();
+        match ahead {
+            None => PauseEnd::Never,
+            // To the start of that minute: `now` may be part way through this one.
+            Some(d) => PauseEnd::At(now - self.local_secs(now).rem_euclid(60) + d * 60),
+        }
     }
 
     /// Unix seconds moved onto the listener's wall clock, for anything that
@@ -285,19 +360,27 @@ impl Programme {
         }
 
         let mut slots = Vec::new();
-        let rows: Vec<(i64, String, Option<String>)> =
-            match conn.prepare("SELECT program_id, name, start_time FROM listener_programs") {
-                Ok(mut stmt) => rows_of(
-                    stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(q)?,
-                    "slot",
-                )
-                .map_err(q)?,
-                Err(e) if absent(&e) => Vec::new(),
-                Err(e) => return Err(q(e)),
-            };
-        for (id, name, start) in rows {
+        // `pause` where the column is there `[SPEC-PAU-035]`; a file no build
+        // with Pause slots has opened has none, and every slot plays music.
+        let with_pause = "SELECT program_id, name, start_time, pause FROM listener_programs";
+        let without = "SELECT program_id, name, start_time, 0 FROM listener_programs";
+        let stmt = match conn.prepare(with_pause) {
+            Err(e) if e.to_string().contains("no such column") => conn.prepare(without),
+            other => other,
+        };
+        let rows: Vec<(i64, String, Option<String>, bool)> = match stmt {
+            Ok(mut stmt) => rows_of(
+                stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0)))
+                    .map_err(q)?,
+                "slot",
+            )
+            .map_err(q)?,
+            Err(e) if absent(&e) => Vec::new(),
+            Err(e) => return Err(q(e)),
+        };
+        for (id, name, start, pause) in rows {
             match start.as_deref().and_then(parse_hhmm) {
-                Some(start_minute) => slots.push(ProgrammeSlot { id, name, start_minute }),
+                Some(start_minute) => slots.push(ProgrammeSlot { id, name, start_minute, pause }),
                 // Every slot has a start `[ENT-SLOT-010]`, and the page and the
                 // hub refuse one without. A row that has none anyway -- a tool,
                 // an older build -- is left out, and said, rather than
@@ -457,6 +540,72 @@ mod tests {
     /// Unix 0 is a Thursday midnight UTC.
     fn at(hour: i64, minute: i64) -> i64 {
         (hour * 60 + minute) * 60
+    }
+
+    /// A day with Pause slots `[SPEC-PAU-010]`: Night (23:00) and Late (01:00)
+    /// pause with no seeds, Breakfast (07:00) pauses with seeds of its own,
+    /// Morning (08:00) and Evening (18:00) play music, Quiet (12:00) plays
+    /// music with no seeds.
+    fn pausing() -> QualifyingConn {
+        let c = QualifyingConn::wrap_unsplit(Connection::open_in_memory().unwrap());
+        c.execute_batch(
+            "CREATE TABLE listener_programs (program_id INTEGER, name TEXT, start_time TEXT, pause INTEGER);
+             CREATE TABLE listener_program_seeds (program_id INTEGER, mbid TEXT, position INTEGER);
+             INSERT INTO listener_programs VALUES (1,'Night','23:00',1),(2,'Late','01:00',1),
+                 (3,'Breakfast','07:00',1),(4,'Morning','08:00',0),(5,'Quiet','12:00',0),
+                 (6,'Evening','18:00',0);
+             INSERT INTO listener_program_seeds VALUES (3,'toast',0),(4,'sun',0),(6,'dusk',0);",
+        )
+        .unwrap();
+        c
+    }
+
+    /// A Pause slot without seeds takes those of the nearest slot before it
+    /// that has some, passing over Pause slots without; one with seeds keeps
+    /// its own; a music slot without seeds still has none `[SPEC-PAU-040]`.
+    #[test]
+    fn a_pause_slot_without_seeds_takes_the_nearest_earlier_slot_s() {
+        let p = Programme::load(&pausing()).unwrap();
+        assert!(p.slot(1).unwrap().pause && !p.slot(4).unwrap().pause, "the column is read");
+        assert_eq!(p.seeds_slot(1), Some(6), "Night takes Evening's");
+        assert_eq!(p.seeds_slot(2), Some(6), "Late passes over Night, back round to Evening");
+        assert_eq!(p.seeds_slot(3), Some(3), "Breakfast has its own");
+        assert_eq!(p.seeds_slot(4), Some(4));
+        assert_eq!(p.seeds_slot(5), None, "a music slot without seeds is as it was");
+        assert_eq!(p.seeds_slot(99), None);
+    }
+
+    /// The Pause slot in force, a hold included, and when it ends by the
+    /// clock `[SPEC-PAU-020]`, `[SPEC-PAU-060]`, `[SPEC-PAU-070]`.
+    #[test]
+    fn a_pause_slot_ends_where_the_next_music_slot_starts() {
+        let mut p = Programme::load(&pausing()).unwrap();
+        assert_eq!(p.pause_slot_at(at(23, 30)).map(|s| s.id), Some(1));
+        assert_eq!(p.pause_slot_at(at(2, 0)).map(|s| s.id), Some(2));
+        assert!(p.pause_slot_at(at(9, 0)).is_none());
+        // From Night, past Late and Breakfast, to Morning at 08:00 the next day.
+        assert_eq!(p.pause_ends(at(23, 30) + 17), PauseEnd::At(at(32, 0)));
+        assert_eq!(p.pause_ends(at(7, 30)), PauseEnd::At(at(8, 0)));
+        assert_eq!(p.pause_ends(at(9, 0)), PauseEnd::NotPaused);
+        // A music slot held: Pause slots' times do nothing.
+        p.set_manual_slot(Some(4));
+        assert!(p.pause_slot_at(at(23, 30)).is_none());
+        // A Pause slot held: paused until the hold is let go.
+        p.set_manual_slot(Some(2));
+        assert_eq!(p.pause_slot_at(at(9, 0)).map(|s| s.id), Some(2));
+        assert_eq!(p.pause_ends(at(9, 0)), PauseEnd::Never);
+        // All Pause slots: never.
+        let c = pausing();
+        c.execute_batch("UPDATE listener_programs SET pause = 1").unwrap();
+        assert_eq!(Programme::load(&c).unwrap().pause_ends(at(9, 0)), PauseEnd::Never);
+    }
+
+    /// A file no build with Pause slots has opened has no `pause` column, and
+    /// every slot in it plays music `[SPEC-PAU-035]`.
+    #[test]
+    fn a_file_without_the_pause_column_plays_every_slot() {
+        let p = Programme::load(&fixture()).unwrap();
+        assert!(!p.is_empty() && p.slots().iter().all(|s| !s.pause));
     }
 
     /// The bug this exists to fix `[SPEC-DIR-180]`: a library whose offset was

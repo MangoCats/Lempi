@@ -616,6 +616,10 @@ pub(super) async fn command(
         "play" => h.send(Command::Play),
         "pause" => h.send(Command::Pause),
         "toggle" => h.send(Command::TogglePlayPause),
+        // The passage editor pausing the player so only its preview sounds
+        // `[SPEC-SUI-217]`: not a person's Pause, so a Pause slot does not
+        // remember it as one `[SPEC-PAU-030]`.
+        "editor-pause" => h.send(Command::AutoPause),
         "skip" => h.send(Command::Skip),
         // Asked, not sent: the history row is resolved against the library
         // on the playback thread, which also refuses it there when Rew is
