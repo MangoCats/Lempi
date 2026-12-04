@@ -43,6 +43,8 @@ Speakers are not affected: a bundle for a speaker ignores the choice.
 - **Forgetting.** The rows of every file now gone are removed (`phone_files::forget_gone`): its passages, their credits and checks, its tags, release and art. A file still there stays catalogued and playable. So does one whose folder is gone too, as a card taken out would be. Recordings and releases stay, and plays stay in the history. The player then rebuilds its choices.
 - **The hub is told** what went, `POST /member/phone-files/removed`, and drops those files from both records of what the phone holds. A file ticked again is then sent again by the next export.
 
+*Done on the Pixel 7a 2026-12-03, at the maintainer's tap, on `f69bf7d`:* 1,500 of the hub's 2,096 withheld files were on it, 6,701 MB. All 1,500 were deleted and forgotten, none still on the phone and none with its folder gone. The hub had recorded all 1,500 as held there, and dropped them. The player rebuilt its choices in 995 ms, and the phone had 18 GB free afterwards.
+
 ## 4. The Phone page
 
 **`[SPEC-PHF-040]` Vipunen's `/phone` lists every file, by path, with a tick box each** (the maintainer, 2026-12-03).
