@@ -271,14 +271,27 @@ OUTCOMES = {
 }
 
 
-def hand_over(c: sqlite3.Connection, mdir: str, member: str, player: dict) -> str:
+def hand_over(c: sqlite3.Connection, mdir: str, member: str, player: dict, ask_only: bool = False) -> str:
     """[SPEC-PGM-310] for a player, which has no client for the members'
     channel: its assigned programme, signed by the mesh key, to its own port,
     as the roster goes. The player only holds it until a person answers
     there [SPEC-PGM-050]; its signed answer says what it runs and what waits,
-    and is recorded as a phone's report is. A sentence saying what happened."""
-    p = for_member(c, member)
-    prog = None if p is None else {"name": p["name"], "version": p["version"], "slots": p["slots"]}
+    and is recorded as a phone's report is. A sentence saying what happened.
+
+    With `ask_only`, no programme is sent: the step only asks the player where
+    it stands, which is how an answer given there reaches the hub
+    [SPEC-PGM-545]. Nothing is held, and the version is not marked sent again."""
+    if ask_only:
+        row = c.execute("SELECT a.programme_id, p.name FROM hub_programme_assignments a "
+                        "JOIN hub_programmes p USING (programme_id) WHERE a.member = ?", (member,)).fetchone()
+        p = None
+        if row is not None:
+            v, fp, _ = latest(c, row[0])
+            p = {"name": row[1], "version": v, "fingerprint": fp}
+        prog = None
+    else:
+        p = for_member(c, member)
+        prog = None if p is None else {"name": p["name"], "version": p["version"], "slots": p["slots"]}
     got = meshmod.signed_step(mdir, player, "/mesh/programme", "programme", {"programme": prog}, timeout=20.0)
     cur = got.get("current") or {}
     record_state(c, member, {"name": cur.get("name"), "fingerprint": cur.get("fingerprint"),
@@ -286,24 +299,52 @@ def hand_over(c: sqlite3.Connection, mdir: str, member: str, player: dict) -> st
                              "waiting": got.get("waiting")})
     if p is None:
         return "assigned nothing; it runs " + (cur.get("name") or "an unnamed programme")
+    if ask_only:
+        w = got.get("waiting") or {}
+        if cur.get("fingerprint") == p["fingerprint"]:
+            said = "already_runs"
+        elif w.get("fingerprint") == p["fingerprint"]:
+            said = "kept" if w.get("kept") else "unanswered"
+        else:
+            said = "dropped"
+        return ASKED[said].format(**p)
     return OUTCOMES.get(got.get("outcome"), "answered {outcome!r} for {name} version {version}").format(
         outcome=got.get("outcome"), **p)
+
+
+# What a player asked where it stands said, about the version it was asked about [SPEC-PGM-545].
+ASKED = {
+    "already_runs": OUTCOMES["already_runs"],
+    "kept": "keeps its own over {name} version {version}",
+    "unanswered": "asked about {name} version {version}; no answer yet",
+    "dropped": "no longer holds {name} version {version}: handed it at the next push",
+}
 
 
 def push(c: sqlite3.Connection, mdir: str, only: str | None = None) -> dict:
     """Hand each player its assigned programme, unless it already runs the
     current version or has been asked about it -- or `only` that member,
-    always, as an assignment does. A player not found on the network is said
-    so, and is handed it at the next push. By name, a sentence each."""
+    always, as an assignment does. A player asked and not yet heard to
+    answer is asked where it stands instead, with nothing sent, so a Replace
+    or a Keep pressed there reaches the hub [SPEC-PGM-545]; one heard to keep
+    its own is left alone, as it is never asked again about that version
+    [SPEC-PGM-050]. A player not found on the network is said so, and is
+    handed it at the next push. By name, a sentence each."""
     players = {m["fingerprint"]: m for m in meshmod.roster(mdir)["members"] if m["role"] == "player"}
-    due = []
+    due, ask = [], set()
     for member, pid, runs_fp, waiting in c.execute(
             "SELECT member, programme_id, runs_fingerprint, waiting FROM hub_programme_assignments").fetchall():
         if member not in players or (only and member != only):
             continue
         w = json.loads(waiting) if waiting else {}
-        if not only and latest(c, pid)[1] in (runs_fp, w.get("fingerprint")):
-            continue
+        fp = latest(c, pid)[1]
+        if not only:
+            if fp == runs_fp:
+                continue
+            if fp == w.get("fingerprint"):
+                if w.get("kept"):
+                    continue
+                ask.add(member)
         due.append(member)
     if not due:
         return {}
@@ -315,7 +356,7 @@ def push(c: sqlite3.Connection, mdir: str, only: str | None = None) -> dict:
             out[name] = "not found on the network: handed it at the next push"
             continue
         try:
-            out[name] = hand_over(c, mdir, member, found[member])
+            out[name] = hand_over(c, mdir, member, found[member], ask_only=member in ask)
         except (ValueError, OSError) as e:
             # A player older than the hand-over answers the step it does not know as `unknown`.
             out[name] = ("its player is older than the hand-over: a current build takes it" if str(e) == "unknown"

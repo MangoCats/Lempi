@@ -59,6 +59,9 @@ def test_player_hand_over(c, mdir, tmp):
     mesh.publish(mdir, r)
     mesh_pub = serialization.load_pem_public_key(mesh.roster(mdir)["mesh"]["public_key"].encode())
     mode, seen = {"v": "current"}, []
+    # What the stand-in player runs and holds, as `programme_node.rs` keeps it.
+    node = {"current": {"name": None, "source": "node", "hub_version": None, "fingerprint": "e" * 64},
+            "waiting": None}
 
     class Player(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -71,11 +74,12 @@ def test_player_hand_over(c, mdir, tmp):
             if mode["v"] == "old":
                 out, code = json.dumps({"error": "unknown"}).encode(), 409
             else:
-                p = req["programme"]
-                fp = pg.fingerprint(p["slots"])
-                result = {"outcome": "asking",
-                          "current": {"name": None, "source": "node", "hub_version": None, "fingerprint": "e" * 64},
-                          "waiting": {"name": p["name"], "hub_version": p["version"], "fingerprint": fp, "kept": False}}
+                p, outcome = req["programme"], None
+                if p is not None:
+                    fp = pg.fingerprint(p["slots"])
+                    node["waiting"] = {"name": p["name"], "hub_version": p["version"], "fingerprint": fp, "kept": False}
+                    outcome = "asking"
+                result = {"outcome": outcome, "current": node["current"], "waiting": node["waiting"]}
                 ans = json.dumps({"op": req["op"], "nonce": req["nonce"], "node": req["node"], "result": result})
                 out, code = json.dumps({"answer": ans, "signature": player.sign(ans)}).encode(), 200
             self.send_response(code)
@@ -100,8 +104,29 @@ def test_player_hand_over(c, mdir, tmp):
         box = next(n for n in pg.standing(c, mdir)["nodes"] if n["node"] == "Box")
         check(box["state"] == "asked about version 3; no answer yet", f"its signed answer is recorded: {box['state']}")
         n = len(seen)
+        said = pg.push(c, mdir)
+        check(said == {"Box": "asked about WKMP version 3; no answer yet"} and len(seen) == n + 1
+              and seen[-1][1]["programme"] is None,
+              f"a player asked and not yet answering is asked where it stands, sent nothing [SPEC-PGM-545]: {said}")
+        w = node["waiting"]
+        node["current"] = {"name": w["name"], "source": "hub", "hub_version": w["hub_version"],
+                           "fingerprint": w["fingerprint"]}
+        node["waiting"] = None
+        said = pg.push(c, mdir)
+        box = next(n for n in pg.standing(c, mdir)["nodes"] if n["node"] == "Box")
+        check(said == {"Box": "runs WKMP version 3"} and box["state"] == "runs version 3, the current one",
+              f"a Replace pressed there reaches the hub at the next push: {said} / {box['state']}")
+        n = len(seen)
         check(pg.push(c, mdir) == {} and len(seen) == n,
-              "a player already asked about the current version is not handed it again, and a phone never is")
+              "a player running the current version is not asked again, and a phone never is")
+        pg.store(c, "WKMP", [slot("Kept", "04:00", "y")], "test")
+        pg.push(c, mdir)
+        node["waiting"]["kept"] = True
+        said = pg.push(c, mdir)
+        check(said == {"Box": "keeps its own over WKMP version 4"}, f"a Keep pressed there reaches it too: {said}")
+        n = len(seen)
+        check(pg.push(c, mdir) == {} and len(seen) == n,
+              "and a player heard to keep its own is not asked again about that version [SPEC-PGM-050]")
         pg.store(c, "WKMP", [slot("Only", "05:00", "z")], "test")
         mode["v"] = "old"
         said = pg.push(c, mdir)

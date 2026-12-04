@@ -280,6 +280,13 @@ which keeps `reqwest` out of its build `[SPEC-PGM-310]`.
 
 The appliances take it with their next player deploy, as the maintainer
 decided on 2026-10-17; no deploy is made for this alone.
+
+**`[SPEC-PGM-545]` The hourly push also asks where an answer is owed.** A player
+asked about the current version and not yet heard to answer is sent the step
+with no programme, which holds nothing and only reports. Until 2026-12-04 the
+push skipped it, so the Replace pressed on five players that day stood on the
+console as "no answer yet" until each was pushed to by name. One heard to keep
+its own is still left alone `[SPEC-PGM-050]`.
 ---
 
-**Traceability:** `[SPEC-PGM-010..540]`, `[SPEC-PGM-115]` · from the maintainer's decisions of 2026-10-09 and 2026-10-30 · words in [SPEC023](SPEC023-domain-vocabulary.md) `[ENT-PROGRAMME-010]`, `[ENT-SLOT-010]`, `[ENT-SEED-010]`, `[SPEC-VOC-020]` · refines `[SPEC-MTR-040]`
+**Traceability:** `[SPEC-PGM-010..545]`, `[SPEC-PGM-115]` · from the maintainer's decisions of 2026-10-09 and 2026-10-30 · words in [SPEC023](SPEC023-domain-vocabulary.md) `[ENT-PROGRAMME-010]`, `[ENT-SLOT-010]`, `[ENT-SEED-010]`, `[SPEC-VOC-020]` · refines `[SPEC-MTR-040]`
