@@ -610,3 +610,61 @@ pub fn found_to_send(library: String) -> Result<Vec<FoundFile>, LempiError> {
     });
     r.map_err(LempiError::from)
 }
+
+/// A file the hub no longer sends to phones, held here `[SPEC-PHF-060]`.
+#[derive(uniffi::Record)]
+pub struct WithheldFile {
+    pub audio_md5: String,
+    pub path: String,
+    pub size: u64,
+    pub title: Option<String>,
+    pub artist: Option<String>,
+}
+
+/// Which of `md5s` -- the hub's list of files it no longer sends -- the
+/// library at `library` holds, for the Mesh screen to count before a person
+/// says yes. Read-only.
+#[uniffi::export]
+pub fn withheld_files(library: String, md5s: Vec<String>) -> Result<Vec<WithheldFile>, LempiError> {
+    let r = guarded(|| {
+        let db = rusqlite::Connection::open_with_flags(&library, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(|e| format!("cannot open {library}: {e}"))?;
+        lempi_player::phone_files::held(&db, &md5s)
+    });
+    let held = r.map_err(LempiError::from)?;
+    Ok(held
+        .into_iter()
+        .map(|h| WithheldFile { audio_md5: h.audio_md5, path: h.path, size: h.size_bytes, title: h.title, artist: h.artist })
+        .collect())
+}
+
+/// What [`forget_removed`] did.
+#[derive(uniffi::Record)]
+pub struct Forgotten {
+    /// Gone from storage and now from the catalogue: what the hub is told.
+    pub forgotten: Vec<String>,
+    /// Still on the phone, so still catalogued.
+    pub still_there: Vec<String>,
+    /// Gone with their folder: kept, as a card taken out would be.
+    pub folder_gone: Vec<String>,
+}
+
+/// After the app has deleted them: the rows of each file in `md5s` that is
+/// gone from its folder. The caller asks the player to reload.
+#[uniffi::export]
+pub fn forget_removed(library: String, md5s: Vec<String>) -> Result<Forgotten, LempiError> {
+    let r = guarded(|| {
+        let mut db = rusqlite::Connection::open(&library).map_err(|e| format!("cannot open {library}: {e}"))?;
+        db.busy_timeout(std::time::Duration::from_secs(15)).map_err(|e| e.to_string())?;
+        lempi_player::phone_files::forget_gone(&mut db, &md5s)
+    });
+    match &r {
+        Ok(f) => tracing::info!(
+            "phone files: {} forgotten, {} still on the phone, {} with their folder gone",
+            f.forgotten.len(), f.still_there.len(), f.folder_gone.len()
+        ),
+        Err(e) => tracing::error!("phone files: forgetting failed: {e}"),
+    }
+    let f = r.map_err(LempiError::from)?;
+    Ok(Forgotten { forgotten: f.forgotten, still_there: f.still_there, folder_gone: f.folder_gone })
+}

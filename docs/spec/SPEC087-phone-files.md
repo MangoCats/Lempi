@@ -2,7 +2,7 @@
 
 **Design Specification — Tier 2 · written and built 2026-12-03**
 
-Each file the hub holds either may go to phones or does not. A phone export sends only those that may, and Vipunen's Phone page lists every file with a tick box to change it.
+Each file the hub holds either may go to phones or does not. A phone export sends only those that may, a phone offers to remove those that may not, and Vipunen's Phone page lists every file with a tick box to change it.
 
 > **Related:** [REQ007](REQ007-android.md) `[REQ-AND-235]` (the Export page's bundle for a phone) · [SPEC062](SPEC062-named-programmes.md) `[SPEC-PGM-210]` (Vipunen's sidecar) · [SPEC013](SPEC013-vipunen-console.md) (the console) · [GUIDE041](../GUIDE041-simulating-a-year-of-play.md) (`playsim`)
 
@@ -33,7 +33,15 @@ Each file the hub holds either may go to phones or does not. A phone export send
 
 **`[SPEC-PHF-030]` The phone export leaves out every file marked not to go**, after the files the phone holds already `[REQ-AND-235]`. `member_bundles.plan` counts them as `not_for_phone`. The Export page says how many it left out, and a selection that leaves nothing to send says why.
 
-**Nothing is taken off a phone.** A file a phone holds already stays there when it is unticked; the choice decides only what is sent from now on. Speakers are not affected: a bundle for a speaker ignores it.
+Speakers are not affected: a bundle for a speaker ignores the choice.
+
+**`[SPEC-PHF-060]` A phone removes the unticked files it holds, when a person there says yes** (the maintainer, 2026-12-03).
+
+- **What it is told.** The members' channel hands a phone the hub's whole list, `GET /member/phone-files`. The phone finds which of those it holds (`phone_files::held`), and its Mesh screen says how many and how many MB, under *Music the hub no longer sends*.
+- **Nothing goes without a yes.** *Remove from this phone* asks first, saying how many files and MB.
+- **Deleting.** A file Lempi put on the phone is deleted through the media store. Any other, one the phone found for itself, needs the person's leave in Android's own dialog (`createDeleteRequest`), one dialog for all of them, as replacing one does `[SPEC-PL-098]`.
+- **Forgetting.** The rows of every file now gone are removed (`phone_files::forget_gone`): its passages, their credits and checks, its tags, release and art. A file still there stays catalogued and playable. So does one whose folder is gone too, as a card taken out would be. Recordings and releases stay, and plays stay in the history. The player then rebuilds its choices.
+- **The hub is told** what went, `POST /member/phone-files/removed`, and drops those files from both records of what the phone holds. A file ticked again is then sent again by the next export.
 
 ## 4. The Phone page
 
@@ -65,4 +73,5 @@ Each file the hub holds either may go to phones or does not. A phone export send
 **`[SPEC-PHF-900]` Not done:**
 
 - **A folder or album at once.** Ticks are one file at a time, as asked.
-- **The phone itself** does not know the choice. It holds what it was sent, and a file it found for itself is its own `[REQ-AND-260]`.
+- **The phone's own choice.** A phone takes the hub's list whole. It cannot keep one file the hub withholds except by declining the whole removal, or Android's dialog for the files Lempi did not put there.
+- **Empty folders.** An album's folder stays when its files go, with any cover written beside them `[REQ-AND-205]`.

@@ -59,6 +59,7 @@ import mesh as meshmod  # noqa: E402  -- membership, enrolment and the members' 
 import member_updates  # noqa: E402  -- catalogue updates to a member [REQ-AND-330]
 import programmes as programmesmod  # noqa: E402  -- the programme assigned to a member [SPEC062]
 import member_bundles  # noqa: E402  -- music from the Export page, for a phone [REQ-AND-235]
+import phone_files  # noqa: E402  -- which files go to phones [SPEC087]
 
 # The application's own key [REQ-AND-287]: every copy of Lempi and Vipunen
 # carries it, so it keeps out a stray request, not a person. The phone's copy is
@@ -480,6 +481,12 @@ class MemberHandler(BaseHTTPRequestHandler):
             with open(p, "rb") as fh:
                 shutil.copyfileobj(fh, self.wfile, 1 << 16)
             return None
+        if self.path == "/member/phone-files":
+            # [SPEC-PHF-060]: the files the hub no longer sends to phones, for a
+            # phone to find among its own and offer a person to remove.
+            if not self.server.db:
+                return self.reply(503, {"error": "no library, so no choice of files"})
+            return self.reply(200, phone_files.for_phones(self.server.db))
         if self.path == "/member/programme":
             # [SPEC-PGM-300]: the current version of the programme assigned to
             # this member, or none. Handed over, never applied: the member's
@@ -585,6 +592,15 @@ class MemberHandler(BaseHTTPRequestHandler):
                 say(f"intake: {m['name'] or meshmod.show_fp(m['fingerprint'], True)} imported bundle {mbi.group(1)}: {b}")
                 return self.reply(200, {"ok": True})
             return self.reply(409, {"error": "no such bundle waiting"})
+        if self.path == "/member/phone-files/removed":
+            # [SPEC-PHF-060]: what the phone took off, so the export no longer
+            # takes it as held there. Room for every file the hub withholds.
+            b = json.loads(self.rfile.read(n) or b"{}") if 0 < n <= 4_000_000 else {}
+            gone = [x for x in b.get("removed", []) if isinstance(x, str)]
+            k = phone_files.removed_from_phone(mdir, m["fingerprint"], gone)
+            say(f"intake: {m['name'] or meshmod.show_fp(m['fingerprint'], True)} removed {len(gone)} file(s) "
+                f"the hub no longer sends; {k} had been recorded as held there")
+            return self.reply(200, {"ok": True, "removed": len(gone), "was_held": k})
         if self.path == "/member/programme/state":
             # What the member runs now, and what of the hub's waits there
             # [SPEC-PGM-300], for the console's view of it [SPEC-PGM-440].

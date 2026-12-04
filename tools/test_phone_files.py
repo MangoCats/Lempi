@@ -172,8 +172,33 @@ def test_console(tmp: str) -> None:
         proc.wait(10)
 
 
+def test_removal(tmp: str) -> None:
+    import member_updates
+    db = library(tmp)
+    check(pf.for_phones(db) == {"not_for_phone": [], "count": 0}, "nothing withheld: a phone is handed an empty list")
+    pf.set_file(db, C, False)
+    pf.set_file(db, A, False)
+    pf.set_file(db, B, True)
+    check(pf.for_phones(db) == {"not_for_phone": [A, C], "count": 2}, "a phone is handed what is withheld, sorted")
+    mdir = mesh.mesh_dir(db)
+    mesh.init(mdir, "Test", "desktop")
+    fp = "cd" * 32
+    os.makedirs(member_updates._dir(mdir, fp), exist_ok=True)
+    os.makedirs(mb._dir(mdir, fp), exist_ok=True)
+    with open(os.path.join(member_updates._dir(mdir, fp), "delivered.json"), "w", encoding="utf-8") as fh:
+        json.dump({A: "d1", B: "d2"}, fh)
+    with open(os.path.join(mb._dir(mdir, fp), "delivered.json"), "w", encoding="utf-8") as fh:
+        json.dump([B, C], fh)
+    check(mb.held(mdir, fp) == {A, B, C}, "before: the phone is taken to hold all three")
+    n = pf.removed_from_phone(mdir, fp, [A, C.upper(), "not-an-md5"])
+    check(n == 2 and mb.held(mdir, fp) == {B}, f"after the phone removed two, only the third is held ({n})")
+    pf.set_file(db, A, True)
+    mb.report_storage(mdir, fp, {"available_bytes": 10_000_000})
+    check(mb.plan(db, mdir, fp, "%Alpha%")["files"] == 1, "so ticked again, a removed file is sent again")
+
+
 def main() -> int:
-    for t in (test_module, test_seed, test_console):
+    for t in (test_module, test_seed, test_console, test_removal):
         with tempfile.TemporaryDirectory() as tmp:
             print(f"-- {t.__name__}")
             t(tmp)

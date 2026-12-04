@@ -75,6 +75,6 @@ Before this, a follower never paused when its leader did.
 
 **`[SPEC-PAU-900]` Not done:**
 
-- **The phone.** Its programme is shared, but its own playback does not pause for a Pause slot.
+- **The phone's own screens.** A phone runs the same player, so its playback pauses for a Pause slot like any node's once it runs a build with them. Its notification and media session show it paused, and say nothing of why.
 - **The skins say nothing of it.** A paused player shows paused. Saying "paused by Night until 04:00" is not built.
 - **An MPD guest.** While an MPD guest is the side playing, the slot's pause goes to Lempi's own engine, which is not sounding.

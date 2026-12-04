@@ -165,6 +165,8 @@ pub mod radio;
 pub mod path;
 /// Pause slots: pausing when one comes on air, and putting it back `[SPEC-PAU-010]`.
 pub mod pause_slots;
+/// Files the hub no longer sends to phones, taken off one `[SPEC-PHF-060]`.
+pub mod phone_files;
 pub mod playback;
 /// One shape for what a folder-writing run did `[PI3-API-030]`.
 pub mod report;

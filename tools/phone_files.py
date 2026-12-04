@@ -22,6 +22,7 @@ needs it, star sync never reads the sidecar, and a bundle never carries it.
 last seeding, until a person says otherwise.
 """
 import argparse
+import json
 import os
 import re
 import sqlite3
@@ -74,6 +75,40 @@ def designations(db: str) -> dict:
 def not_for_phone(db: str) -> set:
     """The files a phone export leaves out [SPEC-PHF-030]."""
     return {m for m, (t, _, _) in designations(db).items() if not t}
+
+
+def for_phones(db: str) -> dict:
+    """What a phone is handed over the members' channel [SPEC-PHF-060]: every
+    file the hub does not send, by audio_md5, for the phone to find among its
+    own and offer to remove. Sorted, so two askings of an unchanged choice
+    read the same."""
+    no = sorted(not_for_phone(db))
+    return {"not_for_phone": no, "count": len(no)}
+
+
+def removed_from_phone(mdir: str, fp: str, md5s: list) -> int:
+    """A phone took these files off [SPEC-PHF-060]: it no longer holds them, so
+    neither record of what it holds may say so -- else ticking one again would
+    never send it, the export taking it as already there. Returns how many of
+    them either record named."""
+    gone = {str(m).strip().lower() for m in md5s if MD5.match(str(m).strip().lower())}
+    import member_bundles  # noqa: E402  -- imported here: it imports this module
+    import member_updates  # noqa: E402
+    n = set()
+    for path in (os.path.join(member_updates._dir(mdir, fp), "delivered.json"),
+                 os.path.join(member_bundles._dir(mdir, fp), "delivered.json")):
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8") as fh:
+            held = json.load(fh)
+        if isinstance(held, dict):
+            n |= gone & held.keys()
+            kept = {m: v for m, v in held.items() if m not in gone}
+        else:
+            n |= gone & set(held)
+            kept = sorted(m for m in held if m not in gone)
+        meshmod.atomic_write(path, json.dumps(kept))
+    return len(n)
 
 
 def set_file(db: str, md5: str, to_phone: bool, by: str = PERSON) -> dict:

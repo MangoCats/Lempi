@@ -45,6 +45,11 @@ class MeshActivity : Activity() {
     /** What the hub left for this phone [REQ-AND-235], and the way to take it. */
     private var bundleLine: TextView? = null
     private var fetchBundle: Button? = null
+    /** Music the hub no longer sends, held here [SPEC-PHF-060], and the way to remove it. */
+    private var withheldLine: TextView? = null
+    private var removeWithheld: Button? = null
+    /** The files a removal is for, while Android's dialog asks the person's leave. */
+    private var removing: List<String> = emptyList()
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -114,6 +119,75 @@ class MeshActivity : Activity() {
             fetchBundle?.visibility = View.VISIBLE
             fetchBundle?.setOnClickListener { fetchOffer(o) }
         }
+    }
+
+    /** [SPEC-PHF-060]: how many of the files the hub no longer sends are here. */
+    private fun showWithheld() {
+        val held = try {
+            PhoneFiles.held(applicationContext)
+        } catch (e: Exception) {
+            main.post { withheldLine?.text = "Could not ask the hub: ${e.message ?: e}"; removeWithheld?.visibility = View.GONE }
+            return
+        }
+        main.post {
+            if (held.isNullOrEmpty()) {
+                withheldLine?.text = "None. Files unticked on the hub's Phone page are offered for removal here."
+                removeWithheld?.visibility = View.GONE
+                return@post
+            }
+            withheldLine?.text = "${held.size} file(s) on this phone, ${PhoneFiles.mb(held)} MB, are ones the hub's " +
+                "Phone page no longer sends."
+            removeWithheld?.visibility = View.VISIBLE
+            removeWithheld?.setOnClickListener {
+                AlertDialog.Builder(this)
+                    .setMessage("Remove ${held.size} file(s), ${PhoneFiles.mb(held)} MB, from this phone? They are " +
+                        "deleted from its storage and from Lempi; their plays stay in its history. Any that Lempi " +
+                        "did not put here need your leave in Android's own dialog.")
+                    .setPositiveButton("Remove") { _, _ ->
+                        removeWithheld?.isEnabled = false
+                        Thread({ remove(held) }, "lempi-remove").start()
+                    }
+                    .setNegativeButton("Keep them", null).show()
+            }
+        }
+    }
+
+    /** Delete what Lempi may, then ask leave for the rest in one system dialog. */
+    private fun remove(held: List<io.github.mangocats.lempi.ffi.WithheldFile>) {
+        val (deleted, needLeave) = PhoneFiles.deleteOwn(applicationContext, held)
+        say("Removed $deleted of ${held.size} file(s).")
+        removing = held.map { it.audioMd5 }
+        if (needLeave.isEmpty()) return finishRemoval()
+        val request = android.provider.MediaStore.createDeleteRequest(contentResolver, needLeave)
+        main.post {
+            say("Asking leave to delete ${needLeave.size} file(s) Lempi did not put here…")
+            @Suppress("DEPRECATION")
+            startIntentSenderForResult(request.intentSender, REQ_DELETE, null, 0, 0, 0)
+        }
+    }
+
+    /** Whatever the answer: forget what is gone, keep what is not. */
+    @Deprecated("Activity's own result handling; this app has no AndroidX")
+    override fun onActivityResult(code: Int, result: Int, data: android.content.Intent?) {
+        if (code != REQ_DELETE) return
+        if (result != RESULT_OK) say("Not allowed, so those files stay on the phone and in Lempi.")
+        Thread({ finishRemoval() }, "lempi-remove").start()
+    }
+
+    private fun finishRemoval() {
+        val md5s = removing
+        removing = emptyList()
+        try {
+            val (f, more) = PhoneFiles.finish(applicationContext, md5s)
+            say("Gone from Lempi: ${f.forgotten.size}." +
+                (if (f.stillThere.isNotEmpty()) " Still on the phone, and kept: ${f.stillThere.size}." else "") +
+                (if (f.folderGone.isNotEmpty()) " Their folder is gone too, so kept until it is back: ${f.folderGone.size}." else "") +
+                more)
+        } catch (e: Exception) {
+            say("Removing failed: ${e.message ?: e}")
+        }
+        main.post { removeWithheld?.isEnabled = true }
+        showWithheld()
     }
 
     /**
@@ -431,6 +505,11 @@ class MeshActivity : Activity() {
             }
         })
         Thread({ showOffer() }, "lempi-offer").start()
+        col.addView(text("\nMusic the hub no longer sends", 16f))
+        withheldLine = text("Asking the hub…", 13f).also { col.addView(it) }
+        removeWithheld = Button(this).apply { text = "Remove from this phone"; visibility = View.GONE }
+            .also { col.addView(it) }
+        Thread({ showWithheld() }, "lempi-withheld").start()
         col.addView(Button(this).apply {
             text = "Check the channel"
             setOnClickListener { Thread({ check() }, "lempi-mesh-check").start() }
@@ -608,6 +687,7 @@ class MeshActivity : Activity() {
 
     companion object {
         const val MEMBER_PORT = 5732
+        private const val REQ_DELETE = 7
         const val DISCOVERY_PORT = 13492
     }
 }
