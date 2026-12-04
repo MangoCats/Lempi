@@ -1,0 +1,68 @@
+# SPEC087: Phone Files
+
+**Design Specification — Tier 2 · written and built 2026-12-03**
+
+Each file the hub holds either may go to phones or does not. A phone export sends only those that may, and Vipunen's Phone page lists every file with a tick box to change it.
+
+> **Related:** [REQ007](REQ007-android.md) `[REQ-AND-235]` (the Export page's bundle for a phone) · [SPEC062](SPEC062-named-programmes.md) `[SPEC-PGM-210]` (Vipunen's sidecar) · [SPEC013](SPEC013-vipunen-console.md) (the console) · [GUIDE041](../GUIDE041-simulating-a-year-of-play.md) (`playsim`)
+
+---
+
+## 1. The choice
+
+**`[SPEC-PHF-010]` One choice per file, by its `audio_md5`: to phones, or not** (the maintainer, 2026-12-03). It is the hub's choice about what it sends, not a fact about the music. **A file with no choice recorded goes to phones**, so a file inducted after the last seeding goes until a person says otherwise.
+
+## 2. Where it is kept
+
+**`[SPEC-PHF-020]` In Vipunen's sidecar, `library.console.db`, table `phone_files`**, beside the hub's programmes `[SPEC-PGM-210]`:
+
+| column | |
+| :--- | :--- |
+| `audio_md5` | the file, as `files.audio_md5` names it; the key |
+| `to_phone` | 1 goes, 0 does not |
+| `set_by` | `person`, or what seeded it |
+| `set_at` | when, UTC |
+
+**Not in the library pair**, for three reasons:
+
+- **No node needs it.** Only the hub builds a phone's bundle.
+- **Nothing should carry it.** Star sync copies only the catalogue tables it names and never reads the sidecar. `tools/payload.py` reads `files` whole, so a column there would have travelled in every bundle.
+- **The console stays read-only towards the library** `[IMPL-SUI-040]`. `tools/phone_files.py` writes the sidecar, as `tools/programmes.py` does.
+
+## 3. What reads it
+
+**`[SPEC-PHF-030]` The phone export leaves out every file marked not to go**, after the files the phone holds already `[REQ-AND-235]`. `member_bundles.plan` counts them as `not_for_phone`. The Export page says how many it left out, and a selection that leaves nothing to send says why.
+
+**Nothing is taken off a phone.** A file a phone holds already stays there when it is unticked; the choice decides only what is sent from now on. Speakers are not affected: a bundle for a speaker ignores it.
+
+## 4. The Phone page
+
+**`[SPEC-PHF-040]` Vipunen's `/phone` lists every file, by path, with a tick box each** (the maintainer, 2026-12-03).
+
+- **Names.** Each file is named by the catalogue where it can be: its release's title, and the recording and artist of its first radio passage. Its tags fill any gap. A file holding several passages says how many more it holds.
+- **Search and filter.** A search matches every word typed against the path, artist, album and title. Three buttons show all files, those going, or those not.
+- **Totals.** The page counts files and bytes going and not going, for the whole library and for the files matching.
+- **A tick is saved as it is made** (`POST /api/phone/file`). The file must be one the library holds. A tick that fails to save is put back, and says why.
+- **Who set it.** Each row says whether a person or a seeding set it, and when.
+
+## 5. Seeding from simulated years
+
+**`[SPEC-PHF-050]` `phone_files.py seed-from-sims` sets every simulated file from `playsim` years.**
+
+- **A file goes** if any passage from it played in any of the years.
+- **A file does not go** if none did. That includes a file whose passages are all held, which no simulation can play.
+- **A file the simulation did not hold** gets no row, and so goes.
+- **It refuses a table that has rows already**, so a person's choices are never overwritten by a simulation.
+
+*Run 2026-12-03 on the hub, at the maintainer's word*, from three years on the pair of 2026-11-30:
+
+- **The years:** distance with the desktop's Pause 00:30–06:30, direction with it, and distance at 0.91 without it (`data/sim/pause-2026-12-03/merged.db`, runs 1–3).
+- **Result:** 5,348 files go and 2,096 do not, 8.47 GiB. The 2,096 are the 2,065 files no year played and the 31 whose passages are all held. 5 files inducted since the snapshot have no row, and go.
+- **Backup.** The sidecar was copied before the seeding to `data/sim/pause-2026-12-03/library.console.pre-phone-files.db`. Dropping the table undoes it.
+
+## 6. Open
+
+**`[SPEC-PHF-900]` Not done:**
+
+- **A folder or album at once.** Ticks are one file at a time, as asked.
+- **The phone itself** does not know the choice. It holds what it was sent, and a file it found for itself is its own `[REQ-AND-260]`.

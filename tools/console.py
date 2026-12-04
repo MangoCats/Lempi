@@ -53,6 +53,7 @@ import pending as pendingmod  # noqa: E402  -- what waits for a person [SPEC048]
 import mesh as meshmod  # noqa: E402  -- membership [SPEC049]
 import programmes as programmesmod  # noqa: E402  -- the hub's programmes [SPEC062]
 import member_bundles  # noqa: E402  -- music for a phone, fetched by it [REQ-AND-235]
+import phone_files  # noqa: E402  -- which files go to phones [SPEC087]
 import sync_console  # noqa: E402  -- the Sync page [SPEC-STAR-120]
 import cd_import  # noqa: E402  -- the CD import page [SPEC056]
 import analysis_gaps  # noqa: E402  -- the Jobs page's Not analysed list [REQ-LIB-305]
@@ -1414,6 +1415,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(import_state())
             if p == "/export":
                 return self.send_file("export.html", "text/html; charset=utf-8")
+            if p == "/phone":
+                return self.send_file("phone.html", "text/html; charset=utf-8")
+            if p == "/api/phone/files":
+                # [SPEC-PHF-040]: the library's files, read here as every view
+                # reads them, each with its choice from the sidecar.
+                try:
+                    return self.send_json(phone_files.browse(
+                        self._db(), STATE["path"], (qs.get("q") or [""])[0], (qs.get("show") or ["all"])[0],
+                        int((qs.get("offset") or ["0"])[0]), int((qs.get("limit") or ["200"])[0])))
+                except ValueError as e:
+                    return self.send_json({"error": str(e)}, code=400)
             if p == "/flags":
                 return self.send_file("flags.html", "text/html; charset=utf-8")
             if p == "/api/flags":
@@ -1537,6 +1549,17 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if p.startswith("/api/sync/"):
                 return self._sync_post(p)
+            if p == "/api/phone/file":
+                # [SPEC-PHF-040]: one file's choice, written to the sidecar by
+                # `phone_files`, never to the library. The file must be one
+                # the library holds, so a stale page cannot record a stranger.
+                b = self.json_body() or {}
+                md5 = str(b.get("audio_md5") or "").strip().lower()
+                if not isinstance(b.get("to_phone"), bool):
+                    return self.send_json({"error": "to_phone must be true or false"}, code=400)
+                if not self._db().execute("SELECT 1 FROM files WHERE audio_md5 = ?", (md5,)).fetchone():
+                    return self.send_json({"error": "no such file in the library"}, code=404)
+                return self.send_json(phone_files.set_file(STATE["path"], md5, b["to_phone"]))
             if p.startswith("/api/profile/") and p.endswith("/accept-remote"):
                 # [SPEC-DF-116..117]'s one deliberate exception to "the
                 # console never writes the library" -- the anchor is

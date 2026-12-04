@@ -40,6 +40,7 @@ sys.path.insert(0, HERE)
 import lempi_db  # noqa: E402
 import member_updates  # noqa: E402
 import mesh  # noqa: E402
+import phone_files  # noqa: E402
 
 CONFIRM_AT = 0.80
 REFUSE_AT = 0.99
@@ -113,11 +114,16 @@ def plan(db: str, mdir: str, fp: str, like: str) -> dict:
     finally:
         conn.close()
     have = held(mdir, fp)
-    send = [(m, b) for m, b in rows if m not in have]
+    # [SPEC-PHF-030]: a file marked not for phones is left out, and counted,
+    # so a selection that sends less than it matched says why.
+    no = phone_files.not_for_phone(db)
+    send = [(m, b) for m, b in rows if m not in have and m not in no]
+    left_out = sum(1 for m, _ in rows if m not in have and m in no)
     audio = sum(b for _, b in send)
     st = storage(mdir, fp)
     need = peak(audio)
-    return {"matched": len(rows), "held_already": len(rows) - len(send), "files": len(send),
+    return {"matched": len(rows), "held_already": len(rows) - len(send) - left_out,
+            "not_for_phone": left_out, "files": len(send),
             "audio_bytes": audio, "peak_bytes": need, "md5s": [m for m, _ in send],
             "available_bytes": st["available_bytes"] if st else None,
             "reported_at": st["reported_at"] if st else None,
@@ -158,10 +164,13 @@ def build(db: str, mdir: str, fp: str, like: str, confirmed: bool) -> dict:
     after, since covers and the payload add to the audio."""
     p = plan(db, mdir, fp, like)
     base = {"query": like, "files": p["files"], "held_already": p["held_already"],
+            "not_for_phone": p["not_for_phone"],
             "available_bytes": p["available_bytes"], "reported_at": p["reported_at"], "made_at": mesh.now()}
     if not p["files"]:
-        s = dict(base, state="nothing", why="the phone holds every file that matches" if p["matched"]
-                 else "no file matches")
+        why = ("no file matches" if not p["matched"]
+               else "the phone holds every file that matches" if not p["not_for_phone"]
+               else "every file that matches is on the phone or marked not for phones")
+        s = dict(base, state="nothing", why=why)
         _write_status(mdir, fp, s)
         return s
     if p["verdict"] == "refuse":

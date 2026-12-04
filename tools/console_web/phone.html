@@ -1,0 +1,122 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Vipunen — files for phones</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/console.css">
+<header>
+  <h1>Vipunen</h1>
+  <nav><a href="/">library</a><a href="/folder">folder</a><a href="/jobs">jobs</a><a href="/import">import</a><a href="/export">export</a><a href="/phone" class="on">phone</a><a href="/flags">flags</a><a href="/intake">intake</a><a href="/mesh">mesh</a><a href="/programmes">programmes</a><a href="/sync">sync</a><a href="/system">system</a></nav>
+  <span class="ro">library read-only</span>
+</header>
+<main>
+  <h2>Files for phones</h2>
+  <p class="empty" style="font-size:.85rem;padding:.2rem 0">
+    A ticked file is one a phone export may send; an unticked one the
+    <a href="/export">export</a> page leaves out, and says how many it left
+    <code style="font:12px var(--mono)">[SPEC-PHF-030]</code>. Each tick is saved as you
+    make it, in Vipunen's own sidecar beside the library -- the library itself
+    is not written, and nothing is taken off a phone that has the file already.
+    A file with no choice recorded goes to phones.
+  </p>
+  <p id="totals" style="font-size:.9rem"></p>
+  <div class="controls">
+    <input type="search" id="q" placeholder="path, artist, album or title" style="min-width:22rem">
+    <button class="chip on" data-show="all">all</button>
+    <button class="chip" data-show="yes">to phones</button>
+    <button class="chip" data-show="no">not to phones</button>
+    <span id="count" style="color:var(--dim);font-size:.85rem;align-self:center"></span>
+  </div>
+  <div id="list"></div>
+  <div class="controls" style="margin-top:.6rem">
+    <button class="chip" id="prev">previous</button>
+    <button class="chip" id="next">next</button>
+    <span id="page" style="color:var(--dim);font-size:.85rem;align-self:center"></span>
+  </div>
+</main>
+<script src="/console.js"></script>
+<script>
+// [SPEC-PHF-040]: every file, and whether a phone export may send it.
+(() => {
+  const $ = id => document.getElementById(id);
+  const PAGE = 200;
+  const gib = b => (b / 2 ** 30).toFixed(2) + ' GiB';
+  const mb = b => (b / 1e6).toFixed(1);
+  let show = 'all', offset = 0, seq = 0;
+
+  const totals = t => {
+    const lib = t.library;
+    $('totals').textContent =
+      `To phones: ${S.n(lib.yes.files)} files, ${gib(lib.yes.bytes)}. ` +
+      `Not to phones: ${S.n(lib.no.files)} files, ${gib(lib.no.bytes)}.` +
+      (t.unset ? ` ${S.n(t.unset)} of the first kind have no choice recorded.` : '');
+  };
+
+  // Short in the table; the whole of what set it, and when, on hover.
+  const setBy = r => !r.set_by ? 'default'
+    : `${r.set_by === 'person' ? 'you' : r.set_by.startsWith('playsim') ? 'simulation' : r.set_by}, ${(r.set_at || '').slice(0, 10)}`;
+
+  function row(r) {
+    const box = S.el('input', { type: 'checkbox', title: 'send to phones' });
+    box.checked = r.to_phone;
+    const by = S.el('td', { text: setBy(r), title: r.set_by ? `${r.set_by}, ${r.set_at}` : 'no choice recorded: it goes',
+                            style: 'color:var(--dim);font-size:.78rem;white-space:nowrap' });
+    box.onchange = async () => {
+      const want = box.checked;
+      box.disabled = true;
+      try {
+        const res = await fetch('/api/phone/file', { method: 'POST',
+          body: JSON.stringify({ audio_md5: r.audio_md5, to_phone: want }) });
+        const d = await res.json();
+        if (!res.ok || d.error) throw new Error(d.error || res.status);
+        Object.assign(r, d);
+        by.textContent = setBy(r);
+        by.title = `${r.set_by}, ${r.set_at}`;
+        totals(await S.get('/api/phone/files?limit=1'));
+      } catch (e) {
+        box.checked = !want;
+        by.replaceChildren(S.el('span', { class: 'err', text: `not saved: ${e.message || e}` }));
+      } finally { box.disabled = false; }
+    };
+    const name = r.path.split(/[\\/]/).pop();
+    return S.el('tr', {},
+      S.el('td', {}, box),
+      S.el('td', { text: r.artist || '' }),
+      S.el('td', { text: r.album || '' }),
+      S.el('td', { text: (r.title || '') + (r.passages > 1 ? ` (+${r.passages - 1} more)` : '') }),
+      S.el('td', { text: name, title: r.path, style: 'font-size:.8rem' }),
+      S.el('td', { class: 'num', text: mb(r.size_bytes) }),
+      S.el('td', { class: 'num', text: S.clock(r.duration_ms) }),
+      by);
+  }
+
+  async function load() {
+    const mine = ++seq;
+    const qs = new URLSearchParams({ q: $('q').value.trim(), show, offset, limit: PAGE });
+    let d;
+    try { d = await S.get('/api/phone/files?' + qs); } catch (e) { return S.fail('#list', e); }
+    if (mine !== seq) return;               // a later search has started
+    totals(d);
+    const sel = d.in_selection;
+    $('count').textContent = `${S.n(d.matched)} file(s) — of those matching, ` +
+      `${S.n(sel.yes.files)} to phones (${gib(sel.yes.bytes)}), ${S.n(sel.no.files)} not (${gib(sel.no.bytes)})`;
+    $('page').textContent = d.matched ? `${S.n(offset + 1)}–${S.n(Math.min(offset + PAGE, d.matched))} of ${S.n(d.matched)}` : '';
+    $('prev').disabled = offset === 0;
+    $('next').disabled = offset + PAGE >= d.matched;
+    if (!d.files.length) return $('list').replaceChildren(S.el('p', { class: 'empty', text: 'No file matches.' }));
+    const head = S.el('thead', {}, S.el('tr', {}, ...['phone', 'artist', 'album', 'title', 'file', 'MB', 'length', 'set by']
+      .map(h => S.el('th', { text: h, class: h === 'MB' || h === 'length' ? 'num' : null }))));
+    $('list').replaceChildren(S.el('table', {}, head, S.el('tbody', {}, ...d.files.map(row))));
+  }
+
+  let timer = null;
+  $('q').oninput = () => { clearTimeout(timer); timer = setTimeout(() => { offset = 0; load(); }, 250); };
+  document.querySelectorAll('[data-show]').forEach(b => b.onclick = () => {
+    show = b.dataset.show; offset = 0;
+    document.querySelectorAll('[data-show]').forEach(x => x.classList.toggle('on', x === b));
+    load();
+  });
+  $('prev').onclick = () => { offset = Math.max(0, offset - PAGE); load(); };
+  $('next').onclick = () => { offset += PAGE; load(); };
+  load();
+})();
+</script>

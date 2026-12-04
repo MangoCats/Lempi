@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/console.css">
 <header>
   <h1>Vipunen</h1>
-  <nav><a href="/">library</a><a href="/folder">folder</a><a href="/jobs">jobs</a><a href="/import">import</a><a href="/export" class="on">export</a><a href="/flags">flags</a><a href="/intake">intake</a><a href="/mesh">mesh</a><a href="/programmes">programmes</a><a href="/sync">sync</a><a href="/system">system</a></nav>
+  <nav><a href="/">library</a><a href="/folder">folder</a><a href="/jobs">jobs</a><a href="/import">import</a><a href="/export" class="on">export</a><a href="/phone">phone</a><a href="/flags">flags</a><a href="/intake">intake</a><a href="/mesh">mesh</a><a href="/programmes">programmes</a><a href="/sync">sync</a><a href="/system">system</a></nav>
   <span class="ro">library read-only</span>
 </header>
 <main>
@@ -64,7 +64,8 @@
     A phone has no ssh, so nothing is pushed to it <code style="font:12px var(--mono)">[REQ-AND-235]</code>:
     the bundle is built here and waits until someone on the phone fetches it, from Lempi's
     <em>Mesh membership…</em> screen, which checks and imports every file as any bundle is.
-    Files the phone is known to hold are left out. Whether it fits is judged by what the import
+    Files the phone is known to hold are left out, and so are files marked not for phones on the
+    <a href="/phone">phone</a> page <code style="font:12px var(--mono)">[SPEC-PHF-030]</code>. Whether it fits is judged by what the import
     needs at its <em>peak</em> — about twice the unpacked bundle, staged and then placed — against
     what the phone last said is free: above <span id="ph-confirm">80</span>% this stops for your
     yes, above <span id="ph-refuse">99</span>% it is refused. The phone checks again before it fetches.
@@ -154,6 +155,7 @@
     if (!ok) return box.replaceChildren(S.el('span', { text: r.error }));
     box.replaceChildren(S.el('span', { text:
       `${r.files} file(s) to send` + (r.held_already ? `, ${r.held_already} already on the phone and left out` : '') +
+      (r.not_for_phone ? `, ${r.not_for_phone} marked not for phones and left out` : '') +
       `; ${mb(r.audio_bytes)} of audio, about ${mb(r.peak_bytes)} at its peak, ` +
       (r.available_bytes ? `${pct(r.ratio)} of the ${mb(r.available_bytes)} free.` : 'against a free space the phone has not reported.') }));
     if (!r.files) return;

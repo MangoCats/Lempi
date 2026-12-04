@@ -243,6 +243,7 @@ grep -rn "SPEC-PD" docs/
 | `[SPEC-REW-*]` | Rewind: the previous track played again, and the one interrupted queued next | [SPEC084-rewind.md](spec/SPEC084-rewind.md) |
 | `[SPEC-FDR-*]` | Flavor direction: likeness by distance and by direction from the library mean, a switch beside distance alone | [SPEC085-flavor-direction.md](spec/SPEC085-flavor-direction.md) |
 | `[SPEC-PAU-*]` | Pause slots: a time slot that pauses the player, and puts it back at the next music slot | [SPEC086-pause-slots.md](spec/SPEC086-pause-slots.md) |
+| `[SPEC-PHF-*]` | Phone files: which files a phone export may send, chosen per file on Vipunen's Phone page | [SPEC087-phone-files.md](spec/SPEC087-phone-files.md) |
 | `[SPEC-UID-*]`, `[IMPL-UID-*]` | Permanent passage identity, one catalogue on every node, and a hub that can move; and the plan that builds the identity | [SPEC075-permanent-identity-and-a-movable-hub.md](spec/SPEC075-permanent-identity-and-a-movable-hub.md), [IMPL023](IMPL023-permanent-identity.md) |
 | `[SPEC-TN-*]` | Trusted networks: discovery and the mesh only on networks the operator chose | [SPEC051-trusted-networks.md](spec/SPEC051-trusted-networks.md) |
 | `[SPEC-WAG-*]` | The web access guard: which HTTP requests the player answers | [SPEC052-web-access-guard.md](spec/SPEC052-web-access-guard.md) |
