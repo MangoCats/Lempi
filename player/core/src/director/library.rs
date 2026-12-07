@@ -116,7 +116,9 @@ pub(crate) const IDLE_FLOOR_S: f64 = 60.0;
 /// 0.471 and the angle between them by 5.5°, and took the share of
 /// transitions heard before that year from 3.0% to 5.9%; what is played, by
 /// artists and by passages never played, did not narrow `[SPEC-DIR-207]`.
-/// The Christmas reserve counts its places against it `[SPEC-XMR-035]`.
+/// The Christmas reserve counted its places against it until 2026-12-07
+/// `[SPEC-XMR-035]`; spread through the list, they need no recount
+/// `[SPEC-XMR-040]`.
 pub const RANK_DECAY: f64 = 0.91;
 
 /// The least and most rank decay a listener may set `[SPEC-DIR-208]`
@@ -1741,41 +1743,68 @@ impl Director {
         let take = if flowed { RAND_POOL } else { ranked.len() };
 
         // --- the Christmas reserve [SPEC-XMR-040] ---
-        // Some of the `take` places kept for Christmas, the last ones: the
-        // roulette's lowest ranks, so the reserve starts slow and climbs as
-        // the ramp reaches up the rank (the maintainer, 2026-11-09). With
-        // nothing reserved the list is Stage C's first `take`, as it was.
+        // The ramp's share of the `take` places is Christmas's, spread
+        // evenly through the list, so the share of the draw follows the ramp
+        // whatever the decay (the maintainer, 2026-12-07). With nothing
+        // reserved the list is Stage C's first `take`, as it was. The draw
+        // that settles between two counts is taken only in season, so a pick
+        // out of it draws as it did.
         let ramp = self.christmas_ramp(starts_at);
-        // Counted against the decay the list will be drawn at, so the
-        // places keep the share of the draw the ramp was set for
-        // `[SPEC-XMR-035]`. The draw that settles between two counts is
-        // taken only in season, so a pick out of it draws as it did.
-        let due = if self.christmas_on && ramp > 0.0 {
-            let decay = flowed.then_some(self.rank_decay);
-            let between = if decay.is_some() { rng.unit() } else { 0.0 };
-            christmas::reserved_under(ramp, take, decay, between)
-        } else {
-            0
-        };
+        let due = if self.christmas_on && ramp > 0.0 { christmas::places(ramp, take, rng.unit()) } else { 0 };
         // **None from the last resort** `[SPEC-XMR-045]`: a pool of passages
         // without flavor is a station with nothing to place Christmas by, and
         // a Christmas passage with flavor beside them would be drawn where
         // `[SPEC-DIR-147]` says none may be (the maintainer, 2026-11-13).
         let reserved = if shaping.last_resort { 0 } else { due };
-        // **With no flow order the list has no rank**, so the places given up
-        // to Christmas were the last rows read -- the same passages, the
-        // newest imports, out of every such pick all season. Shuffled, the
-        // places given up are any; the draw is the same, with no decay to
+        // **With no flow order the list has no rank**, and of non-Christmas
+        // passages alike in weight the reserve takes out the last. Unshuffled
+        // those were the last rows read -- the same passages, the newest
+        // imports, out of every such pick all season (until 2026-11-13).
+        // Shuffled, they are any; the draw is the same, with no decay to
         // favour a position `[SPEC-XMR-030]`. Only when places are kept, so a
         // pick out of season draws exactly as it did.
         if reserved > 0 && !flowed {
             rng.shuffle(&mut ranked);
         }
         let is_christmas = |x: &(&QueueEntry, &Weighing, Option<f64>)| self.christmas.contains(&x.0.passage_id);
+
+        // **Those moved up, heaviest first, on the fillers' scale**
+        // `[SPEC-XMR-040]`: the Christmas passages Stage C ranked below its
+        // first `take`, weighed as a filler is, with rotation cut short. Kept
+        // at Stage C's weight, its recovery ran from its rotation's end while
+        // a filler's ran from its last play, and one heard a day ago
+        // outweighed one heard five days ago (found 2026-11-13). Never lighter
+        // for it: cutting rotation short only lengthens a ramp. Only in
+        // season, and only past the first `take`.
+        let below: Vec<&Row> = if reserved > 0 {
+            ranked.iter().skip(take).filter(|x| is_christmas(x)).filter_map(|x| self.row(x.0.passage_id)).collect()
+        } else {
+            Vec::new()
+        };
+        let reweighed: HashMap<i64, Weighing> = self
+            .weigh_rows(below.into_iter(), starts_at, Weigh::RotationSetAside)
+            .into_iter()
+            .filter(|(_, w)| w.is_eligible())
+            .map(|(e, w)| (e.passage_id, w))
+            .collect();
+        let mut moved_store: Vec<(&QueueEntry, Weighing, Option<f64>)> = if reserved > 0 {
+            ranked
+                .iter()
+                .skip(take)
+                .filter(|x| is_christmas(x))
+                .map(|(e, w, d)| (*e, reweighed.get(&e.passage_id).unwrap_or(w).clone(), *d))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        moved_store.sort_by(|a, b| b.1.weight.partial_cmp(&a.1.weight).unwrap_or(std::cmp::Ordering::Equal));
+        let moved: Vec<(&QueueEntry, &Weighing, Option<f64>)> =
+            moved_store.iter().map(|(e, w, d)| (*e, w, *d)).collect();
+
         // Fillers are weighed only when moving up cannot fill the places:
         // it costs a pass over every Christmas passage. How many is the
-        // reserve's to say, by its own cutoff.
-        let need = christmas::fillers_wanted(&ranked, take, reserved, is_christmas);
+        // reserve's to say, by its own count.
+        let need = christmas::fillers_wanted(&ranked, take, reserved, is_christmas, moved.len());
         let filler_store = if need > 0 {
             let listed: HashSet<i64> = ranked.iter().map(|x| x.0.passage_id).collect();
             self.christmas_fillers(starts_at, rng, skip, &listed, &seeds, anchor, need)
@@ -1784,28 +1813,34 @@ impl Director {
         };
         let fillers: Vec<(&QueueEntry, &Weighing, Option<f64>)> =
             filler_store.iter().map(|(e, w, d)| (*e, w, *d)).collect();
-        let (listed, mut tally) = christmas::reserve(&ranked, take, reserved, is_christmas, &fillers);
+
+        // The Christmas half in Stage C's own order: by the measure the list
+        // was sorted by `[SPEC-FDR-040]`. With no flow order there is none to
+        // keep, and no decay for a position to matter.
+        let flow_first = |a: &(&QueueEntry, &Weighing, Option<f64>), b: &(&QueueEntry, &Weighing, Option<f64>)| {
+            match (flowed, self.flow_sim()) {
+                (false, _) => std::cmp::Ordering::Equal,
+                (true, Similarity::Distance) => nearest_first(a.2, b.2),
+                (true, Similarity::Direction) => nearest_first(
+                    self.flow_measure(anchor, a.0.passage_id),
+                    self.flow_measure(anchor, b.0.passage_id),
+                ),
+            }
+        };
+        let (listed, mut tally) = christmas::reserve(
+            &ranked,
+            take,
+            reserved,
+            is_christmas,
+            |x| x.1.weight,
+            flow_first,
+            christmas::Candidates { moved: &moved, fillers: &fillers },
+        );
         tally.enabled = self.christmas_on;
         tally.ramp = ramp;
         tally.ranked = flowed;
         tally.last_resort = due > 0 && shaping.last_resort;
         let places: Vec<Place> = listed.iter().map(|x| x.1).collect();
-
-        // **Every reserved place on one scale** `[SPEC-XMR-040]`. A passage
-        // moved up is weighed as a filler is, with rotation cut short. Kept at
-        // Stage C's weight, its recovery ran from its rotation's end while a
-        // filler's ran from its last play, and one heard a day ago outweighed
-        // one heard five days ago (found 2026-11-13). Never lighter for it:
-        // cutting rotation short only lengthens a ramp. The places above the
-        // cutoff keep Stage C's weights.
-        let moved: Vec<&Row> =
-            listed.iter().filter(|x| x.1 == Place::MovedUp).filter_map(|x| self.row(x.0 .0.passage_id)).collect();
-        let reweighed: HashMap<i64, Weighing> = self
-            .weigh_rows(moved.into_iter(), starts_at, Weigh::RotationSetAside)
-            .into_iter()
-            .filter(|(_, w)| w.is_eligible())
-            .map(|(e, w)| (e.passage_id, w))
-            .collect();
 
         // Direction mode's lottery, where a simulation has set one
         // `[SPEC-FDR-090]`. `None` everywhere else, and Stage D's line below
@@ -1816,8 +1851,7 @@ impl Director {
         let pool: Vec<(&QueueEntry, Weighing, Option<f64>, f64)> = listed
             .into_iter()
             .enumerate()
-            .map(|(rank, ((e, w, d), place))| {
-                let w = if place == Place::MovedUp { reweighed.get(&e.passage_id).unwrap_or(w) } else { w };
+            .map(|(rank, ((e, w, d), _))| {
                 let decayed = match &odds {
                     Some(o) => w.weight * o[rank],
                     None => {
@@ -2845,14 +2879,15 @@ mod tests {
         let why = &season.iter().find(|x| x.entry.passage_id == 3).unwrap().why;
         assert_eq!(why.place, Place::Filler);
         assert!((why.recording_ramp - (86_400.0 - 3600.0) / super::super::frequency::seconds(2.6)).abs() < 1e-9);
-        // 558 of the rise's 576 hours.
-        assert!((why.christmas.ramp - 558.0 / 576.0).abs() < 1e-12, "ramp {}", why.christmas.ramp);
-        // No flow order here, so the list is Stage C's two: both reserved,
-        // one filled by rec-c and the other backfilled.
-        assert_eq!(
-            (why.christmas.reserved, why.christmas.moved_up, why.christmas.fillers, why.christmas.backfilled),
-            (2, 0, 1, 1)
-        );
+        // 558 of the rise's 576 hours, from 2.5%.
+        let share = 0.025 + 0.975 * 558.0 / 576.0;
+        assert!((why.christmas.ramp - share).abs() < 1e-12, "ramp {}", why.christmas.ramp);
+        // No flow order here, so the list is Stage C's two: 1.94 places kept,
+        // so one or two; one filled by rec-c, which takes the lighter's place,
+        // and any other left with the passage that held it.
+        let t = why.christmas;
+        assert!((1..=2).contains(&t.reserved), "{}", t.reserved);
+        assert_eq!((t.listed, t.moved_up, t.fillers, t.backfilled), (0, 0, 1, t.reserved - 1));
         assert_eq!(why.pool_size, 2);
 
         assert_eq!(threes(&picks(&d, DEC_24_NOON, &[3])), 0, "a queued passage is never a filler");
@@ -2893,8 +2928,9 @@ mod tests {
         assert_eq!(registered.occasion_count(), 1, "read through the occasion");
     }
 
-    /// 2026-12-19T06:00, read as local time: three quarters up the ramp, so
-    /// 75 of a flow order's 100 places are reserved `[SPEC-XMR-030]`.
+    /// 2026-12-19T06:00, read as local time: three quarters up the ramp, a
+    /// share of 75.6%, so 75 or 76 of a flow order's 100 places are reserved
+    /// `[SPEC-XMR-030]`.
     const DEC_19: i64 = 1_796_083_200 + 18 * DAY + 6 * 3600;
 
     /// The Christmas reserve at full size `[SPEC-XMR-040]`: `n` radio
@@ -2995,21 +3031,20 @@ mod tests {
         assert!((x.recording_ramp - (5.0 * DAY as f64 - hour) / rec).abs() < 1e-9, "moved up: {}", x.recording_ramp);
         assert!((y.recording_ramp - (DAY as f64 - hour) / rec).abs() < 1e-9, "filler: {}", y.recording_ramp);
         assert!(x.weight > y.weight, "heard five days ago {} under heard yesterday {}", x.weight, y.weight);
-        assert!(rank_x < rank_y, "moved up first, then the fillers");
+        assert!(rank_x < rank_y, "in flow order: 150 is nearer the tail than 160");
         // Stage C's own weighing of 150 is lighter: that is what was replaced.
         let own = d.weigh_all(DEC_19).into_iter().find(|(e, _)| e.passage_id == 150).unwrap().1;
         assert!(own.is_eligible() && own.weight < x.weight, "Stage C {} against {}", own.weight, x.weight);
     }
 
-    /// The list in full `[SPEC-XMR-040]`: 100 places, Stage C's first 11 as
-    /// ranked, then the 89 reserved -- moved up, fillers, backfill, in that
-    /// order -- each drawn at weight × 0.91^rank, so the reserved places are
-    /// the roulette's lowest ranks. The ramp's 75 places at 0.96 are 89 at
-    /// 0.91 `[SPEC-XMR-035]`. Of 21 Christmas passages, the ten never heard
-    /// are ranked below the cutoff and move up; the eleven heard yesterday
-    /// are fillers; the 68 places left are backfilled.
+    /// The list in full `[SPEC-XMR-040]`: 100 places, the Christmas passages
+    /// spread evenly through it, each drawn at weight × 0.91^rank. Of 21
+    /// Christmas passages, the ten never heard are ranked below Stage C's
+    /// first 100 and move up; the eleven heard yesterday are fillers; the
+    /// other 54 or 55 places kept stay with the passages that held them. 21
+    /// of those leave, the last of Stage C's order since all weigh alike.
     #[test]
-    fn the_reserved_places_are_the_lists_last_and_decay_by_rank() {
+    fn the_christmas_places_are_spread_through_the_list() {
         let xmas: Vec<i64> = (100..=200).step_by(5).collect();
         let c = reserve_library(200, &xmas);
         for &i in xmas.iter().filter(|i| *i % 10 == 0) {
@@ -3019,18 +3054,22 @@ mod tests {
         let r = d.roulette(DEC_19, &mut Rng::seeded(2), &[1], Some(1)).unwrap();
         assert_eq!(r.pool.len(), 100);
         let t = r.tally;
-        assert_eq!((t.reserved, t.moved_up, t.fillers, t.backfilled), (89, 10, 11, 68));
+        assert!((75..=76).contains(&t.reserved), "{}", t.reserved);
+        assert_eq!((t.listed, t.moved_up, t.fillers, t.backfilled), (0, 10, 11, t.reserved - 21));
         assert!(!t.last_resort);
         assert!(t.ranked, "a flow order ranks the list");
-        assert!(r.places[..11].iter().all(|p| *p == Place::Flow));
-        let order = |p: &Place| match p {
-            Place::Flow => 0,
-            Place::MovedUp => 1,
-            Place::Filler => 2,
-            Place::Backfill => 3,
-        };
-        assert!(r.places[11..].windows(2).all(|w| order(&w[0]) <= order(&w[1])), "{:?}", r.places);
-        assert!(r.places[11..].iter().all(|p| *p != Place::Flow));
+        // Christmas at the centre of each of 21 stretches, in flow order:
+        // nearest passage 1 first, so in rising number.
+        let at: Vec<usize> = (0..21).map(|i| (2 * i + 1) * 100 / 42).collect();
+        let ids: Vec<i64> = r.pool.iter().map(|x| x.0.passage_id).collect();
+        for (k, p) in r.places.iter().enumerate() {
+            assert_eq!(*p != Place::Flow, at.contains(&k), "rank {k}: {:?}", r.places);
+        }
+        let x: Vec<i64> = at.iter().map(|&k| ids[k]).collect();
+        assert!(x.windows(2).all(|w| w[0] < w[1]), "{x:?}");
+        // The others are Stage C's first 79: passages 2 to 80.
+        let others: Vec<i64> = ids.iter().copied().filter(|i| !d.is_christmas(*i)).collect();
+        assert_eq!(others, (2..=80).collect::<Vec<_>>());
         for (rank, (_, w, _, x)) in r.pool.iter().enumerate() {
             assert!((x - w.weight * RANK_DECAY.powi(rank as i32)).abs() < 1e-12, "rank {rank}");
         }
@@ -3039,9 +3078,9 @@ mod tests {
     /// With no flow order, the places given up are any `[SPEC-XMR-030]`.
     /// Until 2026-11-13 they were the last rows read, so the same passages --
     /// the newest imports -- were shut out of every such pick all season. 30
-    /// Christmas passages heard yesterday are fillers for 90 of the 120
-    /// places, and 30 of the 120 others give theirs up: a different 30 each
-    /// time.
+    /// Christmas passages heard yesterday are fillers for 90 or 91 of the 120
+    /// places, and 30 of the 120 others, all alike in weight, give theirs up:
+    /// a different 30 each time.
     #[test]
     fn without_a_flow_order_the_places_given_up_are_any() {
         let xmas: Vec<i64> = (121..=150).collect();
@@ -3053,7 +3092,8 @@ mod tests {
         let mut ever: HashSet<i64> = HashSet::new();
         for seed in 0..60 {
             let r = d.roulette(DEC_19, &mut Rng::seeded(seed), &[], None).unwrap();
-            assert_eq!((r.tally.reserved, r.tally.fillers), (90, 30), "seed {seed}");
+            assert!((90..=91).contains(&r.tally.reserved), "seed {seed}: {}", r.tally.reserved);
+            assert_eq!(r.tally.fillers, 30, "seed {seed}");
             // Said, so "why this passage?" does not call a backfilled place
             // lower in an order there is none of `[SPEC-XMR-070]`.
             assert!(!r.tally.ranked, "seed {seed}");

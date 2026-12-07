@@ -130,7 +130,7 @@ So κ stays 0. In the chains a radial term bought little against drift (1.11× a
 - **A steeper decay is most of the gain, and distance's own order gets it.** Under distance's order (run 15), 0.92 per rank cut next-pick distance by 9% and the angle by 4.7°. With direction on top (run 14) the trade is run 11's again: 0.007 more distance for 1.6° better alignment. The two add.
 - **Variety did not pay for it**, by these measures: never played and artists reached are run 6's or better. The decay acts only inside the 100 that frequency and shaping already chose, and over a year every passage is still nearest to some tail.
 - **Odds by score made transitions rougher by both measures.** Halving at the 16th best's gap matches 0.96 only where scores are evenly spaced. Very likely they crowd together below the best few, so the tail drew far more than 0.96^rank gives it. Not measured.
-- **The lottery sets the Christmas share.** The reserve keeps the list's last places `[SPEC-XMR-040]`, so its plays follow the tail's odds: 0.92 per rank cut Christmas plays by 24%, and odds by score raised them by 23%. A change of decay needs the reserve's ramp retuned with it.
+- **The lottery set the Christmas share.** The reserve kept the list's last places, so its plays followed the tail's odds: 0.92 per rank cut Christmas plays by 24%, and odds by score raised them by 23%. A change of decay needed the reserve's ramp retuned with it. Since 2026-12-07 the places are spread through the list, where the decay leaves their share alone `[SPEC-XMR-040]`.
 
 The decay is the Director's, `[SPEC-DIR-165]`, in both modes. Changing it changes distance mode, which this spec keeps exact, so it is the maintainer's decision and belongs in SPEC009, not here. One seed, as every run above.
 
@@ -150,7 +150,7 @@ The decay is the Director's, `[SPEC-DIR-165]`, in both modes. Changing it change
 - **Odds by score (run 13) repeated least, 2.0%.** Its flat tail is the opposite trade.
 - **The repeats are not Christmas's.** At most 1.2% of repeats in any run involve a Christmas passage. Four more years with the reserve off (`--christmas off`, distance's order, the `noxmas-*` files) repeat 3.2%, 5.2%, 6.3% and 7.3% at 0.96 to 0.88, and match the table's smoothness to within 0.001 and 0.1°.
 
-**The maintainer chose 0.91, for distance and direction alike** (2026-12-03), and the Christmas reserve now counts its places against it `[SPEC-DIR-207]`, `[SPEC-XMR-035]`.
+**The maintainer chose 0.91, for distance and direction alike** (2026-12-03), and the Christmas reserve counted its places against it `[SPEC-DIR-207]`, `[SPEC-XMR-035]`, until it spread them through the list on 2026-12-07 `[SPEC-XMR-040]`.
 
 **`[SPEC-FDR-080]` Considered: passes rather than one score** (the maintainer, 2026-12-02). Each measure removes its share of the excess, weakest first: 10% by length change, 30% by angle, the last 60% by distance. **As proposed it is distance alone.** From the whole library down to Stage C's 100, it kept 100% of distance's list in every length group, and every chain step was distance's. Distance's nearest are already aligned and alike in length, so the vetoes only remove what distance would never have reached. A pass has influence only where it removes what a later pass would keep; its share of the removals does not set that.
 
