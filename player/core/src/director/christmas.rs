@@ -10,8 +10,9 @@
 //! - [`reserve`]: the roulette list with those places filled, and spread
 //!   evenly through it `[SPEC-XMR-040]`;
 //!
-//! and [`ARTIST_GAP_SHARE`] and [`ROTATION_CAP_S`], what of an artist's
-//! rotation and of the rest still holds in a reserved place `[SPEC-XMR-050]`.
+//! and [`ARTIST_GAP_SHARE`], [`ARTIST_RECOVERY_CAP_S`] and [`ROTATION_CAP_S`],
+//! what of an artist's rotation and recovery and of the rest still holds for
+//! a Christmas passage in the list `[SPEC-XMR-050]`.
 //!
 //! The ramp is in code for this season, on the maintainer's word
 //! (2026-11-09); the curves of `[SPEC-DIR-130]` stay data. What a passage
@@ -53,6 +54,16 @@ pub const ARTIST_GAP_SHARE: f64 = 1.0 / 12.0;
 /// a simulated December of 2,656 Christmas plays, seven of them on
 /// Christmas Day.
 pub const ROTATION_CAP_S: f64 = 3600.0;
+
+/// The longest an artist's recovery runs for a Christmas passage weighed
+/// with rotation cut short `[SPEC-XMR-050]`: an hour from the artist's last
+/// play, or its own recovery where that is shorter (the maintainer,
+/// 2026-12-07). Until then it ran the artist's whole recovery, so a
+/// Christmas song by an artist heard three hours earlier still weighed a
+/// fraction. The gap of [`ARTIST_GAP_SHARE`] is a block and is not changed:
+/// past it, an artist heard more than an hour ago costs a Christmas passage
+/// nothing.
+pub const ARTIST_RECOVERY_CAP_S: f64 = 3600.0;
 
 /// The share of the draw Christmas starts the season at, 1 December 06:00
 /// `[SPEC-XMR-020]` (the maintainer, 2026-12-07).

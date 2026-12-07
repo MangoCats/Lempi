@@ -1377,6 +1377,7 @@ impl Director {
             Rotation::SetAside {
                 artist_gap: christmas::ARTIST_GAP_SHARE,
                 rotation_cap_s: christmas::ROTATION_CAP_S,
+                artist_recovery_cap_s: christmas::ARTIST_RECOVERY_CAP_S,
             }
         } else {
             Rotation::Applies
@@ -1768,21 +1769,24 @@ impl Director {
         }
         let is_christmas = |x: &(&QueueEntry, &Weighing, Option<f64>)| self.christmas.contains(&x.0.passage_id);
 
-        // **Those moved up, heaviest first, on the fillers' scale**
-        // `[SPEC-XMR-040]`: the Christmas passages Stage C ranked below its
-        // first `take`, weighed as a filler is, with rotation cut short. Kept
-        // at Stage C's weight, its recovery ran from its rotation's end while
-        // a filler's ran from its last play, and one heard a day ago
-        // outweighed one heard five days ago (found 2026-11-13). Never lighter
-        // for it: cutting rotation short only lengthens a ramp. Only in
-        // season, and only past the first `take`.
-        let below: Vec<&Row> = if reserved > 0 {
-            ranked.iter().skip(take).filter(|x| is_christmas(x)).filter_map(|x| self.row(x.0.passage_id)).collect()
+        // **Every Christmas passage on the fillers' scale** `[SPEC-XMR-040]`:
+        // each one Stage C ranked, in its first `take` or below them, weighed
+        // as a filler is, with rotation cut short and its artist's recovery
+        // cut to an hour `[SPEC-XMR-050]`. Kept at Stage C's weight, its
+        // recovery ran from its rotation's end while a filler's ran from its
+        // last play, and one heard a day ago outweighed one heard five days
+        // ago (found 2026-11-13). The ones already listed were left at Stage
+        // C's weight from 2026-12-07 until the maintainer asked the same
+        // evening that all be re-weighed: one heard six days ago weighed ×0.11
+        // there, ×0.36 as a filler. Never lighter for it: cutting rotation and
+        // artist recovery short only lengthens a ramp. Only in season.
+        let to_reweigh: Vec<&Row> = if reserved > 0 {
+            ranked.iter().filter(|x| is_christmas(x)).filter_map(|x| self.row(x.0.passage_id)).collect()
         } else {
             Vec::new()
         };
         let reweighed: HashMap<i64, Weighing> = self
-            .weigh_rows(below.into_iter(), starts_at, Weigh::RotationSetAside)
+            .weigh_rows(to_reweigh.into_iter(), starts_at, Weigh::RotationSetAside)
             .into_iter()
             .filter(|(_, w)| w.is_eligible())
             .map(|(e, w)| (e.passage_id, w))
@@ -1852,6 +1856,9 @@ impl Director {
             .into_iter()
             .enumerate()
             .map(|(rank, ((e, w, d), _))| {
+                // A Christmas passage Stage C listed, on the one scale. Those
+                // moved up and the fillers already are.
+                let w = if reserved > 0 { reweighed.get(&e.passage_id).unwrap_or(w) } else { w };
                 let decayed = match &odds {
                     Some(o) => w.weight * o[rank],
                     None => {
@@ -3035,6 +3042,36 @@ mod tests {
         // Stage C's own weighing of 150 is lighter: that is what was replaced.
         let own = d.weigh_all(DEC_19).into_iter().find(|(e, _)| e.passage_id == 150).unwrap().1;
         assert!(own.is_eligible() && own.weight < x.weight, "Stage C {} against {}", own.weight, x.weight);
+    }
+
+    /// A Christmas passage Stage C already listed is on the same scale
+    /// `[SPEC-XMR-040]` (the maintainer, 2026-12-07). Passage 5, heard six
+    /// days ago, is past its 4.2-day rotation, near the tail, and listed.
+    /// Stage C weighs it from its rotation's end, about ×0.11; in the list it
+    /// is drawn from the end of the hour, about ×0.36, and its artist, heard
+    /// with it, costs it nothing.
+    #[test]
+    fn christmas_already_listed_is_weighed_on_the_one_scale() {
+        use super::super::frequency::{seconds, DEF_RECOVERY_REC};
+        let c = reserve_library(200, &[5]);
+        played(&c, 5, DEC_19 - 6 * DAY);
+        let d = Director::load(&c).unwrap();
+        let r = d.roulette(DEC_19, &mut Rng::seeded(1), &[1], Some(1)).unwrap();
+        let (_, place, w, drawn) = standing(&r, 5).expect("5 is listed");
+        assert_eq!(place, Place::Flow, "listed by Stage C, not moved up");
+        let hour = super::super::christmas::ROTATION_CAP_S;
+        let rec = seconds(DEF_RECOVERY_REC);
+        assert!((w.recording_ramp - (6.0 * DAY as f64 - hour) / rec).abs() < 1e-9, "{}", w.recording_ramp);
+        assert_eq!(w.artist_weight, 1.0, "its artist, heard six days ago");
+        let own = d.weigh_all(DEC_19).into_iter().find(|(e, _)| e.passage_id == 5).unwrap().1;
+        assert!(own.is_eligible() && own.weight < w.weight, "Stage C {} against {}", own.weight, w.weight);
+        let (rank, ..) = standing(&r, 5).unwrap();
+        assert!((drawn - w.weight * RANK_DECAY.powi(rank as i32)).abs() < 1e-12, "drawn at the re-weighed weight");
+        // Out of season it keeps Stage C's.
+        let nov = d.roulette(DEC_19 - 30 * DAY, &mut Rng::seeded(1), &[1], Some(1)).unwrap();
+        if let Some((_, _, w, _)) = standing(&nov, 5) {
+            assert!((w.weight - d.weigh_all(DEC_19 - 30 * DAY).into_iter().find(|(e, _)| e.passage_id == 5).unwrap().1.weight).abs() < 1e-12);
+        }
     }
 
     /// The list in full `[SPEC-XMR-040]`: 100 places, the Christmas passages

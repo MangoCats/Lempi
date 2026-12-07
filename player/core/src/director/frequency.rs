@@ -406,10 +406,14 @@ pub enum Rotation {
     /// **An artist still blocks for `artist_gap` of its own rotation**, after
     /// the artist time scale: a share, so an artist held longer is held
     /// longer here too. Without it an artist on air could follow itself
-    /// (the maintainer, 2026-11-13). Its recovery runs from the last play
-    /// all the same; the gap is a block and nothing else. The cap does not
-    /// reach it.
-    SetAside { artist_gap: f64, rotation_cap_s: f64 },
+    /// (the maintainer, 2026-11-13). The rotation cap does not reach it.
+    ///
+    /// **Its recovery runs from the last play for `artist_recovery_cap_s` at
+    /// most**, after the artist time scale, or its own recovery where that
+    /// is shorter (the maintainer, 2026-12-07): an artist heard more than
+    /// that long ago, and past its gap, costs nothing. Until then it ran the
+    /// whole of the artist's recovery from the last play.
+    SetAside { artist_gap: f64, rotation_cap_s: f64, artist_recovery_cap_s: f64 },
 }
 
 impl Rotation {
@@ -509,7 +513,11 @@ pub fn weigh_under(c: &Candidate<'_>, policy: &Policy, rotation: Rotation) -> We
             if age < block {
                 return Weighing::excluded(Exclusion::ArtistRotationBlock);
             }
-            let art_rec = seconds(a.tuning.recovery) * a_scale;
+            let full_rec = seconds(a.tuning.recovery) * a_scale;
+            let art_rec = match rotation {
+                Rotation::Applies => full_rec,
+                Rotation::SetAside { artist_recovery_cap_s, .. } => full_rec.min(artist_recovery_cap_s),
+            };
             artist_ramp = artist_ramp.min(recovery_weight(age, art_rot, art_rec));
         }
     }
@@ -1193,13 +1201,12 @@ mod tests {
     }
 
     /// Rotation cut to the cap `[SPEC-XMR-050]`: every block an hour at most,
-    /// every ramp from the end of that hour, the artist's as before, and
-    /// everything that is not a rotation still holds.
+    /// every ramp from the end of that hour, the artist's recovery an hour
+    /// from its last play, and everything that is not a rotation still holds.
     #[test]
     fn rotation_set_aside_ramps_from_the_end_of_the_capped_block() {
         let p = windows();
         let rec_rec = seconds(DEF_RECOVERY_REC);
-        let art_rec = seconds(DEF_RECOVERY_ART);
         let cap = HOUR;
         assert!(seconds(DEF_ROTATION_REC) > cap, "the default rotation is longer than the cap");
 
@@ -1212,14 +1219,16 @@ mod tests {
         assert!((w.recording_ramp - (DAY - cap) / rec_rec).abs() < 1e-12, "ramp {}", w.recording_ramp);
 
         // The work tier too, and an artist heard two hours ago: its rotation
-        // goes, all but the gap, and its recovery runs from the last play.
+        // goes, all but the gap, and its recovery runs an hour from the last
+        // play, so two hours on it costs nothing (2026-12-07; until then
+        // 2 h ÷ the artist's whole recovery).
         let artists = [credit(Some(2.0 * HOUR))];
         let mut c = candidate();
         c.work_age_s = Some(3.0 * DAY);
         c.artists = &artists;
         assert_eq!(weigh(&c, &p).excluded, Some(Exclusion::ArtistRotationBlock));
         let w = weigh_under(&c, &p, aside());
-        assert!((w.artist_weight - 2.0 * HOUR / art_rec).abs() < 1e-12, "artist {}", w.artist_weight);
+        assert_eq!(w.artist_weight, 1.0, "artist {}", w.artist_weight);
         assert!((w.recording_ramp - (3.0 * DAY - cap) / rec_rec).abs() < 1e-12);
 
         // Within the hour every identity tier blocks, as rotation does, and
@@ -1266,6 +1275,7 @@ mod tests {
         Rotation::SetAside {
             artist_gap: super::super::christmas::ARTIST_GAP_SHARE,
             rotation_cap_s: super::super::christmas::ROTATION_CAP_S,
+            artist_recovery_cap_s: super::super::christmas::ARTIST_RECOVERY_CAP_S,
         }
     }
 
@@ -1311,9 +1321,24 @@ mod tests {
         assert_eq!(w(gap - 1.0, &p).excluded, Some(Exclusion::ArtistRotationBlock));
         let past = w(gap + 1.0, &p);
         assert!(past.is_eligible(), "past the gap");
-        // A block and nothing else: the recovery still runs from the last play.
-        let art_rec = seconds(DEF_RECOVERY_ART);
-        assert!((past.artist_weight - (gap + 1.0) / art_rec).abs() < 1e-12, "artist {}", past.artist_weight);
+        // A block and nothing else: the recovery runs from the last play, for
+        // an hour at most (2026-12-07), so past an hour the artist costs
+        // nothing. The hour is written here, so a change to the cap is a
+        // change to this test too.
+        assert_eq!(super::super::christmas::ARTIST_RECOVERY_CAP_S, HOUR);
+        assert!(seconds(DEF_RECOVERY_ART) > HOUR, "the default recovery is longer than the cap");
+        assert!((past.artist_weight - (gap + 1.0) / HOUR).abs() < 1e-12, "artist {}", past.artist_weight);
+        assert_eq!(w(HOUR + 1.0, &p).artist_weight, 1.0, "heard over an hour ago");
+        assert_eq!(w(3.0 * HOUR, &p).artist_weight, 1.0, "three hours ago");
+        // Rotation applied, three hours ago is still inside the artist's
+        // rotation: the cap is the reserve's alone.
+        let applied = {
+            let artists = [credit(Some(3.0 * HOUR))];
+            let mut c = candidate();
+            c.artists = &artists;
+            weigh(&c, &p)
+        };
+        assert_eq!(applied.excluded, Some(Exclusion::ArtistRotationBlock));
 
         // The time scale stretches the gap as it stretches the rotation.
         let slow = Policy { artist_scale: TimeScale::new(2.0), ..Default::default() };
