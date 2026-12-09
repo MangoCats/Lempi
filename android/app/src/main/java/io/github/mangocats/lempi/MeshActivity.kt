@@ -63,6 +63,7 @@ class MeshActivity : Activity() {
         Thread({
             Programmes.exchange(applicationContext)?.let { say(it) }
             HubBundles.reportStorage(applicationContext)
+            HubFetchJob.ensureScheduled(applicationContext) // [SPEC-WLM-050]
         }, "lempi-programme").start()
     }
 
@@ -94,7 +95,13 @@ class MeshActivity : Activity() {
             main.post { bundleLine?.text = "Could not ask the hub: ${e.message ?: e}" }
             return
         }
-        val free = HubBundles.free(applicationContext)
+        val j = if (o?.optString("state") == "ready") HubBundles.judge(applicationContext, o) else null
+        // [SPEC-WLM-050]: a whole-library member fetches by itself; the screen
+        // says so, and what the last unattended fetch did.
+        val whole = o?.optString("holds") == "library"
+        val last = HubFetchJob.lastLine(applicationContext)
+        val auto = if (!whole) "" else "\nThe hub sends this device the whole library: waiting bundles are fetched " +
+            "by themselves on Wi-Fi while charging." + (last?.let { "\nLast: $it" } ?: "")
         main.post {
             val state = o?.optString("state") ?: "none"
             if (state != "ready") {
@@ -102,20 +109,21 @@ class MeshActivity : Activity() {
                     // On its way: looked for again every few seconds while
                     // this screen is open. Read as "nothing" at first, a
                     // bundle being built showed "Nothing waiting" (2026-10-17).
-                    "building" -> "The hub is building a bundle for this phone…"
-                    "needs-confirmation" -> "A bundle for this phone waits for a yes on the hub's Export page."
-                    else -> "Nothing waiting. The hub's Export page can leave music here for this phone."
-                }
+                    "building" -> "The hub is building a bundle for this device…"
+                    "needs-confirmation" -> "A bundle for this device waits for a yes on the hub's Export page."
+                    else -> "Nothing waiting. The hub's Export page can leave music here for this device."
+                } + auto
                 fetchBundle?.visibility = View.GONE
                 main.removeCallbacks(lookAgain)
                 if (shown && state != "none") main.postDelayed(lookAgain, 5_000)
                 return@post
             }
             o!!
-            val peak = o.getLong("peak_bytes")
-            bundleLine?.text = "${o.getInt("files")} file(s) waiting: ${HubBundles.mb(o.getLong("bytes"))} MB to fetch, " +
-                "about ${HubBundles.mb(peak)} MB needed while it is imported; ${HubBundles.mb(free)} MB is free here " +
-                "(${"%.0f".format(100.0 * peak / maxOf(free, 1L))}%)."
+            val series = o.optJSONObject("series")
+            val part = if (series != null && series.optInt("of") > 1)
+                " Bundle ${series.optInt("batch")} of ${series.optInt("of")}." else ""
+            bundleLine?.text = "${o.getInt("files")} file(s) waiting: ${HubBundles.mb(o.getLong("bytes"))} MB to fetch; " +
+                "importing it needs ${j!!.words} (${"%.0f".format(100 * j.ratio)}%).$part$auto"
             fetchBundle?.visibility = View.VISIBLE
             fetchBundle?.setOnClickListener { fetchOffer(o) }
         }
@@ -196,8 +204,9 @@ class MeshActivity : Activity() {
      * above 80% a person says yes first.
      */
     private fun fetchOffer(o: JSONObject) {
-        val peak = o.getLong("peak_bytes")
-        val free = HubBundles.free(applicationContext)
+        // Each side against its own room where music goes to the card
+        // [SPEC-WLM-030]; one volume otherwise.
+        val j = HubBundles.judge(applicationContext, o)
         val go = {
             startActivity(android.content.Intent(this, ImportActivity::class.java)
                 .setAction(ImportActivity.FROM_HUB)
@@ -205,12 +214,12 @@ class MeshActivity : Activity() {
                 .putExtra(ImportActivity.EXTRA_UNPACKED, o.optLong("unpacked_bytes"))
                 .putExtra(ImportActivity.EXTRA_SHA256, o.optString("sha256")))
         }
-        when (HubBundles.verdict(peak, free)) {
-            "refuse" -> say("Not fetched: importing it needs about ${HubBundles.mb(peak)} MB at its peak, more than " +
-                "${(HubBundles.REFUSE_AT * 100).toInt()}% of the ${HubBundles.mb(free)} MB free. Make room, or ask for less.")
+        when (j.verdict) {
+            "refuse" -> say("Not fetched: importing it needs ${j.words}, more than " +
+                "${(HubBundles.REFUSE_AT * 100).toInt()}% on the fuller side. Make room, or ask for less.")
             "confirm" -> AlertDialog.Builder(this)
-                .setMessage("Importing this needs about ${HubBundles.mb(peak)} MB at its peak: " +
-                    "${"%.0f".format(100.0 * peak / maxOf(free, 1L))}% of the ${HubBundles.mb(free)} MB free on this phone. Fetch it?")
+                .setMessage("Importing this needs ${j.words}: " +
+                    "${"%.0f".format(100.0 * j.ratio)}% on the fuller side. Fetch it?")
                 .setPositiveButton("Fetch") { _, _ -> go() }
                 .setNegativeButton("Not now", null).show()
             else -> go()
@@ -411,6 +420,11 @@ class MeshActivity : Activity() {
                             .putString("mesh_fp", start.getString("mesh_fingerprint"))
                             .putString("roster", signed.toString()).putInt("version", r.getInt("version")).apply()
                         say("Joined “${r.getJSONObject("mesh").getString("name")}”.")
+                        // What it has free, at once, and the hourly look for
+                        // bundles [SPEC-WLM-050]: the hub can choose the whole
+                        // library for it from here on.
+                        HubBundles.reportStorage(applicationContext)
+                        HubFetchJob.ensureScheduled(applicationContext)
                         main.post { draw() }
                         return
                     }

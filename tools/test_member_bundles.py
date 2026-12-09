@@ -89,7 +89,7 @@ def main() -> int:
     mb.report_storage(mdir, fp, {"available_bytes": int(s["peak_bytes"] / 0.9)})
     s2 = mb.build(db, mdir, fp, "%.wav", confirmed=False)
     check(s2["state"] == "needs-confirmation" and not s2["estimate"] and not os.path.isfile(zp)
-          and mb.offered(mdir, fp) == {"state": "needs-confirmation"},
+          and mb.offered(mdir, fp) == {"state": "needs-confirmation", "holds": "phone"},
           "a new build replaces the old offer; built at 90% it waits for a yes, and the phone is told so, "
           "with nothing it could fetch")
     check(not mb.confirm(mdir, fp, "20990101T000000Z-000000") and mb.confirm(mdir, fp, s2["stamp"])
@@ -109,10 +109,10 @@ def main() -> int:
     check(not any(f.endswith(".md5s.json") for f in os.listdir(mb._dir(mdir, fp))),
           "no list of a delivered bundle's files is left beside it")
     mb._write_status(mdir, fp, {"state": "needs-confirmation", "stamp": "x"})
-    check(mb.offered(mdir, fp) == {"state": "needs-confirmation"},
+    check(mb.offered(mdir, fp) == {"state": "needs-confirmation", "holds": "phone"},
           "one waiting for a yes at the hub is told to the phone as that, not as nothing")
     mb._busy[fp] = type("T", (), {"is_alive": lambda self: True})()
-    check(mb.offered(mdir, fp) == {"state": "building"}, "and one being built, as being built")
+    check(mb.offered(mdir, fp) == {"state": "building", "holds": "phone"}, "and one being built, as being built")
     del mb._busy[fp]
     mb.cancel(mdir, fp)
 
@@ -137,6 +137,8 @@ def main() -> int:
           f"characters is bundled all the same: {s.get('state')} {s.get('error', '')[-120:]}")
     mb.cancel(mdir, fp)
 
+    whole_library(db, mdir)
+
     # Over the members' channel, as the phone does it, with an enrolled key.
     import http.client
     import ssl
@@ -155,7 +157,7 @@ def main() -> int:
     check(st == 200 and mb.storage(mdir, phone.fp)["available_bytes"] == 50_000_000,
           "the phone says what it has free")
     st, out, _ = phone.call(port, "GET", "/member/bundle", present=True, pin=hub_pem)
-    check(st == 200 and out == {"state": "none"}, "nothing waits until the Export page builds it")
+    check(st == 200 and out == {"state": "none", "holds": "phone"}, "nothing waits until the Export page builds it")
     s = mb.build(db, mdir, phone.fp, "%.wav", confirmed=False)
     st, out, _ = phone.call(port, "GET", "/member/bundle", present=True, pin=hub_pem)
     check(st == 200 and out["state"] == "ready" and out["stamp"] == s["stamp"] and out["peak_bytes"] == s["peak_bytes"],
@@ -175,10 +177,108 @@ def main() -> int:
     st, out, _ = phone.call(port, "POST", f"/member/bundle/{s['stamp']}/imported", {"imported": 2},
                             present=True, pin=hub_pem)
     check(st == 200 and mb.status(mdir, phone.fp)["state"] == "delivered", "its word that it imported ends it")
+    # [SPEC-WLM-020]: a whole-library member is offered nothing to remove.
+    import phone_files
+    phone_files.set_file(db, "a" * 32, False)
+    st, out, _ = phone.call(port, "GET", "/member/phone-files", present=True, pin=hub_pem)
+    check(st == 200 and out["count"] == 1, "a phone-selection member is told of the file marked not for phones")
+    mb.set_holds(mdir, phone.fp, mb.LIBRARY)
+    st, out, _ = phone.call(port, "GET", "/member/phone-files", present=True, pin=hub_pem)
+    check(st == 200 and out["count"] == 0 and out["not_for_phone"] == [],
+          "a whole-library member is told of none, so its Mesh screen offers to remove nothing")
+    st, out, _ = phone.call(port, "GET", "/member/bundle", present=True, pin=hub_pem)
+    check(st == 200 and out.get("holds") == "library", "and every answer about bundles says what it holds")
     srv.shutdown()
 
     print(f"\n{len(FAILED)} failure(s)")
     return 1 if FAILED else 0
+
+
+def whole_library(db: str, mdir: str) -> None:
+    """[SPEC-WLM-010]..[SPEC-WLM-040], on the two files `main` made: Alpha
+    (4,000 bytes) and Beta (6,000)."""
+    import phone_files
+    import time
+    fp = "ef" * 32
+    check(mb.holds(mdir, fp)["holds"] == mb.PHONE, "a member holds the phone selection until a person chooses")
+    try:
+        mb.set_holds(mdir, fp, "everything")
+        check(False, "only phone or library may be chosen")
+    except ValueError:
+        check(True, "only phone or library may be chosen")
+
+    # The filter: Beta is marked not for phones.
+    phone_files.set_file(db, "b" * 32, False)
+    mb.report_storage(mdir, fp, {"available_bytes": 10_000_000})
+    p = mb.plan(db, mdir, fp, "%a.wav")
+    check(p["files"] == 1 and p["not_for_phone"] == 1 and p["holds"] == "phone",
+          "the phone selection leaves out a file marked not for phones")
+    h = mb.set_holds(mdir, fp, mb.LIBRARY)
+    p = mb.plan(db, mdir, fp, "%a.wav")
+    check(h["set_by"] == "person" and p["files"] == 2 and p["not_for_phone"] == 0 and p["holds"] == "library",
+          "the whole library sends it, and counts none left out")
+
+    # [SPEC-WLM-030]: one volume against the sum; two, each against its half.
+    one = mb.fit({"available_bytes": 1000}, 400, 450)
+    check(one["volumes"] == 1 and one["peak_bytes"] == 850 and one["verdict"] == "confirm",
+          "on one volume the staged bundle and the music placed are one sum: 85% asks")
+    two = mb.fit({"available_bytes": 1000, "music_on_card": True, "staging_bytes": 1000, "music_bytes": 100_000},
+                 400, 450)
+    check(two["volumes"] == 2 and two["verdict"] == "ok" and two["staging_ratio"] == 0.4,
+          "with music on a card the same bundle is 40% inside and under 1% on the card: it goes")
+    full = mb.fit({"available_bytes": 1000, "music_on_card": True, "staging_bytes": 100_000, "music_bytes": 1000},
+                  400, 1500)
+    check(full["verdict"] == "refuse", "a card too small for what is placed refuses, whatever is free inside")
+    mb.report_storage(mdir, fp, {"available_bytes": 999, "music_on_card": True,
+                                 "staging_bytes": 999, "music_bytes": 5000})
+    st = mb.storage(mdir, fp)
+    check(st["music_on_card"] and st["staging_bytes"] == 999 and st["music_bytes"] == 5000,
+          "a card member's report keeps both volumes")
+    mb.report_storage(mdir, fp, {"available_bytes": 10_000_000, "music_on_card": True,
+                                 "staging_bytes": 10_000_000, "music_bytes": 10_000_000})
+
+    # [SPEC-WLM-040]: a series. Batches of 5,000 bytes make Alpha and Beta two.
+    saved, mb.BATCH_BYTES = mb.BATCH_BYTES, 5000
+    try:
+        p = mb.plan(db, mdir, fp, "%a.wav")
+        check(p["batches"] == 2 and p["batch_files"] == 1 and p["md5s"] == ["a" * 32],
+              f"10,000 bytes in batches of 5,000 is a series of two, Alpha first ({p['batches']})")
+        s = mb.build(db, mdir, fp, "%a.wav", confirmed=False)
+        check(s["state"] == "ready" and s["files"] == 1 and s["series"]["batch"] == 1 and s["series"]["of"] == 2
+              and s["series"]["remaining_files"] == 1, "the first bundle carries one file and knows one more follows")
+        o = mb.offered(mdir, fp)
+        check(o["series"]["batch"] == 1 and o["staging_bytes_needed"] == o["unpacked_bytes"]
+              and o["peak_bytes"] == 2 * o["unpacked_bytes"],
+              "the member is offered it with what this one bundle needs, on one volume or two")
+        check(mb.delivered(mdir, fp, s["stamp"], {"imported": 1}, db), "imported, with the library at hand")
+        deadline = time.time() + 30
+        while mb.status(mdir, fp)["state"] == "building" and time.time() < deadline:
+            time.sleep(0.1)
+        s2 = mb.status(mdir, fp)
+        check(s2["state"] == "ready" and s2["series"]["batch"] == 2 and s2["files"] == 1
+              and s2["series"]["remaining_files"] == 0,
+              f"the next is built by itself: bundle {s2.get('series', {}).get('batch')} of 2, the last")
+        check(mb.delivered(mdir, fp, s2["stamp"], {"imported": 1}, db)
+              and mb.status(mdir, fp)["state"] == "delivered" and not mb.status(mdir, fp)["series"]["next"],
+              "and the last, imported, ends the series with nothing building")
+        again = mb.plan(db, mdir, fp, "%a.wav")
+        check(again["files"] == 0 and again["held_already"] == 2, "both are held now")
+
+        # A yes to a series is a yes to all of it.
+        fp2 = "ab" * 32
+        mb.set_holds(mdir, fp2, mb.LIBRARY)
+        s = mb.build(db, mdir, fp2, "%a.wav", confirmed=False)
+        check(s["state"] == "needs-confirmation" and s["series"]["of"] == 2 and "stamp" not in s,
+              "a member that never said what is free waits for a yes, series and all, before building")
+        s = mb.build(db, mdir, fp2, "%a.wav", confirmed=True)
+        check(s["state"] == "ready" and s["series"]["confirmed"],
+              "built anyway, the yes is kept with the series, for the bundles that follow")
+        mb.cancel(mdir, fp2)
+        check(mb.status(mdir, fp2)["state"] == "none" and not mb.status(mdir, fp2).get("series"),
+              "cancelling ends the series")
+    finally:
+        mb.BATCH_BYTES = saved
+    phone_files.set_file(db, "b" * 32, True)
 
 
 if __name__ == "__main__":

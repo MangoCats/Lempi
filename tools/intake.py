@@ -486,6 +486,10 @@ class MemberHandler(BaseHTTPRequestHandler):
             # phone to find among its own and offer a person to remove.
             if not self.server.db:
                 return self.reply(503, {"error": "no library, so no choice of files"})
+            # A whole-library member is sent every file, so none is one it
+            # should be offered to remove [SPEC-WLM-020].
+            if member_bundles.holds(mdir, m["fingerprint"])["holds"] == member_bundles.LIBRARY:
+                return self.reply(200, {"not_for_phone": [], "count": 0, "holds": member_bundles.LIBRARY})
             return self.reply(200, phone_files.for_phones(self.server.db))
         if self.path == "/member/programme":
             # [SPEC-PGM-300]: the current version of the programme assigned to
@@ -588,8 +592,13 @@ class MemberHandler(BaseHTTPRequestHandler):
         mbi = re.fullmatch(r"/member/bundle/([0-9TZ]+-[0-9a-f]{6})/imported", self.path)
         if mbi:
             b = json.loads(self.rfile.read(n) or b"{}") if 0 < n <= 4_000_000 else {}
-            if member_bundles.delivered(mdir, m["fingerprint"], mbi.group(1), b):
+            # With the library, so the next bundle of a series is built at once
+            # [SPEC-WLM-040]: the intake opens it read-only, as it always does.
+            if member_bundles.delivered(mdir, m["fingerprint"], mbi.group(1), b, self.server.db):
                 say(f"intake: {m['name'] or meshmod.show_fp(m['fingerprint'], True)} imported bundle {mbi.group(1)}: {b}")
+                nxt = member_bundles.status(mdir, m["fingerprint"])
+                if nxt.get("state") == "building":
+                    say(f"intake: building the next bundle of its series for {m['name'] or 'it'}")
                 return self.reply(200, {"ok": True})
             return self.reply(409, {"error": "no such bundle waiting"})
         if self.path == "/member/phone-files/removed":

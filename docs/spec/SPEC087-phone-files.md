@@ -33,7 +33,7 @@ Each file the hub holds either may go to phones or does not. A phone export send
 
 **`[SPEC-PHF-030]` The phone export leaves out every file marked not to go**, after the files the phone holds already `[REQ-AND-235]`. `member_bundles.plan` counts them as `not_for_phone`. The Export page says how many it left out, and a selection that leaves nothing to send says why.
 
-Speakers are not affected: a bundle for a speaker ignores the choice.
+Speakers are not affected: a bundle for a speaker ignores the choice. Nor is a phone or tablet the hub sends the whole library [SPEC088](SPEC088-whole-library-members.md) `[SPEC-WLM-020]`.
 
 **`[SPEC-PHF-060]` A phone removes the unticked files it holds, when a person there says yes** (the maintainer, 2026-12-03).
 

@@ -32,7 +32,7 @@
     <p id="mesh-id" style="font-size:.9rem"></p>
     <label style="font-size:.85rem"><input type="checkbox" id="show-fps"> show fingerprints</label>
     <table class="peers">
-      <thead><tr><th>member</th><th>role</th><th>enrolled</th><th></th></tr></thead>
+      <thead><tr><th>member</th><th>role</th><th>enrolled</th><th title="what the hub sends it [SPEC-WLM-010]">holds</th><th></th></tr></thead>
       <tbody id="member-rows"></tbody>
     </table>
     <h3 style="font-size:.95rem;margin-top:1rem">Asking to join</h3>
@@ -269,8 +269,26 @@ document.getElementById('run-diff').onclick = async () => {
       if (rm) rm.onclick = () => confirm(`Remove ${shown[i]} from the mesh? It is refused from its next connection.`)
         && act(`/api/mesh/member/${m.fingerprint}/remove`);
       const where = online[m.fingerprint] ? ` · answered at ${online[m.fingerprint]}` : '';
+      // [SPEC-WLM-010]: a phone or tablet holds the phone selection or the
+      // whole library -- the same choice the Export page offers, saved as made.
+      let holds = '';
+      if (m.holds) {
+        holds = S.el('select', {},
+          S.el('option', { value: 'phone', text: 'phone selection' }),
+          S.el('option', { value: 'library', text: 'whole library' }));
+        holds.value = m.holds;
+        holds.onchange = async () => {
+          const r = await (await fetch('/api/export/phone/holds', { method: 'POST',
+            body: JSON.stringify({ member: m.fingerprint, holds: holds.value }) })).json();
+          $('#mesh-out').replaceChildren(S.el('div', r.error ? { style: 'color:var(--bad)', text: r.error }
+            : { class: 'meta', text: `${shown[i]} now holds ${holds.value === 'library' ? 'the whole library' : 'the phone selection'}; ` +
+                'the next bundle built for it carries that.' }));
+          last = null;
+          load();
+        };
+      }
       return S.el('tr', {}, S.el('td', { text: shown[i] + where, title: full(m.fingerprint) }),
-        S.el('td', { text: m.role }), S.el('td', { text: m.enrolled_at }), S.el('td', {}, rm));
+        S.el('td', { text: m.role }), S.el('td', { text: m.enrolled_at }), S.el('td', {}, holds), S.el('td', {}, rm));
     }));
     const live = d.sessions.filter(s => s.state === 'started' || s.state === 'comparing');
     const box = $('#enrol-rows');

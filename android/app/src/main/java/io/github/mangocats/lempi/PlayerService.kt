@@ -345,6 +345,9 @@ class PlayerService : MediaLibraryService() {
         Thread({
             HubBundles.reportStorage(applicationContext)
             Programmes.exchange(applicationContext)?.let { Log.i(TAG, "programme: $it") }
+            // The hourly look for waiting bundles, on Wi-Fi while charging
+            // [SPEC-WLM-050]; scheduled once, kept by Android after that.
+            HubFetchJob.ensureScheduled(applicationContext)
         }, "lempi-hub").start()
         // The phone's own music [REQ-AND-260], once playing has begun: a first
         // scan hashes every file not yet catalogued, and playback should not

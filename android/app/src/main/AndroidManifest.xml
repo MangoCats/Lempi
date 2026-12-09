@@ -17,6 +17,10 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- [SPEC-WLM-050]: the hourly look for waiting bundles is kept across a
+         restart (JobInfo.setPersisted), which Android allows only with this.
+         Nothing of Lempi's runs at boot: the scheduler keeps the job. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- enableOnBackInvokedCallback: Back is a callback from Android 13 on,
          as API 36 makes it from Android 16 regardless [REQ-AND-155]; one
@@ -95,6 +99,14 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+
+        <!-- [SPEC-WLM-050]: waiting bundles fetched by themselves, on Wi-Fi
+             while charging. Run by Android's own scheduler, which alone may
+             bind it; nothing else can reach it. -->
+        <service
+            android:name=".HubFetchJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
 
         <!-- Android Auto finds media apps by this [REQ-AND-130]. -->
         <meta-data

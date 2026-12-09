@@ -59,20 +59,31 @@
     <pre id="commands" class="list" style="white-space:pre-wrap;user-select:all"></pre>
   </div>
 
-  <h2>Send to a phone</h2>
+  <h2>Send to a phone or tablet</h2>
   <p class="empty" style="font-size:.85rem;padding:.2rem 0">
-    A phone has no ssh, so nothing is pushed to it <code style="font:12px var(--mono)">[REQ-AND-235]</code>:
-    the bundle is built here and waits until someone on the phone fetches it, from Lempi's
-    <em>Mesh membership…</em> screen, which checks and imports every file as any bundle is.
-    Files the phone is known to hold are left out, and so are files marked not for phones on the
-    <a href="/phone">phone</a> page <code style="font:12px var(--mono)">[SPEC-PHF-030]</code>. Whether it fits is judged by what the import
-    needs at its <em>peak</em> — about twice the unpacked bundle, staged and then placed — against
-    what the phone last said is free: above <span id="ph-confirm">80</span>% this stops for your
-    yes, above <span id="ph-refuse">99</span>% it is refused. The phone checks again before it fetches.
+    Nothing reaches inside Lempi on Android from here — not even over a Termux ssh, which sees only its own
+    sandbox — so nothing is pushed <code style="font:12px var(--mono)">[REQ-AND-235]</code>:
+    the bundle is built here and waits until the device fetches it over the members' channel, and checks and
+    imports every file as any bundle is. Files it is known to hold are left out.
+    <b>What it holds</b> is chosen per device <code style="font:12px var(--mono)">[SPEC-WLM-010]</code>:
+    the <em>phone selection</em> leaves out files marked not for phones on the
+    <a href="/phone">phone</a> page <code style="font:12px var(--mono)">[SPEC-PHF-030]</code>;
+    the <em>whole library</em> sends everything, and the device fetches by itself, on Wi-Fi while charging
+    <code style="font:12px var(--mono)">[SPEC-WLM-050]</code> — others fetch from Lempi's <em>Mesh membership…</em> screen.
+    More than 1 GB of audio goes as a series of bundles, each built when the last is imported
+    <code style="font:12px var(--mono)">[SPEC-WLM-040]</code>; type <code>*</code> for everything.
+    Whether it fits is judged by what the import needs at its <em>peak</em>: on one volume the bundle staged
+    plus everything placed; with music on a card, each volume against its own half
+    <code style="font:12px var(--mono)">[SPEC-WLM-030]</code>. Above <span id="ph-confirm">80</span>% this stops
+    for your yes, above <span id="ph-refuse">99</span>% it is refused. The device checks again before it fetches.
   </p>
   <div class="controls">
     <select id="ph-who"></select>
-    <input type="search" id="ph-q" placeholder="artist, album or title to match" style="min-width:20rem">
+    <select id="ph-holds" title="what the hub sends this device [SPEC-WLM-010]">
+      <option value="phone">holds the phone selection</option>
+      <option value="library">holds the whole library</option>
+    </select>
+    <input type="search" id="ph-q" placeholder="artist, album or title to match; * for everything" style="min-width:20rem">
     <button class="chip" id="ph-check">check</button>
   </div>
   <p id="ph-free" style="font-size:.85rem;color:var(--dim)"></p>
@@ -113,35 +124,60 @@
     show();
   }
 
+  const gb = b => (b / 1e9).toFixed(1) + ' GB';
+
   function show() {
     const p = who();
     if (!p) return;
-    $('ph-free').textContent = p.storage
-      ? `${p.name} said ${mb(p.storage.available_bytes)} free, at ${p.storage.reported_at}.`
+    const whole = p.holds && p.holds.holds === 'library';
+    $('ph-holds').value = whole ? 'library' : 'phone';
+    const st = p.storage;
+    $('ph-free').textContent = st
+      ? (st.music_on_card
+        ? `${p.name} said ${mb(st.staging_bytes)} free inside and ${mb(st.music_bytes)} on the card its music goes to, at ${st.reported_at}.`
+        : `${p.name} said ${mb(st.available_bytes)} free, at ${st.reported_at}.`)
       : `${p.name} has not said what it has free: it does when Lempi starts or its Mesh screen opens. ` +
         'Until then a bundle needs your yes.';
     const o = p.offer || {};
     const box = $('ph-offer');
+    const s = o.series || {};
+    const part = s.of > 1 ? ` Bundle ${s.batch} of ${s.of}; ${s.remaining_files} file(s), ${gb(s.remaining_bytes)} after it.` : '';
     const sizes = o.peak_bytes != null
-      ? ` ${o.files} file(s), ${mb(o.bytes)} to fetch, ${mb(o.peak_bytes)} at its peak — ${pct(o.ratio)} of what is free.` : '';
+      ? ` ${o.files} file(s), ${mb(o.bytes)} to fetch, ${mb(o.peak_bytes)} at its peak — ${pct(o.ratio)} of what is free` +
+        (o.volumes === 2 ? ' on the fuller volume.' : '.') : '';
+    const fetches = whole ? 'it fetches by itself on Wi-Fi while charging' : 'Mesh membership…';
     const line = {
-      none: '', nothing: `Nothing to send: ${o.why}.`, building: 'Building the bundle…',
-      ready: `Waiting for ${p.name} to fetch it (Mesh membership…).${sizes}`,
-      'needs-confirmation': `Stopped for your yes${o.estimate ? ' (estimated before building)' : ''}:${sizes}`,
-      refused: `Refused: ${mb(o.peak_bytes)} at its peak is ${pct(o.ratio)} of the ${mb(o.available_bytes)} the phone has free.`,
-      delivered: `Imported on the phone at ${o.delivered_at}: ${JSON.stringify(o.counts || {})}`,
+      none: '', nothing: `Nothing to send: ${o.why}.`,
+      building: `Building the bundle${o.started_at ? ` (since ${o.started_at})` : ''}…`,
+      ready: `Waiting for ${p.name} to fetch it (${fetches}).${sizes}${part}`,
+      'needs-confirmation': `Stopped for your yes${o.estimate ? ' (estimated before building)' : ''}:${sizes}${part}`,
+      refused: `Refused: ${mb(o.peak_bytes)} at its peak is ${pct(o.ratio)} of what ${p.name} has free.`,
+      delivered: `Imported on ${p.name} at ${o.delivered_at}: ${JSON.stringify(o.counts || {})}` +
+        (s.remaining_files ? ` — ${s.remaining_files} file(s) still to come.` : ''),
       failed: `Failed: ${o.error}`,
     }[o.state] ?? o.state;
     box.replaceChildren(S.el('span', { text: line }));
     if (o.state === 'needs-confirmation' && o.stamp) {
-      box.append(' ', button('yes, leave it for the phone', async () => {
+      box.append(' ', button(s.of > 1 ? 'yes, send the whole series' : 'yes, leave it for the device', async () => {
         await post('/api/export/phone/confirm', { member: p.fingerprint, stamp: o.stamp }); load();
       }));
     }
-    if (o.state === 'ready' || o.state === 'needs-confirmation') {
-      box.append(' ', button('cancel', async () => { await post('/api/export/phone/cancel', { member: p.fingerprint }); load(); }));
+    // Building too: one whose process died part-way would read as building
+    // for ever, and cancel is the way out [SPEC-WLM-040].
+    if (['ready', 'needs-confirmation', 'building'].includes(o.state)) {
+      box.append(' ', button(s.of > 1 ? 'cancel the series' : 'cancel', async () => {
+        await post('/api/export/phone/cancel', { member: p.fingerprint }); load();
+      }));
     }
   }
+
+  // [SPEC-WLM-010]: saved as it is chosen. It changes what the next bundle
+  // carries, never one already built.
+  $('ph-holds').onchange = async () => {
+    const [ok, r] = await post('/api/export/phone/holds', { member: $('ph-who').value, holds: $('ph-holds').value });
+    $('ph-plan').replaceChildren(...(ok ? [] : [S.el('span', { text: r.error })]));
+    load();
+  };
 
   async function build(confirmed) {
     await post('/api/export/phone/build', { member: $('ph-who').value, q: $('ph-q').value.trim(), confirmed });
@@ -153,20 +189,25 @@
     const [ok, r] = await post('/api/export/phone/plan', { member: $('ph-who').value, q: $('ph-q').value.trim() });
     const box = $('ph-plan');
     if (!ok) return box.replaceChildren(S.el('span', { text: r.error }));
+    const series = r.batches > 1 ? `, as ${r.batches} bundles of up to 1 GB, each built when the last is imported` : '';
+    const against = r.volumes === 2
+      ? `${pct(r.ratio)} of what is free on the fuller side (inside ${pct(r.staging_ratio)}, the card ${pct(r.music_ratio)}).`
+      : r.available_bytes ? `${pct(r.ratio)} of the ${mb(r.available_bytes)} free.` : 'against a free space the device has not reported.';
     box.replaceChildren(S.el('span', { text:
-      `${r.files} file(s) to send` + (r.held_already ? `, ${r.held_already} already on the phone and left out` : '') +
+      `${r.files} file(s) to send` + (r.held_already ? `, ${r.held_already} already there and left out` : '') +
       (r.not_for_phone ? `, ${r.not_for_phone} marked not for phones and left out` : '') +
-      `; ${mb(r.audio_bytes)} of audio, about ${mb(r.peak_bytes)} at its peak, ` +
-      (r.available_bytes ? `${pct(r.ratio)} of the ${mb(r.available_bytes)} free.` : 'against a free space the phone has not reported.') }));
+      (r.holds === 'library' ? ' (it holds the whole library, so none is left out for that)' : '') +
+      `; ${r.audio_bytes >= 1e9 ? gb(r.audio_bytes) : mb(r.audio_bytes)} of audio${series}; about ${mb(r.peak_bytes)} at its peak, ` +
+      against }));
     if (!r.files) return;
     if (r.verdict === 'refuse') {
-      box.append(S.el('p', { text: `Refused: more than ${$('ph-refuse').textContent}% of what the phone has free. Choose less.` }));
+      box.append(S.el('p', { text: `Refused: more than ${$('ph-refuse').textContent}% of what the device has free. Choose less.` }));
     } else if (r.verdict === 'ok') {
-      box.append(' ', button('build and leave it for the phone', () => build(false)));
+      box.append(' ', button(r.batches > 1 ? 'build the series' : 'build and leave it for the device', () => build(false)));
     } else {
       box.append(S.el('p', { text: r.verdict === 'unknown'
-        ? 'The phone has not said what it has free.'
-        : `That is more than ${$('ph-confirm').textContent}% of what the phone has free.` }),
+        ? 'The device has not said what it has free.'
+        : `That is more than ${$('ph-confirm').textContent}% of what the device has free.` }),
         button('build it anyway', () => build(true)));
     }
   };

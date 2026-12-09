@@ -23,6 +23,15 @@ Against the free space the phone last reported:
 - above `REFUSE_AT`, it is refused, and no bundle is built.
 The phone checks again before it fetches, against what is free then, with
 the same two numbers (`HubBundles.kt`).
+
+**Whole-library members** (SPEC088, the maintainer, 2026-12-09). The hub keeps,
+per member, whether it holds the phone selection -- the default, and every
+phone before it -- or the whole library. A whole-library member is sent
+files marked not for phones `[SPEC-WLM-020]`. A member whose music goes to a
+card reports two volumes, and each is judged against its own half: staging
+inside, placing on the card `[SPEC-WLM-030]`. An export larger than
+`BATCH_BYTES` of audio goes as a series of bundles, each built when the one
+before it is imported `[SPEC-WLM-040]`.
 """
 import hashlib
 import json
@@ -45,6 +54,16 @@ import phone_files  # noqa: E402
 CONFIRM_AT = 0.80
 REFUSE_AT = 0.99
 
+# [SPEC-WLM-040]: the most audio one bundle of a series carries. Sized so a
+# tablet fetching on its own inside Android's ten-minute job window can
+# fetch, check and place one with room to spare on home Wi-Fi; a file larger
+# than this goes alone.
+BATCH_BYTES = 1_000_000_000
+
+# [SPEC-WLM-010]: what a member holds. The phone selection is the default.
+PHONE = "phone"
+LIBRARY = "library"
+
 _busy: dict[str, threading.Thread] = {}
 
 
@@ -64,13 +83,60 @@ def verdict(need: int, available: int | None) -> dict:
     return {"verdict": "refuse" if r > REFUSE_AT else "confirm" if r > CONFIRM_AT else "ok", "ratio": round(r, 4)}
 
 
+def fit(st: dict | None, staging: int, placed: int) -> dict:
+    """[SPEC-WLM-030]: `staging` bytes unpacked inside and `placed` bytes of
+    audio placed, judged against what the member last said. A member whose
+    music goes to a card reports both volumes, and each is judged against its
+    own half -- the worse ratio is the verdict. Any other is one volume, as
+    every phone was: the two together against what is free, which for one
+    bundle is `peak`. `peak_bytes` is always that one-volume sum, so the page
+    can say what it is."""
+    one = staging + placed
+    if st and st.get("music_on_card") and st.get("staging_bytes") and st.get("music_bytes"):
+        rs, rm = staging / st["staging_bytes"], placed / st["music_bytes"]
+        r = max(rs, rm)
+        v = "refuse" if r > REFUSE_AT else "confirm" if r > CONFIRM_AT else "ok"
+        return {"verdict": v, "ratio": round(r, 4), "peak_bytes": one, "volumes": 2,
+                "staging_ratio": round(rs, 4), "music_ratio": round(rm, 4)}
+    return dict(verdict(one, st["available_bytes"] if st else None), peak_bytes=one, volumes=1)
+
+
 def _dir(mdir: str, fp: str) -> str:
     return os.path.join(mesh.member_dir(mdir, fp), "bundles")
 
 
+def holds(mdir: str, fp: str) -> dict:
+    """[SPEC-WLM-010]: what the hub sends this member -- `phone`, the phone
+    selection, unless a person has chosen `library` for it. Kept in the
+    hub's own record of the member, never in the signed roster: it is the
+    hub's choice about what it sends, which no other member needs."""
+    p = os.path.join(mesh.member_dir(mdir, fp), "holds.json")
+    if not os.path.isfile(p):
+        return {"holds": PHONE, "set_by": None, "set_at": None}
+    with open(p, encoding="utf-8") as fh:
+        h = json.load(fh)
+    return {"holds": LIBRARY if h.get("holds") == LIBRARY else PHONE,
+            "set_by": h.get("set_by"), "set_at": h.get("set_at")}
+
+
+def set_holds(mdir: str, fp: str, value: str, by: str = "person") -> dict:
+    if value not in (PHONE, LIBRARY):
+        raise ValueError(f"a member holds {PHONE!r} or {LIBRARY!r}, not {value!r}")
+    h = {"holds": value, "set_by": by, "set_at": mesh.now()}
+    os.makedirs(mesh.member_dir(mdir, fp), exist_ok=True)
+    mesh.atomic_write(os.path.join(mesh.member_dir(mdir, fp), "holds.json"), json.dumps(h))
+    return h
+
+
 def report_storage(mdir: str, fp: str, body: dict) -> dict:
-    """What the phone says is free, kept with when it said it."""
+    """What the phone says is free, kept with when it said it. Since
+    [SPEC-WLM-030] a member placing music on a card also says what is free
+    on each side; `available_bytes` stays the smaller, for a page or an app
+    that knows only it."""
     s = {"available_bytes": int(body.get("available_bytes") or 0), "reported_at": mesh.now()}
+    if body.get("music_on_card"):
+        s.update(music_on_card=True, staging_bytes=int(body.get("staging_bytes") or 0),
+                 music_bytes=int(body.get("music_bytes") or 0))
     os.makedirs(mesh.member_dir(mdir, fp), exist_ok=True)
     mesh.atomic_write(os.path.join(mesh.member_dir(mdir, fp), "storage.json"), json.dumps(s))
     return s
@@ -115,29 +181,57 @@ def plan(db: str, mdir: str, fp: str, like: str) -> dict:
         conn.close()
     have = held(mdir, fp)
     # [SPEC-PHF-030]: a file marked not for phones is left out, and counted,
-    # so a selection that sends less than it matched says why.
-    no = phone_files.not_for_phone(db)
-    send = [(m, b) for m, b in rows if m not in have and m not in no]
+    # so a selection that sends less than it matched says why -- unless this
+    # member holds the whole library [SPEC-WLM-020].
+    whole = holds(mdir, fp)["holds"] == LIBRARY
+    no = set() if whole else phone_files.not_for_phone(db)
+    send = [(m, b or 0) for m, b in rows if m not in have and m not in no]
     left_out = sum(1 for m, _ in rows if m not in have and m in no)
     audio = sum(b for _, b in send)
+    # [SPEC-WLM-040]: this bundle is the first BATCH_BYTES of what remains, in
+    # path order; the rest follows, one bundle at a time.
+    batch, size = [], 0
+    for m, b in send:
+        if batch and size + b > BATCH_BYTES:
+            break
+        batch.append(m)
+        size += b
     st = storage(mdir, fp)
-    need = peak(audio)
+    # Staged: this batch. Placed: everything still to come, which must all fit
+    # where music goes. For one batch that is `peak` of it.
+    f = fit(st, size, audio)
     return {"matched": len(rows), "held_already": len(rows) - len(send) - left_out,
-            "not_for_phone": left_out, "files": len(send),
-            "audio_bytes": audio, "peak_bytes": need, "md5s": [m for m, _ in send],
+            "not_for_phone": left_out, "files": len(send), "holds": LIBRARY if whole else PHONE,
+            "audio_bytes": audio, "md5s": batch, "batch_files": len(batch), "batch_bytes": size,
+            "batches": _batches([b for _, b in send]),
             "available_bytes": st["available_bytes"] if st else None,
             "reported_at": st["reported_at"] if st else None,
-            "estimate": True, **verdict(need, st["available_bytes"] if st else None)}
+            "estimate": True, **f}
 
 
-def status(mdir: str, fp: str) -> dict:
+def _batches(sizes: list) -> int:
+    """How many bundles a series of these files makes [SPEC-WLM-040]."""
+    n, size = 0, 0
+    for b in sizes:
+        if n == 0 or size + b > BATCH_BYTES:
+            n, size = n + 1, 0
+        size += b
+    return n
+
+
+def _read_status(mdir: str, fp: str) -> dict:
     p = os.path.join(_dir(mdir, fp), "status.json")
-    if fp in _busy and _busy[fp].is_alive():
-        return {"state": "building"}
     if not os.path.isfile(p):
         return {"state": "none"}
     with open(p, encoding="utf-8") as fh:
         return json.load(fh)
+
+
+def status(mdir: str, fp: str) -> dict:
+    s = _read_status(mdir, fp)
+    if fp in _busy and _busy[fp].is_alive() and s.get("state") != "building":
+        return {"state": "building"}
+    return s
 
 
 def _write_status(mdir: str, fp: str, s: dict) -> None:
@@ -163,8 +257,18 @@ def build(db: str, mdir: str, fp: str, like: str, confirmed: bool) -> dict:
     the estimate before anything is built, and on the exact unpacked size
     after, since covers and the payload add to the audio."""
     p = plan(db, mdir, fp, like)
-    base = {"query": like, "files": p["files"], "held_already": p["held_already"],
-            "not_for_phone": p["not_for_phone"],
+    # The file, not `status`: this very build is the thread `status` would
+    # report as building, hiding the series it continues.
+    prior = _read_status(mdir, fp).get("series") or {}
+    # [SPEC-WLM-040]: where this bundle stands in its series. A bundle that
+    # follows one imported carries its number on; any other starts at 1.
+    number = prior.get("batch", 0) + 1 if prior.get("query") == like and prior.get("next") else 1
+    series = {"query": like, "batch": number, "of": number - 1 + p["batches"],
+              "confirmed": bool(confirmed), "files": p["files"], "audio_bytes": p["audio_bytes"],
+              "remaining_files": p["files"] - p["batch_files"],
+              "remaining_bytes": p["audio_bytes"] - p["batch_bytes"]}
+    base = {"query": like, "files": p["batch_files"], "held_already": p["held_already"],
+            "not_for_phone": p["not_for_phone"], "holds": p["holds"], "series": series,
             "available_bytes": p["available_bytes"], "reported_at": p["reported_at"], "made_at": mesh.now()}
     if not p["files"]:
         why = ("no file matches" if not p["matched"]
@@ -174,12 +278,12 @@ def build(db: str, mdir: str, fp: str, like: str, confirmed: bool) -> dict:
         _write_status(mdir, fp, s)
         return s
     if p["verdict"] == "refuse":
-        s = dict(base, state="refused", peak_bytes=p["peak_bytes"], ratio=p["ratio"])
+        s = dict(base, state="refused", peak_bytes=p["peak_bytes"], ratio=p["ratio"], volumes=p["volumes"])
         _write_status(mdir, fp, s)
         return s
     if p["verdict"] in ("confirm", "unknown") and not confirmed:
         s = dict(base, state="needs-confirmation", peak_bytes=p["peak_bytes"], ratio=p["ratio"],
-                 verdict=p["verdict"], estimate=True)
+                 volumes=p["volumes"], verdict=p["verdict"], estimate=True)
         _write_status(mdir, fp, s)
         return s
     _drop(mdir, fp)
@@ -212,8 +316,10 @@ def build(db: str, mdir: str, fp: str, like: str, confirmed: bool) -> dict:
     zp = os.path.join(_dir(mdir, fp), stamp + ".zip")
     shutil.move(built, zp)                          # the zip is what travels
     shutil.rmtree(work, ignore_errors=True)
-    need = peak(unpacked)
-    v = verdict(need, p["available_bytes"])
+    # Exact now: this bundle staged whole, and everything still to come of the
+    # series placed -- this bundle's own unpacked size standing for its part.
+    v = fit(storage(mdir, fp), unpacked, unpacked + series["remaining_bytes"])
+    need = v["peak_bytes"]
     # The phone hashes what arrives as it unpacks it, and imports nothing
     # unless this matches.
     h = hashlib.sha256()
@@ -223,7 +329,7 @@ def build(db: str, mdir: str, fp: str, like: str, confirmed: bool) -> dict:
     # Which files it carries, kept beside it, for `delivered`.
     mesh.atomic_write(_md5s_path(mdir, fp, stamp), json.dumps(p["md5s"]))
     exact = dict(base, stamp=stamp, bytes=os.path.getsize(zp), sha256=h.hexdigest(),
-                 unpacked_bytes=unpacked, peak_bytes=need,
+                 unpacked_bytes=unpacked, peak_bytes=need, volumes=v["volumes"],
                  ratio=v["ratio"], verdict=v["verdict"], estimate=False)
     if v["verdict"] == "refuse":
         os.remove(zp)
@@ -237,9 +343,19 @@ def build(db: str, mdir: str, fp: str, like: str, confirmed: bool) -> dict:
 
 
 def start(db: str, mdir: str, fp: str, like: str, confirmed: bool) -> None:
-    """Build in the background; the page polls `status`."""
+    """Build in the background; the page polls `status`.
+
+    "Building" is written down as well as held in this process: since
+    [SPEC-WLM-040] the next bundle of a series is started by the intake,
+    when the member says it imported the last, and the console's page and
+    the member both read the file. A build this process lost -- killed
+    part-way -- would read as building for ever, so it says when it began,
+    and the page can cancel it."""
     if fp in _busy and _busy[fp].is_alive():
         return
+    prior = status(mdir, fp)
+    _write_status(mdir, fp, {"state": "building", "query": like, "started_at": mesh.now(),
+                             **({"series": prior["series"]} if prior.get("series") else {})})
 
     def run():
         try:
@@ -257,7 +373,10 @@ def confirm(mdir: str, fp: str, stamp: str) -> bool:
     s = status(mdir, fp)
     if s.get("state") != "needs-confirmation" or s.get("stamp") != stamp:
         return False
-    _write_status(mdir, fp, dict(s, state="ready", confirmed_at=mesh.now()))
+    # A yes to the first bundle of a series is a yes to the series it was
+    # judged as [SPEC-WLM-040]: the rest follow without asking again.
+    series = dict(s.get("series") or {}, confirmed=True)
+    _write_status(mdir, fp, dict(s, state="ready", confirmed_at=mesh.now(), series=series))
     return True
 
 
@@ -272,11 +391,22 @@ def offered(mdir: str, fp: str) -> dict:
     and ask again; or that there is none. "On its way" read as "none" at
     first, and the phone showed "Nothing waiting" for a bundle being built."""
     s = status(mdir, fp)
+    # [SPEC-WLM-050]: what the member holds rides on every answer, so a
+    # whole-library member knows to fetch by itself.
+    h = holds(mdir, fp)["holds"]
     if s.get("state") in ("building", "needs-confirmation"):
-        return {"state": s["state"]}
+        return {"state": s["state"], "holds": h}
     if s.get("state") != "ready":
-        return {"state": "none"}
-    return {k: s[k] for k in ("state", "stamp", "files", "bytes", "sha256", "unpacked_bytes", "peak_bytes", "query")}
+        return {"state": "none", "holds": h}
+    out = {k: s[k] for k in ("state", "stamp", "files", "bytes", "sha256", "unpacked_bytes", "query")}
+    # What importing this one bundle needs, for the member's own check: on
+    # one volume twice its unpacked size, as it always was; on two, its
+    # unpacked size on each [SPEC-WLM-030]. The hub judged the whole series.
+    out.update(peak_bytes=peak(s["unpacked_bytes"]), staging_bytes_needed=s["unpacked_bytes"],
+               music_bytes_needed=s["unpacked_bytes"], holds=h)
+    if s.get("series"):
+        out["series"] = {k: s["series"].get(k) for k in ("batch", "of", "remaining_files", "remaining_bytes")}
+    return out
 
 
 def bundle_path(mdir: str, fp: str, stamp: str) -> str | None:
@@ -287,8 +417,11 @@ def bundle_path(mdir: str, fp: str, stamp: str) -> str | None:
     return p if os.path.isfile(p) else None
 
 
-def delivered(mdir: str, fp: str, stamp: str, counts: dict) -> bool:
-    """The phone imported it: the zip goes, and what it said is kept."""
+def delivered(mdir: str, fp: str, stamp: str, counts: dict, db: str | None = None) -> bool:
+    """The phone imported it: the zip goes, and what it said is kept. If it
+    was one of a series with more to come, and the library is at hand, the
+    next is built now [SPEC-WLM-040] -- that is what lets a member be
+    filled with no one at the hub."""
     s = status(mdir, fp)
     if s.get("state") != "ready" or s.get("stamp") != stamp:
         return False
@@ -298,5 +431,10 @@ def delivered(mdir: str, fp: str, stamp: str, counts: dict) -> bool:
         mesh.atomic_write(os.path.join(_dir(mdir, fp), "delivered.json"),
                           json.dumps(sorted(sent | _read_set(os.path.join(_dir(mdir, fp), "delivered.json")))))
     _drop(mdir, fp)
-    _write_status(mdir, fp, dict(s, state="delivered", delivered_at=mesh.now(), counts=counts))
+    series = s.get("series") or {}
+    more = bool(series.get("remaining_files")) and db is not None
+    _write_status(mdir, fp, dict(s, state="delivered", delivered_at=mesh.now(), counts=counts,
+                                 series=dict(series, next=more) if series else series))
+    if more:
+        start(db, mdir, fp, series["query"], bool(series.get("confirmed")))
     return True

@@ -46,6 +46,10 @@ object MusicHome {
 
     private fun device(): File = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Lempi")
 
+    /** Whether music is placed on the card now: the choice is the card and
+     *  one is mounted. Off the card, music and staging share one partition. */
+    fun onCard(ctx: Context): Boolean = choice(ctx) == CARD && card(ctx) != null
+
     /** The folder music is placed in now. */
     fun folder(ctx: Context): File {
         val card = if (choice(ctx) == CARD) card(ctx) else null

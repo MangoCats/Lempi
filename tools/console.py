@@ -1317,6 +1317,7 @@ class Handler(BaseHTTPRequestHandler):
                                            "refuse_at": member_bundles.REFUSE_AT})
                 phones = [{"fingerprint": m["fingerprint"], "name": m["name"],
                            "storage": member_bundles.storage(mdir, m["fingerprint"]),
+                           "holds": member_bundles.holds(mdir, m["fingerprint"]),
                            "offer": member_bundles.status(mdir, m["fingerprint"])}
                           for m in meshmod.roster(mdir)["members"] if m["role"] == "phone"]
                 return self.send_json({"phones": phones, "confirm_at": member_bundles.CONFIRM_AT,
@@ -1352,7 +1353,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({
                     "initialised": True, "mesh": {k: r["mesh"][k] for k in ("name", "fingerprint")},
                     "version": r["version"],
-                    "members": [{k: m[k] for k in ("fingerprint", "name", "role", "enrolled_at")}
+                    # What the hub sends each phone [SPEC-WLM-010], beside it.
+                    "members": [dict({k: m[k] for k in ("fingerprint", "name", "role", "enrolled_at")},
+                                     **({"holds": member_bundles.holds(mdir, m["fingerprint"])["holds"]}
+                                        if m["role"] == "phone" else {}))
                                 for m in r["members"]],
                     "sessions": meshmod.sessions(mdir)})
             if p == "/api/mesh/discover":
@@ -2081,15 +2085,26 @@ class Handler(BaseHTTPRequestHandler):
                 m = meshmod.member(mdir, fp) if meshmod.initialised(mdir) else None
                 if not m or m["role"] != "phone":
                     return self.send_json({"error": "not a phone in this mesh"}, code=400)
+                if p == "/api/export/phone/holds":
+                    # [SPEC-WLM-010]: the whole library, or the phone selection,
+                    # set from the Mesh page or this one. The hub's own record of
+                    # the member; nothing is sent to it until a bundle is built.
+                    try:
+                        return self.send_json(member_bundles.set_holds(mdir, fp, str(b.get("holds") or "")))
+                    except ValueError as e:
+                        return self.send_json({"error": str(e)}, code=400)
                 q = str(b.get("q") or "").strip()
                 if p in ("/api/export/phone/plan", "/api/export/phone/build") and not q:
                     return self.send_json({"error": "type something to select by first"}, code=400)
+                # `*` is everything [SPEC-WLM-040]: what a whole-library member
+                # is filled with, as a series.
+                like = "%" if q == "*" else f"%{q}%"
                 if p == "/api/export/phone/plan":
-                    out = member_bundles.plan(STATE["path"], mdir, fp, f"%{q}%")
+                    out = member_bundles.plan(STATE["path"], mdir, fp, like)
                     out.pop("md5s")
                     return self.send_json(out)
                 if p == "/api/export/phone/build":
-                    member_bundles.start(STATE["path"], mdir, fp, f"%{q}%", b.get("confirmed") is True)
+                    member_bundles.start(STATE["path"], mdir, fp, like, b.get("confirmed") is True)
                     return self.send_json({"state": "building"})
                 if p == "/api/export/phone/confirm":
                     if member_bundles.confirm(mdir, fp, str(b.get("stamp") or "")):

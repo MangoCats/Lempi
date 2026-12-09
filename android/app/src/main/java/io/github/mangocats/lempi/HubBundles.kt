@@ -31,13 +31,51 @@ object HubBundles {
         return if (r > REFUSE_AT) "refuse" else if (r > CONFIRM_AT) "confirm" else "ok"
     }
 
+    /** A verdict on one offered bundle, the fuller side's ratio, and what it
+     *  was judged against, in words. */
+    class Judgement(val verdict: String, val ratio: Double, val words: String)
+
+    /**
+     * The phone's own check of an offered bundle, against what is free now
+     * [REQ-AND-235]. With music on the card and an offer that says what each
+     * side needs, each side is judged against its own room [SPEC-WLM-030]:
+     * staging inside, placing on the card. Otherwise one volume, the bundle's
+     * `peak_bytes` against the smaller free space, as it always was.
+     */
+    fun judge(ctx: Context, offer: JSONObject): Judgement {
+        val staging = offer.optLong("staging_bytes_needed", -1)
+        val music = offer.optLong("music_bytes_needed", -1)
+        if (MusicHome.onCard(ctx) && staging >= 0 && music >= 0) {
+            val inside = StatFs(ctx.cacheDir.path).availableBytes
+            val card = MusicHome.free(ctx)
+            val r = maxOf(staging.toDouble() / maxOf(inside, 1L), music.toDouble() / maxOf(card, 1L))
+            return Judgement(verdict(ratio = r), r, "${mb(staging)} MB staged inside, where ${mb(inside)} MB is free, " +
+                "and ${mb(music)} MB placed on the SD card, where ${mb(card)} MB is free")
+        }
+        val peak = offer.getLong("peak_bytes")
+        val free = free(ctx)
+        val r = peak.toDouble() / maxOf(free, 1L)
+        return Judgement(verdict(peak, free), r, "about ${mb(peak)} MB at its peak, of the ${mb(free)} MB free here")
+    }
+
+    private fun verdict(ratio: Double): String =
+        if (ratio > REFUSE_AT) "refuse" else if (ratio > CONFIRM_AT) "confirm" else "ok"
+
     /** Tell the hub what is free, for the Export page's check. Quietly
      *  nothing when not a member or the hub is out of reach: the Export page
-     *  shows when it last heard, and treats never as needing a yes. */
+     *  shows when it last heard, and treats never as needing a yes.
+     *  `available_bytes` is the smaller side, for a hub that knows only it;
+     *  with music on the card each side is said as well [SPEC-WLM-030]. */
     fun reportStorage(ctx: Context) {
         val client = MeshClient.forMember(ctx) ?: return
         try {
-            client.call("POST", "/member/storage", JSONObject().put("available_bytes", free(ctx)))
+            val body = JSONObject().put("available_bytes", free(ctx))
+            if (MusicHome.onCard(ctx)) {
+                body.put("music_on_card", true)
+                    .put("staging_bytes", StatFs(ctx.cacheDir.path).availableBytes)
+                    .put("music_bytes", MusicHome.free(ctx))
+            }
+            client.call("POST", "/member/storage", body)
         } catch (e: Exception) {
             android.util.Log.i("lempi", "could not tell the hub what is free: ${e.message ?: e}")
         }
