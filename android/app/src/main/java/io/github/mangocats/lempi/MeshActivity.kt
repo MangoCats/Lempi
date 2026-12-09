@@ -616,8 +616,7 @@ class MeshActivity : Activity() {
             try {
                 staging.mkdirs()
                 zip.inputStream().use { unzipBundle(it, staging) }
-                val music = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(
-                    android.os.Environment.DIRECTORY_MUSIC), "Lempi")
+                val music = MusicHome.folder(this) // [REQ-AND-212]
                 val r = io.github.mangocats.lempi.ffi.importBundle(library.path, staging.path, music.path)
                 if (r.refused.isNotEmpty()) return say("The import refused it, and nothing changed: ${r.refused.joinToString("; ")}")
                 // [SPEC-PL-109]: the files whose credits could not be corrected are

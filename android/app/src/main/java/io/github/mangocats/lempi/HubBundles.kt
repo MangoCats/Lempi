@@ -1,10 +1,8 @@
 package io.github.mangocats.lempi
 
 import android.content.Context
-import android.os.Environment
 import android.os.StatFs
 import org.json.JSONObject
-import java.io.File
 
 /**
  * Music the hub's Export page left for this phone [REQ-AND-235], and what the
@@ -22,13 +20,9 @@ object HubBundles {
     const val REFUSE_AT = 0.99
 
     /** Free space for an import: the smaller of where it is staged and where
-     *  its audio is placed. On a phone without a card they are one partition. */
-    fun free(ctx: Context): Long {
-        var music: File? = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Lempi")
-        while (music != null && !music.exists()) music = music.parentFile
-        val placed = music?.let { StatFs(it.path).availableBytes } ?: Long.MAX_VALUE
-        return minOf(StatFs(ctx.cacheDir.path).availableBytes, placed)
-    }
+     *  its audio is placed [REQ-AND-212]. On a phone without a card they are
+     *  one partition; with one, staging stays inside and the audio goes out. */
+    fun free(ctx: Context): Long = minOf(StatFs(ctx.cacheDir.path).availableBytes, MusicHome.free(ctx))
 
     /** `ok`, `confirm` or `refuse`, as the hub reckons it. */
     fun verdict(peak: Long, free: Long): String {

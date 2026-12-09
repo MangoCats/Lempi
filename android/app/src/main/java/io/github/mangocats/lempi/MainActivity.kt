@@ -2,6 +2,7 @@ package io.github.mangocats.lempi
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -168,10 +169,42 @@ class MainActivity : Activity() {
         menu.add(0, 4, 3, "Export a backup…")
         menu.add(0, 5, 4, "Send new music to Vipunen…")
         menu.add(0, 6, 5, "Mesh membership…")
+        menu.add(0, 7, 6, "Where new music goes…")
         return true
     }
 
+    /**
+     * The person's choice of where music Lempi brings in is placed
+     * [REQ-AND-212]: the SD card whenever one is mounted (the default), or
+     * this device. Music already placed stays where it is; this decides only
+     * what comes next. The dialog says what each choice means right now, so
+     * a card choice with no card in reads as such.
+     */
+    private fun chooseMusicHome() {
+        val card = MusicHome.card(this)
+        val cardLine = "The SD card, whenever one is mounted" +
+            if (card != null) " (${HubBundles.mb(android.os.StatFs(card.path).availableBytes) / 1000} GB free)"
+            else " (none is mounted now, so this device until one is)"
+        val options = arrayOf(cardLine, "This device")
+        var picked = if (MusicHome.choice(this) == MusicHome.DEVICE) 1 else 0
+        AlertDialog.Builder(this)
+            .setTitle("Where new music goes")
+            .setSingleChoiceItems(options, picked) { _, which -> picked = which }
+            .setPositiveButton("Save") { _, _ ->
+                MusicHome.choose(this, if (picked == 1) MusicHome.DEVICE else MusicHome.CARD)
+                // The hub's Export page judges fit on what this phone said is
+                // free, which is now measured somewhere else.
+                Thread({ HubBundles.reportStorage(this) }, "lempi-storage").start()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == 7) {
+            chooseMusicHome()
+            return true
+        }
         if (item.itemId == 4) {
             startActivity(Intent(this, BackupActivity::class.java))
             return true

@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
@@ -116,13 +115,16 @@ class ImportActivity : Activity() {
                 say("Unpacking…")
                 staging.mkdirs()
                 stageInto(staging)
-                val music = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Lempi")
+                // The card while one is mounted, unless the person chose this
+                // device [REQ-AND-212] -- and the screen says which.
+                val music = MusicHome.folder(this)
+                val where = MusicHome.describe(this)
                 // Before anything is placed: the audio staged is at most what
                 // placing it can need. Files the phone holds already take no
                 // room, so this can refuse a bundle that would have fitted --
                 // never the other way round.
-                need("placing its audio in Music/Lempi", bytesUnder(File(staging, "audio")), music)
-                say("Checking every file against Vipunen's record, then placing it in Music/Lempi…")
+                need("placing its audio in $where", bytesUnder(File(staging, "audio")), music)
+                say("Checking every file against Vipunen's record, then placing it in $where…")
                 val r = importBundle(File(filesDir, "library.db").path, staging.path, music.path)
                 report(r)
                 after?.invoke(r)
@@ -207,7 +209,7 @@ class ImportActivity : Activity() {
                     } ?: say("  • could not open ${r.held} for writing")
                 }
                 say("Replaced with your leave: $written. Checking them…")
-                val music = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Lempi")
+                val music = MusicHome.folder(this)
                 val again = importBundle(File(filesDir, "library.db").path, staging.path, music.path)
                 val still = again.refusedReplacements.size
                 say(if (still == 0) "Every replaced file is Vipunen's, and Lempi's record of it agrees."
