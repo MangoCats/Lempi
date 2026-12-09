@@ -71,8 +71,14 @@ class ImportActivity : Activity() {
             Intent.ACTION_SEND -> (i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { importWith(fromZip(it)) }
                 ?: say("Nothing was shared.")
             Intent.ACTION_VIEW -> i.data?.let { importWith(fromZip(it)) } ?: say("Nothing to open.")
+            // Both names a zip goes by, as the manifest's share and open
+            // filters already take: Windows calls it x-zip-compressed, and a
+            // zip downloaded from the hub keeps that name. Asking for
+            // application/zip alone greyed such a file out in the picker
+            // (Galaxy Tab A11+, 2026-12-09).
             PICK_ZIP -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip"), REQ_ZIP)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed")), REQ_ZIP)
             PICK_FOLDER -> startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_FOLDER)
             SCAN -> { title = "Music on the phone"; scan() }
             FROM_HUB -> {
