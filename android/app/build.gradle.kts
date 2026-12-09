@@ -6,6 +6,24 @@ plugins {
 // passes the commit, and a build without one says so rather than guessing.
 val lempiCommit = (project.findProperty("lempiCommit") as String?) ?: "unknown"
 
+// Android refuses an update whose versionCode is not above the installed
+// one, so a fixed 1 would let a release install once and never update
+// `[REQ-AND-420]`. android/build.sh passes the commit count; a build
+// without it is 1, as every build was before.
+val lempiVersionCode = (project.findProperty("lempiVersionCode") as String?)?.toInt() ?: 1
+
+// The release key `[REQ-AND-420]`: Lempi's identity on every device it is
+// installed on, for good -- an update signed by any other key is refused,
+// and the only way past that is an uninstall, which deletes the app's
+// databases. Never in git: the keystore is under the ignored `secrets/`,
+// and its password comes from the environment of whoever builds, never a
+// file. With no password set a release task fails rather than producing an
+// APK signed by nothing -- but with Gradle's own "Cannot query the value of
+// this provider", which names nothing, so android/build.sh checks first and
+// says what is missing. Debug builds never read it.
+val releaseKeystore = System.getenv("LEMPI_KEYSTORE") ?: "../../secrets/lempi-release.jks"
+val releasePassword: String? = System.getenv("LEMPI_KS")
+
 android {
     namespace = "io.github.mangocats.lempi"
     // 36 is the level Play requires an app to target from 2026-08-31, and the
@@ -16,11 +34,32 @@ android {
         applicationId = "io.github.mangocats.lempi"
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
+        versionCode = lempiVersionCode
         versionName = "0.1+$lempiCommit"
         // The phone is arm64 (moto g power 2021 reads arm64-v8a); the Rust
         // library is built for that ABI alone.
         ndk { abiFilters += listOf("arm64-v8a") }
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = file(releaseKeystore)
+            storeType = "PKCS12"
+            storePassword = releasePassword
+            keyAlias = "lempi"
+            // PKCS12 keeps one password for the store and its key.
+            keyPassword = releasePassword
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            // No shrinking: UniFFI's Kotlin and JNA are reached by name from
+            // native code, and R8 would need rules for each before it could
+            // be trusted not to strip them.
+            isMinifyEnabled = false
+        }
     }
 
     buildFeatures { buildConfig = true }

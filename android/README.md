@@ -35,6 +35,30 @@ stripped copy. The image's Rust is 1.90, and `Cargo.lock` holds
 `cargo-platform` at 0.3.2, since 0.3.3, which `uniffi` 0.32.2 would take,
 needs 1.91.
 
+### A release build: installs without developer mode
+
+`build.sh <sha> release` signs with the release key, `secrets/lempi-release.jks`
+(ignored by git), so the APK installs from a browser or file manager once
+that app is allowed to **Install unknown apps** `[REQ-AND-420]`. The
+password comes from the builder's environment and is passed through by name,
+never on a command line. From PowerShell:
+
+```
+$s = Read-Host "Keystore password" -AsSecureString
+$env:LEMPI_KS = [System.Net.NetworkCredential]::new('', $s).Password
+docker exec -e LEMPI_KS lempi-adb sh /w/android/build.sh <sha> release
+Remove-Item Env:LEMPI_KS
+```
+
+The APK is `app-release.apk`, under the app's Gradle release outputs. Its versionCode
+is the commit's count, so each release installs over the last.
+
+**A debug install and a release install are two publishers to Android.**
+Neither installs over the other. Moving a phone from one to the other means
+an uninstall, which deletes the app's databases, so take its pair off first.
+The key was made 2026-12-09 with the `keytool` bundled with Stirling-PDF,
+whose prompts never appear: give it `-storepass:env LEMPI_KS` instead.
+
 Run it as **one long-lived container**, not one `docker run` per command.
 Every command then shares one adb server and one connection to the phone.
 
