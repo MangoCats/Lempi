@@ -50,6 +50,25 @@ docker exec -e LEMPI_KS lempi-adb sh /w/android/build.sh <sha> release
 Remove-Item Env:LEMPI_KS
 ```
 
+Or keep the password as two shares in `secrets/` (`release-key.a`, random,
+and `release-key.b`, the password XOR-ed with it; neither alone shows it or
+its length) and let [`tools/release_key.py`](../tools/release_key.py) join
+them, check them against the keystore, and build. Once, from PowerShell's
+`Read-Host` (a program's own hidden prompt hangs on this machine, as
+keytool's did), then each release:
+
+```
+$a = Read-Host "Keystore password" -AsSecureString
+$env:LEMPI_KS = [System.Net.NetworkCredential]::new('', $a).Password
+python tools/release_key.py split --from-env
+Remove-Item Env:LEMPI_KS; Remove-Variable a
+
+python tools/release_key.py build <sha>
+```
+
+That keeps it out of a search and off the screen; anyone who can read
+`secrets/` can still join the shares.
+
 The APK is `app-release.apk`, under the app's Gradle release outputs. Its versionCode
 is the commit's count, so each release installs over the last.
 
