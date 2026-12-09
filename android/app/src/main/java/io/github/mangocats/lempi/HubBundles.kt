@@ -70,6 +70,10 @@ object HubBundles {
         val client = MeshClient.forMember(ctx) ?: return
         try {
             val body = JSONObject().put("available_bytes", free(ctx))
+                // Which build this is [SPEC-WLM-080]: the hub shows it, and
+                // logs a change, so an update is seen from the hub.
+                .put("app_version", BuildConfig.VERSION_NAME)
+                .put("app_version_code", BuildConfig.VERSION_CODE)
             if (MusicHome.onCard(ctx)) {
                 body.put("music_on_card", true)
                     .put("staging_bytes", StatFs(ctx.cacheDir.path).availableBytes)

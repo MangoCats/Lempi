@@ -591,7 +591,13 @@ class MemberHandler(BaseHTTPRequestHandler):
             # What the member has free [REQ-AND-235], for the Export page's
             # check before it builds anything for it.
             b = json.loads(self.rfile.read(n) or b"{}") if 0 < n <= 64_000 else {}
-            return self.reply(200, member_bundles.report_storage(mdir, m["fingerprint"], b))
+            s = member_bundles.report_storage(mdir, m["fingerprint"], b)
+            # A new build, said once, when it is first heard [SPEC-WLM-080].
+            if s.get("app_version") and s.get("version_since") == s.get("reported_at"):
+                was = f", was {s['previous_version']}" if s.get("previous_version") else ""
+                say(f"intake: {m['name'] or meshmod.show_fp(m['fingerprint'], True)} runs Lempi "
+                    f"{s['app_version']} ({s['app_version_code']}){was}")
+            return self.reply(200, s)
         mbi = re.fullmatch(r"/member/bundle/([0-9TZ]+-[0-9a-f]{6})/imported", self.path)
         if mbi:
             b = json.loads(self.rfile.read(n) or b"{}") if 0 < n <= 4_000_000 else {}

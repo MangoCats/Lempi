@@ -184,21 +184,27 @@ class HubFetchJob : JobService() {
          * The rest of a series in one user-initiated transfer [SPEC-WLM-070],
          * from a screen the person can see -- Android refuses it otherwise.
          * Unmetered network only: Android allows no charging requirement on
-         * this kind of job, so [BATTERY_FLOOR] stands in for one. False below
-         * Android 14, or when Android would not take it; the caller then
-         * falls back to the short jobs.
+         * this kind of job, so [BATTERY_FLOOR] stands in for one.
+         *
+         * Null when it is scheduled; otherwise why not, in words, for the
+         * screen to show -- below Android 14, Android's refusal, or the
+         * exception it threw. Until 2026-12-09 the reason went only to the
+         * system log, which a release build's cannot be read from, and a
+         * refused transfer on the tablet could not be told from one running.
          */
-        fun transfer(ctx: Context): Boolean {
-            if (Build.VERSION.SDK_INT < 34) return false
-            val js = ctx.getSystemService(JobScheduler::class.java) ?: return false
+        fun transfer(ctx: Context): String? {
+            if (Build.VERSION.SDK_INT < 34) return "this is Android ${Build.VERSION.RELEASE}; a transfer needs 14"
+            val js = ctx.getSystemService(JobScheduler::class.java) ?: return "no job scheduler"
             return try {
-                js.schedule(JobInfo.Builder(TRANSFER, ComponentName(ctx, HubFetchJob::class.java))
+                val r = js.schedule(JobInfo.Builder(TRANSFER, ComponentName(ctx, HubFetchJob::class.java))
                     .setUserInitiated(true)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
-                    .build()) == JobScheduler.RESULT_SUCCESS
+                    .build())
+                if (r == JobScheduler.RESULT_SUCCESS) null
+                else "Android declined it (result $r), as it does when Lempi is not on screen"
             } catch (e: Exception) {
                 Log.w(TAG, "the transfer could not be started: ${e.message}")
-                false
+                "${e.javaClass.simpleName}: ${e.message}"
             }
         }
 
@@ -269,10 +275,17 @@ class HubFetchJob : JobService() {
             return b.build()
         }
 
+        /** Always sent. Android drops it where notifications are not allowed,
+         *  and a check of our own here dropped the transfer's progress too:
+         *  Android showed the transfer's required notification -- its icon --
+         *  while every update to it was skipped (2026-12-09). */
         private fun show(ctx: Context, n: android.app.Notification) {
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-            if (!nm.areNotificationsEnabled()) return
-            nm.notify(NOTE, n)
+            try {
+                nm.notify(NOTE, n)
+            } catch (e: SecurityException) {
+                Log.i(TAG, "notification not shown: ${e.message}")
+            }
         }
     }
 }

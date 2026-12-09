@@ -80,7 +80,20 @@ pub fn granted(secret: &str, headers: &HeaderMap, query: Option<&str>) -> Grant 
     Grant::Denied
 }
 
+/// The one request answered without the key `[REQ-AND-162]`: reading
+/// `/build`, the commit the player was built from. It names a build and
+/// nothing else -- no library, no listener, no control -- and it is what lets
+/// a person, or Termux on the same device, say which build is installed
+/// without opening the app (the maintainer, 2026-12-09, after an update to
+/// the tablet could not be confirmed from outside). Exact path, read only.
+pub fn open_without_key(method: &axum::http::Method, path: &str) -> bool {
+    path == "/build" && (method == axum::http::Method::GET || method == axum::http::Method::HEAD)
+}
+
 async fn require(State(secret): State<Arc<str>>, req: Request, next: Next) -> Response {
+    if open_without_key(req.method(), req.uri().path()) {
+        return next.run(req).await;
+    }
     match granted(&secret, req.headers(), req.uri().query()) {
         Grant::Denied => (StatusCode::FORBIDDEN, "this server needs the app's launch key").into_response(),
         Grant::Query => {
@@ -232,5 +245,38 @@ mod tests {
         assert_eq!(granted(S, &headers(&[(HEADER, "0123")]), None), Grant::Denied, "a prefix is not the key");
         assert_eq!(granted(S, &headers(&[("cookie", &format!("other={S}"))]), None), Grant::Denied,
                    "the right value under another name");
+    }
+
+    #[test]
+    fn only_reading_the_build_needs_no_key() {
+        use axum::http::Method;
+        assert!(open_without_key(&Method::GET, "/build"));
+        assert!(open_without_key(&Method::HEAD, "/build"));
+        assert!(!open_without_key(&Method::POST, "/build"), "reading only");
+        for p in ["/build/", "/buildx", "/", "/ws", "/snapshot", "/library/reload", "/build/../snapshot"] {
+            assert!(!open_without_key(&Method::GET, p), "{p} still needs the key");
+        }
+    }
+
+    /// Through the real middleware: `/build` answers with no key, and a
+    /// route beside it is still refused.
+    #[tokio::test]
+    async fn the_guard_lets_build_through_and_nothing_else() {
+        use axum::routing::get;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let app = guard(Router::new().route("/build", get(|| async { "stamp" })).route("/state", get(|| async { "s" })), Some(S));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(l, app).await });
+        let status = |path: &'static str| async move {
+            let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+            s.write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").as_bytes())
+                .await.unwrap();
+            let mut buf = Vec::new();
+            s.read_to_end(&mut buf).await.unwrap();
+            String::from_utf8_lossy(&buf).lines().next().unwrap_or("").to_string()
+        };
+        assert!(status("/build").await.contains("200"), "the build answers with no key");
+        assert!(status("/state").await.contains("403"), "a route beside it is still refused");
     }
 }

@@ -56,6 +56,14 @@ object HubFetch {
     @Volatile var fetching: String? = null
         private set
 
+    /** The bundle under way, as it downloads, and what step it is at -- read
+     *  by the Mesh screen every five seconds [SPEC-WLM-075], so progress is seen
+     *  whether or not Android shows Lempi's notifications. Null when none. */
+    @Volatile var live: Progress? = null
+        private set
+    @Volatile var phase: String? = null
+        private set
+
     /** Take it for `what`, or false if a fetch is under way. Release with
      *  [end], on the same thread. */
     fun begin(what: String): Boolean {
@@ -67,6 +75,8 @@ object HubFetch {
     fun end() {
         if (!lock.isHeldByCurrentThread) return
         fetching = null
+        live = null
+        phase = null
         lock.unlock()
     }
 
@@ -132,6 +142,8 @@ object HubFetch {
             val md = java.security.MessageDigest.getInstance("SHA-256")
             val total = o.optLong("bytes")
             val began = android.os.SystemClock.elapsedRealtime()
+            phase = "downloading"
+            live = Progress(0, total, o, 0.0)
             val files = client.stream("/member/bundle/$stamp.zip") { raw ->
                 // Counted as it arrives, told at most twice a second [SPEC-WLM-070].
                 val input = object : java.io.FilterInputStream(raw) {
@@ -143,7 +155,9 @@ object HubFetch {
                             val now = android.os.SystemClock.elapsedRealtime()
                             if (now - told >= 500) {
                                 told = now
-                                progress(Progress(sent, total, o, sent * 1000.0 / maxOf(now - began, 1L)))
+                                val p = Progress(sent, total, o, sent * 1000.0 / maxOf(now - began, 1L))
+                                live = p
+                                progress(p)
                             }
                         }
                         return n
@@ -167,6 +181,7 @@ object HubFetch {
             val music = MusicHome.folder(ctx)
             val where = MusicHome.describe(ctx)
             need("placing its audio in $where", File(staging, "audio").walkTopDown().filter { it.isFile }.sumOf { it.length() }, music)
+            phase = "checking $files file(s) and placing them in $where"
             say("Checking $files file(s) and placing them in $where…")
             val r = importBundle(File(ctx.filesDir, "library.db").path, staging.path, music.path)
             if (r.refused.isNotEmpty()) {

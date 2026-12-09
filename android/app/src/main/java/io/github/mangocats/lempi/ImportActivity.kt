@@ -402,11 +402,14 @@ class ImportActivity : Activity() {
                 // A transfer on Android 14 and later [SPEC-WLM-070], if this
                 // screen is still in view for Android to allow it; the short
                 // jobs otherwise.
-                if (HubFetchJob.transfer(applicationContext)) {
-                    say("The rest of the series follows by itself, as a transfer; its progress is in the notification.")
+                val refused = HubFetchJob.transfer(applicationContext)
+                if (refused == null) {
+                    say("The rest of the series follows by itself, as a transfer; its progress is on the Mesh screen " +
+                        "and in the notification.")
                 } else {
                     HubFetchJob.soon(applicationContext)
-                    say("The rest of the series follows by itself, on Wi-Fi while charging.")
+                    say("The rest of the series follows by itself, on Wi-Fi while charging " +
+                        "(not as a transfer: $refused).")
                 }
             }
         } catch (e: Exception) {

@@ -45,6 +45,8 @@ Unplugged headphones pause it too; untested, because Android lets only the syste
 
 **`[REQ-AND-160]` That server is reachable only from the app.** It binds to the loopback address alone, and every HTTP and WebSocket request must carry a secret made anew at each launch; a request without it is refused `[GDE-APP-090]`.
 
+**`[REQ-AND-162]` One read needs no secret: `GET /build`**, the commit the player was built from, as every host reports it. *Asked for by the maintainer 2026-12-09*, when an update to the tablet could not be confirmed from outside the app. Termux on the same device, or anything else there, may read it. It names a build and nothing else: no library, no listener, no control. It is the exact path, `GET` or `HEAD` only (`access::open_without_key`), and a test refuses the routes beside it. The hub also hears a member's build over the members' channel `[SPEC-WLM-080]`.
+
 **`[REQ-AND-170]` Controls the phone cannot honour are not shown** — power, Wi-Fi, speakers, LED, radios and following — declared absent in the snapshot's capabilities, as on any host that lacks them `[GDE-HST-360]`.
 
 **`[REQ-AND-180]` The phone neither leads nor follows an echo fleet** in the first release `[GDE-APP-120]`: echo rests on a clock disciplined to one LAN reference `[GDE-ECHO-300]`, which a phone cannot promise.

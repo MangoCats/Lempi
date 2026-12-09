@@ -1358,7 +1358,10 @@ class Handler(BaseHTTPRequestHandler):
                     "version": r["version"],
                     # What the hub sends each phone [SPEC-WLM-010], beside it.
                     "members": [dict({k: m[k] for k in ("fingerprint", "name", "role", "enrolled_at")},
-                                     **({"holds": member_bundles.holds(mdir, m["fingerprint"])["holds"]}
+                                     **({"holds": member_bundles.holds(mdir, m["fingerprint"])["holds"],
+                                         # The build it last said it runs [SPEC-WLM-080].
+                                         "runs": {k: (member_bundles.storage(mdir, m["fingerprint"]) or {}).get(k)
+                                                  for k in ("app_version", "app_version_code", "version_since")}}
                                         if m["role"] == "phone" else {}))
                                 for m in r["members"]],
                     "sessions": meshmod.sessions(mdir)})

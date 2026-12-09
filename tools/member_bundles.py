@@ -139,6 +139,14 @@ def report_storage(mdir: str, fp: str, body: dict) -> dict:
     if body.get("music_on_card"):
         s.update(music_on_card=True, staging_bytes=int(body.get("staging_bytes") or 0),
                  music_bytes=int(body.get("music_bytes") or 0))
+    # [SPEC-WLM-080]: the build it runs, and since when -- kept across reports
+    # that do not change it, so the page can say when an update arrived.
+    if body.get("app_version"):
+        prior = storage(mdir, fp) or {}
+        s.update(app_version=str(body["app_version"])[:80], app_version_code=int(body.get("app_version_code") or 0))
+        same = prior.get("app_version") == s["app_version"]
+        s["version_since"] = prior.get("version_since") if same and prior.get("version_since") else s["reported_at"]
+        s["previous_version"] = prior.get("previous_version") if same else prior.get("app_version")
     os.makedirs(mesh.member_dir(mdir, fp), exist_ok=True)
     mesh.atomic_write(os.path.join(mesh.member_dir(mdir, fp), "storage.json"), json.dumps(s))
     return s

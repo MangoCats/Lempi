@@ -287,7 +287,10 @@ document.getElementById('run-diff').onclick = async () => {
           load();
         };
       }
-      return S.el('tr', {}, S.el('td', { text: shown[i] + where, title: full(m.fingerprint) }),
+      // [SPEC-WLM-080]: the build a phone or tablet last said it runs.
+      const runs = m.runs && m.runs.app_version
+        ? ` · runs ${m.runs.app_version} (${m.runs.app_version_code}) since ${m.runs.version_since}` : '';
+      return S.el('tr', {}, S.el('td', { text: shown[i] + where + runs, title: full(m.fingerprint) }),
         S.el('td', { text: m.role }), S.el('td', { text: m.enrolled_at }), S.el('td', {}, holds), S.el('td', {}, rm));
     }));
     const live = d.sessions.filter(s => s.state === 'started' || s.state === 'comparing');

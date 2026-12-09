@@ -237,6 +237,19 @@ def whole_library(db: str, mdir: str) -> None:
     mb.report_storage(mdir, fp, {"available_bytes": 10_000_000, "music_on_card": True,
                                  "staging_bytes": 10_000_000, "music_bytes": 10_000_000})
 
+    # [SPEC-WLM-080]: the build a member runs, and since when.
+    a = mb.report_storage(mdir, fp, {"available_bytes": 1, "app_version": "0.1+aaaaaaa", "app_version_code": 700})
+    b = mb.report_storage(mdir, fp, {"available_bytes": 1, "app_version": "0.1+aaaaaaa", "app_version_code": 700})
+    check(a["version_since"] == a["reported_at"] and b["version_since"] == a["version_since"]
+          and not b.get("previous_version"),
+          "a build reported again keeps the time it was first heard")
+    c = mb.report_storage(mdir, fp, {"available_bytes": 1, "app_version": "0.1+bbbbbbb", "app_version_code": 701})
+    check(c["app_version_code"] == 701 and c["version_since"] == c["reported_at"]
+          and c["previous_version"] == "0.1+aaaaaaa",
+          "a new build is heard as new, with the one it replaced")
+    mb.report_storage(mdir, fp, {"available_bytes": 10_000_000, "music_on_card": True,
+                                 "staging_bytes": 10_000_000, "music_bytes": 10_000_000})
+
     # [SPEC-WLM-040]: a series. Batches of 5,000 bytes make Alpha and Beta two.
     saved, mb.BATCH_BYTES = mb.BATCH_BYTES, 5000
     try:

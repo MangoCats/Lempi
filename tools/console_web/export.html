@@ -134,12 +134,14 @@
     const whole = p.holds && p.holds.holds === 'library';
     $('ph-holds').value = whole ? 'library' : 'phone';
     const st = p.storage;
-    $('ph-free').textContent = st
+    // [SPEC-WLM-080]: which build the device last said it runs.
+    const runs = st && st.app_version ? ` It runs Lempi ${st.app_version} (${st.app_version_code}), since ${st.version_since}.` : '';
+    $('ph-free').textContent = (st
       ? (st.music_on_card
         ? `${p.name} said ${mb(st.staging_bytes)} free inside and ${mb(st.music_bytes)} on the card its music goes to, at ${st.reported_at}.`
         : `${p.name} said ${mb(st.available_bytes)} free, at ${st.reported_at}.`)
       : `${p.name} has not said what it has free: it does when Lempi starts or its Mesh screen opens. ` +
-        'Until then a bundle needs your yes.';
+        'Until then a bundle needs your yes.') + runs;
     const o = p.offer || {};
     const box = $('ph-offer');
     const s = o.series || {};

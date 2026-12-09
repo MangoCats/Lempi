@@ -86,6 +86,18 @@ So a bundle brings the files, and Lempi writes them itself.
 - **Once at a time.** A tap while one runs is told so, and nothing new is scheduled: a second schedule under its ID would stop the first. The Mesh screen hides Fetch while it runs.
 - **Older Android.** On 11 to 13, as the Moto G is, or if Android declines the transfer, the bundle is fetched as before and the short jobs follow.
 
+**`[SPEC-WLM-075]` The Mesh screen shows the bundle under way, redrawn every five seconds, whatever Android does with notifications** (the maintainer, 2026-12-09; every second at first, then every five at the maintainer's word). On the tablet the transfer's icon showed in the status bar and nothing more. Its updates were skipped by a check of Lempi's own, `areNotificationsEnabled`, made before each one.
+- **The line.** *Bundle 13 of 137 — 321 of 498 MB (64%), 2.9 MB/s. After it: 6,591 file(s), 59.2 GB still to come.* While it checks and places, the line says so. Between bundles it says the transfer is running and the next is being built.
+- **The source.** It is read from `HubFetch.live` and `HubFetch.phase`, which the fetch sets as bytes arrive and clears at its end. It is the same count the notification shows, with no second source to disagree.
+- **The notification.** It is now always sent; Android drops it where notifications are not allowed. The transfer is scheduled before the permission dialog, never after, since the dialog on top may be what Android judges. A refused transfer shows Android's reason on screen, where it was only logged before, and a release build's log cannot be read.
+
+**`[SPEC-WLM-080]` A member says which build it runs, and the hub shows it** (the maintainer, 2026-12-09), when an update to the tablet could not be confirmed from outside the app.
+- **Reported.** Every storage report `[SPEC-WLM-030]` carries `app_version` (`0.1+98164e5`) and `app_version_code` (728).
+- **Kept.** The hub keeps them with the member's storage record, with `version_since`, the time it first heard that build, and `previous_version`.
+- **Logged once.** The intake logs a new build when it is first heard: *SM-X230 runs Lempi 0.1+98164e5 (728), was 0.1+5bbd95f*.
+- **Shown.** On the Mesh page, beside the member, and on the Export page, beside its free space. The app's own Mesh screen shows it under the fingerprint.
+- **On the device itself,** `GET /build` answers without the launch key `[REQ-AND-162]`.
+
 **`[SPEC-WLM-060]` The Export page shows a send under way, and the series as a whole** (the maintainer, 2026-12-09). Until then a ready bundle read "waiting for it to fetch" through a five-minute download, which is just what a member that never came looks like.
 
 - **The record.** The intake writes `bundles/transfer.json` as it sends a bundle (`member_bundles.Sending`): bytes sent of the total, when it began, and the last write. It writes at most once a second, and once more at the end as `sent` or `cut-off`. A file is needed because the console is another process.
@@ -101,7 +113,7 @@ So a bundle brings the files, and Lempi writes them itself.
 
 Still owed: a bundle fetched by the job itself, with no one at the screen, and whether 500 MB bundles keep inside its window.
 
-**`[SPEC-WLM-910]` Progress is shown only partly** (the maintainer, 2026-12-09, watching a blank tablet during the series). Built with `[SPEC-WLM-070]`: the permission asked at the tap, and a transfer's progress notification. Still wanted:
+**`[SPEC-WLM-910]` Progress is shown, but not everywhere** (the maintainer, 2026-12-09, watching a blank tablet during the series). Built with `[SPEC-WLM-070]`: the permission asked at the tap, and a transfer's progress notification. Still wanted:
 - **The short jobs' notification** on Android 11 to 13, where the permission is still never asked for.
-- **The Mesh screen**, live while open: the series' files and GB, how much is here, and the bundle under way.
+- **The Mesh screen**, shown since `[SPEC-WLM-075]`, still does not show how much of the series is already here.
 - **The import screen** for a tapped fetch: download progress between "Fetching…" and the result. It is silent for about 5 min for 1 GB.

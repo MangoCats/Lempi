@@ -44,6 +44,44 @@ class MeshActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("mesh", MODE_PRIVATE) }
     /** What the hub left for this phone [REQ-AND-235], and the way to take it. */
     private var bundleLine: TextView? = null
+
+    /** The bundle under way, redrawn every five seconds while this screen is open
+     *  [SPEC-WLM-075]: what is downloading, how far, how fast, and what the
+     *  series has still to come. From [HubFetch.live], not the notification,
+     *  so it is seen whatever Android does with Lempi's notifications. */
+    private var liveLine: TextView? = null
+    private val tick: Runnable = object : Runnable {
+        override fun run() {
+            drawLive()
+            // Every 5 s, the maintainer's choice: often enough to see a
+            // bundle move, rarely enough not to busy the screen.
+            if (shown) main.postDelayed(this, 5_000)
+        }
+    }
+
+    private fun drawLive() {
+        val line = liveLine ?: return
+        val p = HubFetch.live
+        val phase = HubFetch.phase
+        val transferring = HubFetchJob.transferring(applicationContext)
+        if (p == null && phase == null && !transferring) {
+            line.visibility = View.GONE
+            return
+        }
+        line.visibility = View.VISIBLE
+        if (p == null) {
+            line.text = "Transfer running: between bundles — the hub is building the next, or it is about to be asked for."
+            return
+        }
+        val s = p.offer.optJSONObject("series")
+        val which = if (s != null && s.optInt("of") > 1) "Bundle ${s.optInt("batch")} of ${s.optInt("of")}" else "Bundle"
+        val pct = if (p.total > 0) 100 * p.sent / p.total else 0
+        val now = if (phase != null && phase != "downloading") phase.replaceFirstChar { it.uppercase() } + "…"
+            else "${HubBundles.mb(p.sent)} of ${HubBundles.mb(p.total)} MB ($pct%), ${"%.1f".format(p.bytesPerSecond / 1e6)} MB/s"
+        val after = s?.let { "\nAfter it: ${it.optInt("remaining_files")} file(s), " +
+            "${"%.1f".format(it.optLong("remaining_bytes") / 1e9)} GB still to come." } ?: ""
+        line.text = "$which — $now$after"
+    }
     private var fetchBundle: Button? = null
     /** Music the hub no longer sends, held here [SPEC-PHF-060], and the way to remove it. */
     private var withheldLine: TextView? = null
@@ -80,12 +118,14 @@ class MeshActivity : Activity() {
     override fun onStart() {
         super.onStart()
         shown = true
+        main.post(tick)
     }
 
     override fun onStop() {
         super.onStop()
         shown = false
         main.removeCallbacks(lookAgain)
+        main.removeCallbacks(tick)
     }
 
     private fun showOffer() {
@@ -223,17 +263,21 @@ class MeshActivity : Activity() {
         // that fits without a yes; one that needs a yes is asked below, as before.
         if (o.optString("holds") == "library" && j.verdict == "ok" && android.os.Build.VERSION.SDK_INT >= 34) {
             if (HubFetchJob.transferring(applicationContext)) {
-                return say("A transfer is running already; its progress is in the notification.")
+                return say("A transfer is running already; its progress is below, and in the notification.")
             }
+            // Scheduled first, while this screen is unmistakably in view; the
+            // permission dialog comes after. Asked the other way round, the
+            // dialog may be what Android sees on top (2026-12-09).
+            val refused = HubFetchJob.transfer(applicationContext)
             askToNotify()
-            if (HubFetchJob.transfer(applicationContext)) {
-                say("Fetching the rest of the series in the background, bundle after bundle; its progress is in " +
-                    "the notification. It stops if Wi-Fi goes, or if the battery is below 25% and not charging.")
+            if (refused == null) {
+                say("Fetching the rest of the series in the background, bundle after bundle; its progress is below, " +
+                    "and in the notification. It stops if Wi-Fi goes, or if the battery is below 25% and not charging.")
                 fetchBundle?.visibility = View.GONE
                 main.postDelayed(lookAgain, 5_000)
                 return
             }
-            say("Android would not start a transfer, so this one bundle is fetched instead.")
+            say("A transfer could not be started ($refused), so this one bundle is fetched instead.")
         }
         val go = {
             startActivity(android.content.Intent(this, ImportActivity::class.java)
@@ -290,6 +334,9 @@ class MeshActivity : Activity() {
         }
         col.addView(name)
         col.addView(text("fingerprint  ${NodeIdentity.show(fp)}", 13f))
+        // Which build this is, on the device itself [SPEC-WLM-080]; the hub
+        // hears the same with every storage report.
+        col.addView(text("Lempi ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", 13f))
         if (prefs.getString("roster", null) == null) drawJoin(name) else drawMember(name)
         col.addView(log)
     }
@@ -552,6 +599,7 @@ class MeshActivity : Activity() {
             "only what changed since it last took them.", 13f))
         col.addView(text("\nMusic from the hub", 16f))
         bundleLine = text("Asking the hub…", 13f).also { col.addView(it) }
+        liveLine = text("", 14f).apply { visibility = View.GONE }.also { col.addView(it) }
         fetchBundle = Button(this).apply { text = "Fetch and import"; visibility = View.GONE }.also { col.addView(it) }
         col.addView(Button(this).apply {
             text = "Look again"
