@@ -2,7 +2,7 @@
 
 **Design Specification — Tier 2 · written and built 2026-12-09**
 
-A phone or tablet in the mesh holds either the phone selection or the whole library. The hub keeps that choice per member. A whole-library member is sent every file, in a series of bundles of at most 1 GB, and fetches them by itself on Wi-Fi while charging. Filling it is the hub building a series and someone walking away.
+A phone or tablet in the mesh holds either the phone selection or the whole library. The hub keeps that choice per member. A whole-library member is sent every file, in a series of bundles of at most 500 MB, and fetches them by itself on Wi-Fi while charging. Filling it is the hub building a series and someone walking away.
 
 > **Related:** [REQ007](REQ007-android.md) `[REQ-AND-235]` (a bundle left for a phone) `[REQ-AND-212]` (music on the card) · [SPEC087](SPEC087-phone-files.md) `[SPEC-PHF-030]` (the phone selection) · [SPEC049](SPEC049-mesh-membership-and-trust.md) (members)
 
@@ -44,15 +44,15 @@ So a bundle brings the files, and Lempi writes them itself.
 
 ## 4. A series
 
-**`[SPEC-WLM-040]` More than `BATCH_BYTES` (1 GB) of audio goes as a series, each bundle built when the one before it is imported.**
+**`[SPEC-WLM-040]` More than `BATCH_BYTES` (500 MB) of audio goes as a series, each bundle built when the one before it is imported.**
 
-- **A batch.** The first 1 GB of what remains, in path order. A file larger than that goes alone.
+- **A batch.** The first 500 MB of what remains, in path order. A file larger than that goes alone.
 - **Its status.** `series` records the query, the bundle's number, the estimated count, the confirmation, and what remains after it.
 - **The next.** When the member says it imported a bundle, the intake marks the series `next` and builds the next bundle then (`delivered(..., db)`). That is what lets a series run with no one at the hub. "Building" is written to the status file as well as held in a thread, since the intake and the console are two processes.
 - **A yes.** A yes to the first bundle, or "build it anyway", is kept as `series.confirmed`. The rest follow without asking again. A bundle the check refuses still stops the series.
 - **Everything.** `*` on the Export page selects the whole library.
 - **Cancel.** It ends the series, and is offered while building too: a build whose process died would otherwise read as building for ever.
-- **Why 1 GB.** One bundle must be fetched, checked and placed within Android's ten-minute window for a job, on home Wi-Fi, with room to spare `[SPEC-WLM-050]`. It also means a dropped connection costs one bundle, not the whole library.
+- **Why 500 MB.** One bundle must be fetched, checked and placed within Android's ten-minute window for a job, on home Wi-Fi, with room to spare `[SPEC-WLM-050]`. It also means a dropped connection costs one bundle, not the whole library. It was 1 GB at first. *Measured 2026-12-09* on the tablet: the first bundle, 976 MB and 86 files, took 6.5 min from request to the hub being told, about 5 min of download at about 3 MB/s and 1.5 min to check and place. That left 3.5 min of the window, so the size was halved, and two now fit a run.
 
 ## 5. Fetching by itself
 
@@ -60,7 +60,7 @@ So a bundle brings the files, and Lempi writes them itself.
 
 - **The jobs.** `HubFetchJob`, run by Android's own scheduler, so it needs no Lempi service running and is kept across a restart (`setPersisted`, hence `RECEIVE_BOOT_COMPLETED`).
   - **An hourly look**, scheduled at every start of the player, on opening the Mesh screen, and on joining.
-  - **A follow-up 30 s later** when a series has more to come.
+  - **A follow-up 30 s later** when a series has more to come: after a bundle the job fetched, and after one tapped on the Mesh screen. The tapped kind scheduled none at first, so the tablet's second bundle waited for the hourly look (2026-12-09). One tap now starts the rest of the series.
 - **Steps.** `HubFetch.once` takes the Mesh screen's steps, with no screen. It reports what is free, asks the hub, and checks the room. It unpacks the zip as it arrives, hashing it on the way, and imports nothing unless the hash is the one offered. It imports into `MusicHome.folder` `[REQ-AND-212]`, tells the hub, and asks the player to rebuild its choices.
 - **Only `library`.** For a member that holds the phone selection, the look is one question to the hub and a fresh storage report. Nothing is fetched, and the Mesh screen is the way, as before.
 - **Only what fits without a yes.** A bundle the member's own check puts above 80% is left for a person on the Mesh screen. So is one waiting for a yes at the hub.
@@ -70,8 +70,9 @@ So a bundle brings the files, and Lempi writes them itself.
 
 ## 6. Open
 
-**`[SPEC-WLM-900]` Measured on no device yet.** Built and checked 2026-12-09:
+**`[SPEC-WLM-900]` An unattended fetch is not yet measured.** Built and checked 2026-12-09:
 - `test_member_bundles.py`: the choice, the filter, both fit rules, and a two-bundle series that builds its second by itself.
 - The Kotlin compiles, and the release lint passes.
+- On the tablet: the series planned as 68 bundles of 1 GB, at 13% of the card. The first, tapped, imported 86 files and 37 covers. The hub built the second on the tablet's word, in seconds.
 
-The first series to the tablet is the measurement still owed: the time per bundle on its Wi-Fi, and whether one finishes inside a job's window.
+Still owed: a bundle fetched by the job itself, with no one at the screen, and whether 500 MB bundles keep inside its window.

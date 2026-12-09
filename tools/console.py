@@ -1314,14 +1314,16 @@ class Handler(BaseHTTPRequestHandler):
                 mdir = meshmod.mesh_dir(STATE["library"] or STATE["path"])
                 if not meshmod.initialised(mdir):
                     return self.send_json({"phones": [], "confirm_at": member_bundles.CONFIRM_AT,
-                                           "refuse_at": member_bundles.REFUSE_AT})
+                                           "refuse_at": member_bundles.REFUSE_AT,
+                                           "batch_bytes": member_bundles.BATCH_BYTES})
                 phones = [{"fingerprint": m["fingerprint"], "name": m["name"],
                            "storage": member_bundles.storage(mdir, m["fingerprint"]),
                            "holds": member_bundles.holds(mdir, m["fingerprint"]),
                            "offer": member_bundles.status(mdir, m["fingerprint"])}
                           for m in meshmod.roster(mdir)["members"] if m["role"] == "phone"]
                 return self.send_json({"phones": phones, "confirm_at": member_bundles.CONFIRM_AT,
-                                       "refuse_at": member_bundles.REFUSE_AT})
+                                       "refuse_at": member_bundles.REFUSE_AT,
+                                           "batch_bytes": member_bundles.BATCH_BYTES})
             if p == "/api/programmes":
                 # [SPEC-PGM-440]: the hub's library of programmes, which node
                 # runs which, and the programme the hub's own player runs now,

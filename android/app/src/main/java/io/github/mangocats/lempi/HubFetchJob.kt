@@ -29,7 +29,7 @@ import androidx.core.app.NotificationCompat
  *
  * A run fetches bundles one after another while it has time: Android stops
  * a job after about ten minutes, so no new bundle is begun after [BEGIN_BY].
- * A bundle is at most 1 GB of audio for that reason (`BATCH_BYTES`). One
+ * A bundle is at most 500 MB of audio for that reason (`BATCH_BYTES`). One
  * stopped part-way is fetched whole again next time; the staging goes.
  *
  * What it did is kept ([lastLine]) and shown on the Mesh screen, and said

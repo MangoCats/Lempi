@@ -57,8 +57,10 @@ REFUSE_AT = 0.99
 # [SPEC-WLM-040]: the most audio one bundle of a series carries. Sized so a
 # tablet fetching on its own inside Android's ten-minute job window can
 # fetch, check and place one with room to spare on home Wi-Fi; a file larger
-# than this goes alone.
-BATCH_BYTES = 1_000_000_000
+# than this goes alone. 1 GB at first; the tablet's first bundle, 976 MB,
+# took 6.5 min at about 3 MB/s (2026-12-09), leaving 3.5 min of the window,
+# so halved: two to a run, each with twice the margin.
+BATCH_BYTES = 500_000_000
 
 # [SPEC-WLM-010]: what a member holds. The phone selection is the default.
 PHONE = "phone"

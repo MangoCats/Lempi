@@ -383,6 +383,14 @@ class ImportActivity : Activity() {
                 .put("covers", r.covers.toLong())
             val (s, o) = client.call("POST", "/member/bundle/$stamp/imported", counts)
             say(if (s == 200) "The hub has been told; it lets the bundle go." else "The hub did not take the word: $s ${o.optString("error")}")
+            // [SPEC-WLM-050]: the hub builds the next of the series on that
+            // word; the follow-up job fetches it, so one tap starts the rest.
+            // Until 2026-12-09 only a bundle the job fetched did, and after a
+            // tapped first bundle the second waited for the hourly look.
+            if (s == 200 && intent.getBooleanExtra(EXTRA_SERIES_FOLLOWS, false)) {
+                HubFetchJob.soon(applicationContext)
+                say("The rest of the series follows by itself, on Wi-Fi while charging.")
+            }
         } catch (e: Exception) {
             say("Imported, but the hub could not be told (${e.message ?: e}); it offers the bundle again until it is.")
         }
@@ -451,6 +459,8 @@ class ImportActivity : Activity() {
         const val EXTRA_STAMP = "stamp"
         const val EXTRA_UNPACKED = "unpacked"
         const val EXTRA_SHA256 = "sha256"
+        /** More of a whole-library series follows this bundle [SPEC-WLM-050]. */
+        const val EXTRA_SERIES_FOLLOWS = "series_follows"
         private const val REQ_ZIP = 1
         private const val REQ_FOLDER = 2
         private const val REQ_WRITE = 3

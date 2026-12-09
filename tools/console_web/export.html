@@ -70,7 +70,7 @@
     <a href="/phone">phone</a> page <code style="font:12px var(--mono)">[SPEC-PHF-030]</code>;
     the <em>whole library</em> sends everything, and the device fetches by itself, on Wi-Fi while charging
     <code style="font:12px var(--mono)">[SPEC-WLM-050]</code> — others fetch from Lempi's <em>Mesh membership…</em> screen.
-    More than 1 GB of audio goes as a series of bundles, each built when the last is imported
+    More than <span id="ph-batch">500 MB</span> of audio goes as a series of bundles, each built when the last is imported
     <code style="font:12px var(--mono)">[SPEC-WLM-040]</code>; type <code>*</code> for everything.
     Whether it fits is judged by what the import needs at its <em>peak</em>: on one volume the bundle staged
     plus everything placed; with music on a card, each volume against its own half
@@ -109,6 +109,8 @@
     const s = await S.get('/api/export/phones');
     $('ph-confirm').textContent = Math.round(s.confirm_at * 100);
     $('ph-refuse').textContent = Math.round(s.refuse_at * 100);
+    // The hub's own number [SPEC-WLM-040], never a copy of it here.
+    if (s.batch_bytes) $('ph-batch').textContent = mb(s.batch_bytes);
     const was = $('ph-who').value;
     phones = s.phones;
     if (!phones.length) {
@@ -189,7 +191,8 @@
     const [ok, r] = await post('/api/export/phone/plan', { member: $('ph-who').value, q: $('ph-q').value.trim() });
     const box = $('ph-plan');
     if (!ok) return box.replaceChildren(S.el('span', { text: r.error }));
-    const series = r.batches > 1 ? `, as ${r.batches} bundles of up to 1 GB, each built when the last is imported` : '';
+    const series = r.batches > 1
+      ? `, as ${r.batches} bundles of up to ${$('ph-batch').textContent}, each built when the last is imported` : '';
     const against = r.volumes === 2
       ? `${pct(r.ratio)} of what is free on the fuller side (inside ${pct(r.staging_ratio)}, the card ${pct(r.music_ratio)}).`
       : r.available_bytes ? `${pct(r.ratio)} of the ${mb(r.available_bytes)} free.` : 'against a free space the device has not reported.';

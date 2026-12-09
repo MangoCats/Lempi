@@ -212,7 +212,11 @@ class MeshActivity : Activity() {
                 .setAction(ImportActivity.FROM_HUB)
                 .putExtra(ImportActivity.EXTRA_STAMP, o.getString("stamp"))
                 .putExtra(ImportActivity.EXTRA_UNPACKED, o.optLong("unpacked_bytes"))
-                .putExtra(ImportActivity.EXTRA_SHA256, o.optString("sha256")))
+                .putExtra(ImportActivity.EXTRA_SHA256, o.optString("sha256"))
+                // [SPEC-WLM-050]: a whole-library member's series continues by
+                // itself after a tapped bundle, as after one the job fetched.
+                .putExtra(ImportActivity.EXTRA_SERIES_FOLLOWS, o.optString("holds") == "library" &&
+                    (o.optJSONObject("series")?.optInt("remaining_files") ?: 0) > 0))
         }
         when (j.verdict) {
             "refuse" -> say("Not fetched: importing it needs ${j.words}, more than " +
