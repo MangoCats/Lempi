@@ -35,6 +35,13 @@ struct PreferenceView {
     /// rest, `null` where unset.
     defaults_from: &'static str,
     similar_from: usize,
+    /// The similar songs themselves `[SPEC-SSD-075]`, nearest first: each
+    /// one's naming and the values the listener has set on it **now**. Those
+    /// were all three set when the derived values were made (only a fully
+    /// rated recording is a neighbour), but may have been changed or cleared
+    /// since -- the derived values do not follow until a recompute
+    /// `[SPEC-SSD-040]`. Empty unless `defaults_from` is `"similar"`.
+    similar: Vec<SimilarSong>,
     /// Title, artist and album, so the panel's own heading names the
     /// recording the same way wherever it was opened from `[SPEC-PREF-090]`.
     subject: crate::db::SubjectNaming,
@@ -47,6 +54,17 @@ struct PreferenceView {
     /// `[SPEC-PREF-080]`. Always present, empty where the subject is an
     /// artist (specials are per recording) or no occasion is registered.
     specials: Vec<crate::db::SpecialRow>,
+}
+
+#[derive(serde::Serialize)]
+struct SimilarSong {
+    mbid: String,
+    distance: f64,
+    #[serde(flatten)]
+    naming: crate::db::SubjectNaming,
+    rotation: Option<f64>,
+    recovery: Option<f64>,
+    restraint: Option<f64>,
 }
 
 fn defaults_for(kind: &str) -> Defaults {
@@ -90,10 +108,29 @@ pub(super) async fn get_preference(
         let passage_uid = if kind == "recording" { store.recording_passage(&id) } else { None };
         let rule = crate::director::library::NearestRule::SIMILAR.tag(crate::director::library::SIMILAR_K);
         let similar = if kind == "recording" { store.similar_tuning(&id, &rule) } else { None };
-        let (defaults, defaults_from, similar_from) = match similar {
+        let (defaults, defaults_from, neighbours) = match similar {
             Some((t, n)) => (Defaults { rotation: t.rotation, recovery: t.recovery, restraint: t.restraint }, "similar", n),
-            None => (defaults_for(&kind), "constant", 0),
+            None => (defaults_for(&kind), "constant", Vec::new()),
         };
+        // Five at most (`SIMILAR_K`), so a query each is nothing. A neighbour
+        // that no longer names or reads is still listed, blank where it
+        // failed: the row says a song was averaged in, which stays true.
+        let similar_from = neighbours.len();
+        let similar = neighbours
+            .into_iter()
+            .map(|(mbid, distance)| {
+                let naming = store.subject_naming("recording", &mbid).unwrap_or_default();
+                let own = store.get_preference("recording", &mbid).unwrap_or_default();
+                SimilarSong {
+                    mbid,
+                    distance,
+                    naming,
+                    rotation: own.rotation,
+                    recovery: own.recovery,
+                    restraint: own.restraint,
+                }
+            })
+            .collect();
         Ok::<_, String>(PreferenceView {
             rotation: row.rotation,
             recovery: row.recovery,
@@ -101,6 +138,7 @@ pub(super) async fn get_preference(
             defaults,
             defaults_from,
             similar_from,
+            similar,
             subject,
             passage_uid,
             specials,

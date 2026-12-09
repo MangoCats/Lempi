@@ -2505,13 +2505,15 @@ impl PlayerStore {
             .map_or(0, |n| n.max(0) as usize)
     }
 
-    /// A recording's similar-song values under `rule`, with how many
-    /// neighbours they came from, or `None` where it has none.
+    /// A recording's similar-song values under `rule`, with the neighbours
+    /// they came from -- `(mbid, distance)`, nearest first, as stored -- or
+    /// `None` where it has none. An unreadable `neighbours` is an empty list,
+    /// not a lost value: the values themselves are still the ones in force.
     pub fn similar_tuning(
         &self,
         mbid: &str,
         rule: &str,
-    ) -> Option<(crate::director::frequency::Tuning, usize)> {
+    ) -> Option<(crate::director::frequency::Tuning, Vec<(String, f64)>)> {
         self.conn
             .query_row(
                 "SELECT rotation, recovery, restraint, neighbours FROM listener_derived_tunings
@@ -2519,14 +2521,14 @@ impl PlayerStore {
                 [mbid, rule],
                 |r| {
                     let n: String = r.get(3)?;
-                    let count = serde_json::from_str::<Vec<(String, f64)>>(&n).map_or(0, |v| v.len());
+                    let neighbours = serde_json::from_str::<Vec<(String, f64)>>(&n).unwrap_or_default();
                     Ok((
                         crate::director::frequency::Tuning {
                             rotation: r.get(0)?,
                             recovery: r.get(1)?,
                             restraint: r.get(2)?,
                         },
-                        count,
+                        neighbours,
                     ))
                 },
             )

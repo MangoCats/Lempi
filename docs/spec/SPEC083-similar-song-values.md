@@ -67,6 +67,11 @@ A recording whose values were made by another rule also stays as it is until a r
 - **The server.** `GET /preference/recording/<mbid>` gives the similar-song values as `defaults`, with `defaults_from: "similar"` and `similar_from` (how many neighbours).
 - **The panel.** It shows an unset field as "(from 5 similar songs)" where it used to show "(default)", and centres the slider there. Reset clears the listener's value back to it.
 
+**`[SPEC-SSD-075]` The Lempi skin names the similar songs under the panel's heading.** Asked for by the maintainer, 2026-12-09.
+- **The server.** The same read gives `similar`: each neighbour, nearest first, with its `mbid`, `distance`, `title`, `artist`, `album`, and the `rotation`, `recovery` and `restraint` the listener has set on it now.
+- **The table.** Artist, Album, Title, Cooldown, Recovery, Preference, in the sliders' units. It shows only while a field is unset, so the panel is showing a derived value. A slot opts in with `data-similar-songs`, and only the Lempi skin's does.
+- **What it does not show.** The weights and the cooldown doubling of `[SPEC-SSD-010]`, so the rows explain the values without summing to them. A song re-rated since the last recompute shows its new value here, and the derived value does not follow until the next recompute `[SPEC-SSD-040]`.
+
 ## 5. Open
 
 **`[SPEC-SSD-900]` Three things are not yet done.**

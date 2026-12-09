@@ -187,6 +187,20 @@
    what is being edited, and these two only say which one it is. */
 .pref-subject { color: var(--dim); font-size: .8125rem; margin: -.6rem 0 .8rem;
     padding: 0 1rem; }
+/* The songs the working values came from [SPEC-SSD-075], just under the
+   heading. `.freq-table`'s look; scrolls sideways on its own rather than
+   widening the panel past a phone's screen. */
+.pref-similar { overflow-x: auto; margin: 0 0 .8rem; padding: 0 1rem; }
+.pref-similar-table { width: 100%; border-collapse: collapse; font-size: .8125rem; }
+.pref-similar-table th, .pref-similar-table td { padding: .35rem .5rem; text-align: left;
+    border-bottom: 1px solid var(--line); }
+.pref-similar-table th:first-child, .pref-similar-table td:first-child { padding-left: 0; }
+.pref-similar-table th:last-child, .pref-similar-table td:last-child { padding-right: 0; }
+.pref-similar-table thead th { color: var(--dim); font-weight: 600; white-space: nowrap; }
+.pref-similar-table td.num { text-align: right; white-space: nowrap;
+    font-variant-numeric: tabular-nums; }
+.pref-similar-table thead th:nth-child(n+4) { text-align: right; }
+.pref-similar-table tbody tr:last-child td { border-bottom: none; }
 .pref-error { color: #c0392b; font-size: .875rem; margin: 0 0 .6rem; padding: 0 1rem; }
 /* Label, readout and Reset share a row; the slider itself gets a full-width
    row of its own underneath, flush with the panel's own edges -- the same

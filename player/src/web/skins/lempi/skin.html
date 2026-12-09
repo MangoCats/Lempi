@@ -153,8 +153,9 @@
 
   <!-- Filled in and toggled by core.js's Lempi.editPreference -- an in-page
        panel, not a dialog, so it closes straight back into this same flow
-       on Cancel or Save [REQ-VIS-285]. -->
-  <div id="pref-panel" class="pref-panel" hidden></div>
+       on Cancel or Save [REQ-VIS-285]. `data-similar-songs` asks for the
+       table of songs a recording's working values came from [SPEC-SSD-075]. -->
+  <div id="pref-panel" class="pref-panel" data-similar-songs hidden></div>
   <!-- Filled in and toggled by core.js's Lempi.loadFreqPanel, opened from
        inside editPreference above once its own fetch resolves -- never
        delaying the preference panel itself [REQ-VIS-300]. -->

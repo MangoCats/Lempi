@@ -793,6 +793,9 @@ const Lempi = (() => {
     // one it is. `.pref-specials` is filled per subject in
     // `editPreference` below, since which specials exist is a property of
     // the library rather than of this file `[SPEC-PREF-080]`.
+    // `.pref-similar` names the songs a recording's working values were
+    // taken from `[SPEC-SSD-075]`, and is filled only in a slot that asks
+    // for it with `data-similar-songs` (the Lempi skin's).
     // `.pref-info` is the way to the passage's own page, as a Browse row's
     // ⓘ is `[SPEC-PREF-055]`: before the heading in the markup so a skin can
     // set it at the heading's right, and shown only for a recording whose
@@ -801,6 +804,7 @@ const Lempi = (() => {
       <a class="pref-info" title="passage details" hidden>ⓘ</a>
       <h2 class="pref-heading"></h2>
       <p class="pref-subject" hidden></p>
+      <div class="pref-similar" hidden></div>
       <p class="pref-error" hidden></p>
       ${field('rotation', 'Cooldown')}
       ${field('recovery', 'Recovery')}
@@ -963,6 +967,52 @@ const Lempi = (() => {
     return -Math.sign(u) * (1 - 2 ** -Math.abs(u));
   }
 
+  // The songs a recording's working values came from `[SPEC-SSD-075]`,
+  // nearest first, with the values the listener has set on each. The same
+  // readouts the sliders give, without their "≈": a column of them reads
+  // as a column of numbers. Preference drops "as often" for the same
+  // reason -- the heading already says what the multiplier is of.
+  //
+  // These are each song's values as they stand now. They were averaged
+  // 1/distance-weighted, in hours, with the cooldown doubled where no
+  // artist of the recording is tuned `[SPEC-SSD-010]` -- so the table
+  // explains the working values without having to sum to them, and a
+  // value changed since the last recompute shows here and not there.
+  function renderSimilar(box, rows) {
+    box.textContent = '';
+    box.hidden = rows.length === 0;
+    if (!rows.length) return;
+    const plain = s => s.replace(/^≈ /, '');
+    const cell = {
+      rotation: v => plain(prefDuration(v)),
+      recovery: v => plain(prefDuration(v)),
+      restraint: v => plain(prefMultiplier(v)).replace(/ as often$/, ''),
+    };
+    const table = document.createElement('table');
+    table.className = 'pref-similar-table';
+    table.innerHTML = `
+      <thead><tr><th>Artist</th><th>Album</th><th>Title</th>
+        <th>Cooldown</th><th>Recovery</th><th>Preference</th></tr></thead>
+      <tbody></tbody>`;
+    const body = table.querySelector('tbody');
+    for (const row of rows) {
+      const tr = document.createElement('tr');
+      // Every name through `textContent`: these are database values.
+      const texts = [row.artist, row.album, row.title].map(t => t ?? '—');
+      for (const f of ['rotation', 'recovery', 'restraint']) {
+        texts.push(row[f] == null ? '—' : cell[f](row[f]));
+      }
+      texts.forEach((text, i) => {
+        const td = document.createElement('td');
+        td.textContent = text;
+        if (i >= 3) td.className = 'num';
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    }
+    box.appendChild(table);
+  }
+
   // Builds one row per special the library registers `[SPEC-PREF-080]` --
   // MuLibPlay's Christmas/Winter/Summer/Children's occasions and its profanity
   // slider, which were editable there and, until this, were carried by Lempi
@@ -1114,6 +1164,7 @@ const Lempi = (() => {
     const save = panel.querySelector('.pref-save');
     const subject = panel.querySelector('.pref-subject');
     const specialsBox = panel.querySelector('.pref-specials');
+    const similarBox = panel.querySelector('.pref-similar');
     // The ⓘ to the passage's own page `[SPEC-PREF-055]`: a recording's panel
     // only -- an artist is no one passage. Shown at once where the caller
     // knew the passage, and otherwise when the server has named one below.
@@ -1133,6 +1184,8 @@ const Lempi = (() => {
     subject.textContent = '';
     specialsBox.hidden = true;
     specialsBox.textContent = '';
+    similarBox.hidden = true;
+    similarBox.textContent = '';
     // The caller's own label until the fetch lands, then the library's own
     // naming `[SPEC-PREF-090]` -- which is the same for a given recording
     // wherever the panel was opened from, unlike what each surface happens
@@ -1182,6 +1235,14 @@ const Lempi = (() => {
     if (named.album) provenance.push(`from ${named.album}`);
     subject.textContent = provenance.join(' · ');
     subject.hidden = provenance.length === 0;
+    // Only while the panel is showing a derived value -- a recording with
+    // all three set by hand shows none, even where a stale derived row
+    // survives from before it was rated.
+    const showsDerived = current.defaults_from === 'similar'
+      && ['rotation', 'recovery', 'restraint'].some(f => current[f] == null);
+    if (panel.dataset.similarSongs != null && showsDerived) {
+      renderSimilar(similarBox, current.similar ?? []);
+    }
     const specials = renderSpecials(specialsBox, current.specials ?? []);
 
     // Per-field state: `null` means "at the default", a number means
