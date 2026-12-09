@@ -119,6 +119,15 @@ class MeshActivity : Activity() {
                 return@post
             }
             o!!
+            // [SPEC-WLM-055]: one fetch at a time on the device. While one is
+            // under way the offer is that one, so there is nothing to tap.
+            HubFetch.fetching?.let { now ->
+                bundleLine?.text = "Being fetched now: $now. It imports by itself.$auto"
+                fetchBundle?.visibility = View.GONE
+                main.removeCallbacks(lookAgain)
+                if (shown) main.postDelayed(lookAgain, 5_000)
+                return@post
+            }
             val series = o.optJSONObject("series")
             val part = if (series != null && series.optInt("of") > 1)
                 " Bundle ${series.optInt("batch")} of ${series.optInt("of")}." else ""

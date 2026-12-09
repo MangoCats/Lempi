@@ -84,7 +84,8 @@ class ImportActivity : Activity() {
             FROM_HUB -> {
                 title = "Music from the hub"
                 val stamp = i.getStringExtra(EXTRA_STAMP) ?: run { say("Which bundle? None was named."); return }
-                importWith(fromHub(stamp, i.getLongExtra(EXTRA_UNPACKED, 0L), i.getStringExtra(EXTRA_SHA256) ?: "")) { r ->
+                importWith(fromHub(stamp, i.getLongExtra(EXTRA_UNPACKED, 0L), i.getStringExtra(EXTRA_SHA256) ?: ""),
+                    hub = "a bundle tapped on the Mesh screen") { r ->
                     // [REQ-AND-235]: only a clean import is the hub's to forget.
                     if (r.refused.isEmpty()) acknowledge(stamp, r)
                 }
@@ -113,8 +114,17 @@ class ImportActivity : Activity() {
      * Stage on a worker thread, import, report. Staging is removed afterwards,
      * unless the user is being asked for leave to replace files with it.
      */
-    private fun importWith(stageInto: (File) -> Unit, after: ((ImportSummary) -> Unit)? = null) {
+    private fun importWith(stageInto: (File) -> Unit, hub: String? = null, after: ((ImportSummary) -> Unit)? = null) {
         Thread({
+            // A bundle from the hub takes the device's one fetch [SPEC-WLM-055]:
+            // if the background job holds it, this tap is not a second download
+            // of the same bundle -- it says what is under way and leaves it.
+            if (hub != null && !HubFetch.begin(hub)) {
+                say("Already being fetched: ${HubFetch.fetching ?: "a bundle from the hub"}.")
+                say("Nothing is fetched twice; the series continues by itself, on Wi-Fi while charging.")
+                finished("Nothing more to do here.")
+                return@Thread
+            }
             val staging = File(cacheDir, "import-${System.currentTimeMillis()}")
             var keep = false
             try {
@@ -156,6 +166,7 @@ class ImportActivity : Activity() {
                 finished("Stopped.")
             } finally {
                 if (!keep) staging.deleteRecursively()
+                if (hub != null) HubFetch.end()
             }
         }, "lempi-import").start()
     }

@@ -76,6 +76,9 @@ class HubFetchJob : JobService() {
                 }
                 // The hub builds the next once told of the last: ask again shortly.
                 HubFetch.Outcome.BUILDING -> if (imported == 0) return true
+                // A tapped fetch holds the device's one fetch [SPEC-WLM-055]:
+                // step aside, and look again when the follow-up runs.
+                HubFetch.Outcome.BUSY -> return true
                 HubFetch.Outcome.NOT_MEMBER, HubFetch.Outcome.NOT_WHOLE_LIBRARY -> return false
                 HubFetch.Outcome.NONE -> return false
                 HubFetch.Outcome.NEEDS_A_PERSON, HubFetch.Outcome.FAILED -> {

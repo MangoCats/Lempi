@@ -292,6 +292,21 @@ def whole_library(db: str, mdir: str) -> None:
         again = mb.plan(db, mdir, fp, "%a.wav")
         check(again["files"] == 0 and again["held_already"] == 2, "both are held now")
 
+        # [SPEC-WLM-055]: a zip still being read when its delivery is told. On
+        # Windows it cannot be removed yet; the delivery must not fail for it.
+        fp3 = "cd" * 31 + "ef"
+        mb.set_holds(mdir, fp3, mb.LIBRARY)
+        mb.report_storage(mdir, fp3, {"available_bytes": 10_000_000})
+        s3 = mb.build(db, mdir, fp3, "%a.wav", confirmed=False)
+        zp3 = os.path.join(mb._dir(mdir, fp3), s3["stamp"] + ".zip")
+        with open(zp3, "rb"):   # a second download, still streaming
+            ok = mb.delivered(mdir, fp3, s3["stamp"], {"imported": 1})
+        check(ok and mb.status(mdir, fp3)["state"] == "delivered",
+              "a delivery is recorded though its zip is still open elsewhere")
+        mb._drop(mdir, fp3)
+        check(not os.path.isfile(zp3), "and the zip left behind goes at the next drop")
+        mb.cancel(mdir, fp3)
+
         # A yes to a series is a yes to all of it.
         fp2 = "ab" * 32
         mb.set_holds(mdir, fp2, mb.LIBRARY)

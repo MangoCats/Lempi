@@ -30,7 +30,7 @@ import java.io.File
  * brings files Lempi writes itself, so it has none.
  */
 object HubFetch {
-    enum class Outcome { NOT_MEMBER, NOT_WHOLE_LIBRARY, NONE, BUILDING, NEEDS_A_PERSON, IMPORTED, FAILED }
+    enum class Outcome { NOT_MEMBER, NOT_WHOLE_LIBRARY, NONE, BUILDING, BUSY, NEEDS_A_PERSON, IMPORTED, FAILED }
 
     /** What one try came to, in words, and whether more of a series follows. */
     class Result(val outcome: Outcome, val line: String, val more: Boolean = false)
@@ -38,13 +38,52 @@ object HubFetch {
     /** Room kept free beyond what a step needs, as the Import screen keeps. */
     private const val MARGIN = 64L * 1_000_000
 
-    /** One at a time in this process: a job and a job's follow-up never both
-     *  unpack the same bundle. */
-    private val lock = Any()
+    /**
+     * One fetch from the hub at a time on this device, tapped or not
+     * [SPEC-WLM-055]. The job and the Mesh screen's Fetch both take it, and
+     * neither waits for it: the one that finds it taken steps aside and says
+     * what is under way. Until 2026-12-09 only the job took it, and a tap
+     * while the job was fetching fetched the same bundle a second time, at
+     * once, at half the rate each.
+     *
+     * In-process is enough: the import screen and the job run in the app's
+     * one process. A ReentrantLock rather than `synchronized`, so it can be
+     * tried, and held across a screen's worker thread from start to end.
+     */
+    private val lock = java.util.concurrent.locks.ReentrantLock()
+
+    /** What holds it now, in words, for the screens; null when nothing does. */
+    @Volatile var fetching: String? = null
+        private set
+
+    /** Take it for `what`, or false if a fetch is under way. Release with
+     *  [end], on the same thread. */
+    fun begin(what: String): Boolean {
+        if (!lock.tryLock()) return false
+        fetching = what
+        return true
+    }
+
+    fun end() {
+        if (!lock.isHeldByCurrentThread) return
+        fetching = null
+        lock.unlock()
+    }
 
     private class NoRoom(message: String) : Exception(message)
 
-    fun once(ctx: Context, say: (String) -> Unit): Result = synchronized(lock) {
+    fun once(ctx: Context, say: (String) -> Unit): Result {
+        if (!begin("the hub's next bundle, in the background")) {
+            return Result(Outcome.BUSY, "a fetch is under way already (${fetching ?: "on this device"})", more = true)
+        }
+        try {
+            return locked(ctx, say)
+        } finally {
+            end()
+        }
+    }
+
+    private fun locked(ctx: Context, say: (String) -> Unit): Result {
         MeshClient.forMember(ctx) ?: return Result(Outcome.NOT_MEMBER, "not a member of a mesh")
         // What is free now, so the hub's check of the next bundle is current.
         HubBundles.reportStorage(ctx)
@@ -75,6 +114,7 @@ object HubFetch {
         val series = o.optJSONObject("series")
         val which = if (series != null && series.optInt("of") > 1) "bundle ${series.optInt("batch")} of ${series.optInt("of")}" else "the bundle"
         val more = (series?.optInt("remaining_files") ?: 0) > 0
+        fetching = "$which, in the background"
         // A run Android stopped part-way leaves its staging; under the lock,
         // none of these is in use, so every one goes before this begins.
         ctx.cacheDir.listFiles { f -> f.isDirectory && f.name.startsWith("hub-") }?.forEach { it.deleteRecursively() }

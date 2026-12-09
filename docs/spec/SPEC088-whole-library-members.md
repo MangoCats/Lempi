@@ -68,6 +68,14 @@ So a bundle brings the files, and Lempi writes them itself.
 - **Seen.** Each result is kept and shown on the Mesh screen ("Last: …"), and in a quiet notification where notifications are allowed. An unattended fetch must leave a trace `[GDE-DEP-060]`.
 - **Files needing leave.** A file Lempi may replace only with a person's leave `[SPEC-PL-098]` is left as it is and counted, since the leave is a dialog no one would see. A new member's files are all Lempi's own, so it has none.
 
+**`[SPEC-WLM-055]` One fetch from the hub at a time on a device, tapped or not.**
+- **Measured 2026-12-09.** The tablet's job was fetching bundle 8 when Fetch was tapped on the Mesh screen. The same bundle was then downloaded twice at once, into two stagings, each at about half the rate. Only the job held `HubFetch`'s lock; the tap took none.
+- **The lock.** `HubFetch.begin`/`end`, a `ReentrantLock` that is tried and never waited on. It is held by the job's fetch, and by the import screen's worker for a hub bundle from unpacking to the hub's acknowledgment. In-process is enough, since both run in the app's one process.
+- **A tap while the job fetches.** The screen says what is under way, that nothing is fetched twice, and that the series continues by itself. It downloads nothing.
+- **The job while a tap fetches.** It steps aside (`BUSY`) and looks again at its follow-up, 30 s on.
+- **The Mesh screen** shows *Being fetched now: bundle 9 of 137, in the background* and hides Fetch while one is under way.
+- **The hub's side.** When the first copy of bundle 8 was reported imported, removing its zip failed with WinError 32, because the second download was still reading it. That failed the report, though nothing was lost: the second copy found all 35 files already there, and its report went through. A zip that will not go now is left, and swept by the next drop. A delivery never fails for it.
+
 **`[SPEC-WLM-060]` The Export page shows a send under way, and the series as a whole** (the maintainer, 2026-12-09). Until then a ready bundle read "waiting for it to fetch" through a five-minute download, which is just what a member that never came looks like.
 
 - **The record.** The intake writes `bundles/transfer.json` as it sends a bundle (`member_bundles.Sending`): bytes sent of the total, when it began, and the last write. It writes at most once a second, and once more at the end as `sent` or `cut-off`. A file is needed because the console is another process.

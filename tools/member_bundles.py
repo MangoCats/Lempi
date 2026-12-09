@@ -246,12 +246,23 @@ def _md5s_path(mdir: str, fp: str, stamp: str) -> str:
 
 
 def _drop(mdir: str, fp: str) -> None:
-    """The waiting offer's zip and its list, if any: one offer per phone."""
-    s = status(mdir, fp)
-    if s.get("stamp"):
-        for p in (os.path.join(_dir(mdir, fp), s["stamp"] + ".zip"), _md5s_path(mdir, fp, s["stamp"])):
-            if os.path.isfile(p):
-                os.remove(p)
+    """The waiting offer's zip and its list, if any: one offer per phone.
+
+    A zip still being read cannot be removed on Windows, and that must not
+    fail the delivery it follows: on 2026-12-09 the tablet fetched one bundle
+    twice at once [SPEC-WLM-055], the first copy's word that it imported
+    failed with WinError 32 while the second was still streaming. A file
+    that will not go now is left, and swept by the next drop -- any zip or
+    list here is the waiting offer's or an earlier one's, never one wanted."""
+    d = _dir(mdir, fp)
+    if not os.path.isdir(d):
+        return
+    for n in os.listdir(d):
+        if n.endswith(".zip") or n.endswith(".md5s.json"):
+            try:
+                os.remove(os.path.join(d, n))
+            except OSError:
+                pass   # still open; the next drop takes it
 
 
 def build(db: str, mdir: str, fp: str, like: str, confirmed: bool) -> dict:
