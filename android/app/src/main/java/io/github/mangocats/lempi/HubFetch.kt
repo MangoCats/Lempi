@@ -72,18 +72,22 @@ object HubFetch {
 
     private class NoRoom(message: String) : Exception(message)
 
-    fun once(ctx: Context, say: (String) -> Unit): Result {
+    /** A bundle's download as it goes [SPEC-WLM-070]: bytes so far of the
+     *  zip, the offer it is (for its place in the series), and the rate. */
+    class Progress(val sent: Long, val total: Long, val offer: JSONObject, val bytesPerSecond: Double)
+
+    fun once(ctx: Context, say: (String) -> Unit, progress: (Progress) -> Unit = {}): Result {
         if (!begin("the hub's next bundle, in the background")) {
             return Result(Outcome.BUSY, "a fetch is under way already (${fetching ?: "on this device"})", more = true)
         }
         try {
-            return locked(ctx, say)
+            return locked(ctx, say, progress)
         } finally {
             end()
         }
     }
 
-    private fun locked(ctx: Context, say: (String) -> Unit): Result {
+    private fun locked(ctx: Context, say: (String) -> Unit, progress: (Progress) -> Unit): Result {
         MeshClient.forMember(ctx) ?: return Result(Outcome.NOT_MEMBER, "not a member of a mesh")
         // What is free now, so the hub's check of the next bundle is current.
         HubBundles.reportStorage(ctx)
@@ -106,10 +110,10 @@ object HubFetch {
             return Result(Outcome.NEEDS_A_PERSON, "left for a person on the Mesh screen: importing it needs ${j.words} " +
                 "(${"%.0f".format(100 * j.ratio)}% on the fuller side)")
         }
-        return fetch(ctx, o, say)
+        return fetch(ctx, o, say, progress)
     }
 
-    private fun fetch(ctx: Context, o: JSONObject, say: (String) -> Unit): Result {
+    private fun fetch(ctx: Context, o: JSONObject, say: (String) -> Unit, progress: (Progress) -> Unit): Result {
         val stamp = o.getString("stamp")
         val series = o.optJSONObject("series")
         val which = if (series != null && series.optInt("of") > 1) "bundle ${series.optInt("batch")} of ${series.optInt("of")}" else "the bundle"
@@ -126,7 +130,27 @@ object HubFetch {
             val client = MeshClient.forMember(ctx) ?: return Result(Outcome.NOT_MEMBER, "not a member of a mesh")
             say("Fetching $which: ${o.optInt("files")} file(s), ${HubBundles.mb(o.optLong("bytes"))} MB…")
             val md = java.security.MessageDigest.getInstance("SHA-256")
-            val files = client.stream("/member/bundle/$stamp.zip") { input ->
+            val total = o.optLong("bytes")
+            val began = android.os.SystemClock.elapsedRealtime()
+            val files = client.stream("/member/bundle/$stamp.zip") { raw ->
+                // Counted as it arrives, told at most twice a second [SPEC-WLM-070].
+                val input = object : java.io.FilterInputStream(raw) {
+                    var sent = 0L
+                    var told = 0L
+                    private fun count(n: Int): Int {
+                        if (n > 0) {
+                            sent += n
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - told >= 500) {
+                                told = now
+                                progress(Progress(sent, total, o, sent * 1000.0 / maxOf(now - began, 1L)))
+                            }
+                        }
+                        return n
+                    }
+                    override fun read(): Int = super.read().also { if (it >= 0) count(1) }
+                    override fun read(b: ByteArray, off: Int, len: Int): Int = count(super.read(b, off, len))
+                }
                 val hashed = java.security.DigestInputStream(input, md)
                 // The unzip closes what it reads; the rest of the zip -- its
                 // directory -- must still be read to be hashed.

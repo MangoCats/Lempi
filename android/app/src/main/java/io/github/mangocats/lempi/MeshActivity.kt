@@ -121,7 +121,8 @@ class MeshActivity : Activity() {
             o!!
             // [SPEC-WLM-055]: one fetch at a time on the device. While one is
             // under way the offer is that one, so there is nothing to tap.
-            HubFetch.fetching?.let { now ->
+            (HubFetch.fetching ?: if (HubFetchJob.transferring(applicationContext))
+                "the series, by a transfer between bundles" else null)?.let { now ->
                 bundleLine?.text = "Being fetched now: $now. It imports by itself.$auto"
                 fetchBundle?.visibility = View.GONE
                 main.removeCallbacks(lookAgain)
@@ -216,6 +217,24 @@ class MeshActivity : Activity() {
         // Each side against its own room where music goes to the card
         // [SPEC-WLM-030]; one volume otherwise.
         val j = HubBundles.judge(applicationContext, o)
+        // [SPEC-WLM-070]: on Android 14 and later a whole-library member's
+        // tap starts one transfer for the rest of the series -- from here,
+        // while this screen is visible, as Android requires. Only a bundle
+        // that fits without a yes; one that needs a yes is asked below, as before.
+        if (o.optString("holds") == "library" && j.verdict == "ok" && android.os.Build.VERSION.SDK_INT >= 34) {
+            if (HubFetchJob.transferring(applicationContext)) {
+                return say("A transfer is running already; its progress is in the notification.")
+            }
+            askToNotify()
+            if (HubFetchJob.transfer(applicationContext)) {
+                say("Fetching the rest of the series in the background, bundle after bundle; its progress is in " +
+                    "the notification. It stops if Wi-Fi goes, or if the battery is below 25% and not charging.")
+                fetchBundle?.visibility = View.GONE
+                main.postDelayed(lookAgain, 5_000)
+                return
+            }
+            say("Android would not start a transfer, so this one bundle is fetched instead.")
+        }
         val go = {
             startActivity(android.content.Intent(this, ImportActivity::class.java)
                 .setAction(ImportActivity.FROM_HUB)
@@ -241,6 +260,16 @@ class MeshActivity : Activity() {
 
     private fun say(line: String) {
         main.post { log.append(line + "\n") }
+    }
+
+    /** The transfer's progress is a notification [SPEC-WLM-070]; on Android
+     *  13 and later one is seen only once the person allows it. Asked here,
+     *  at the tap that wants it, never at start. The transfer runs either way. */
+    private fun askToNotify() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+        }
     }
 
     private fun text(s: String, size: Float = 15f) = TextView(this).apply { text = s; textSize = size; setPadding(0, 8, 0, 8) }

@@ -8,46 +8,56 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 
 /**
- * Waiting bundles fetched by themselves, on Wi-Fi while charging
- * [SPEC-WLM-050]: for a whole-library member, filling it is the hub building
- * a series and walking away, not a tap per bundle.
+ * Waiting bundles fetched with no one at the screen [SPEC-WLM-050]: for a
+ * whole-library member, filling it is the hub building a series and walking
+ * away, not a tap per bundle. Three jobs, all run by Android's own scheduler:
  *
- * Android's own scheduler runs it, so it needs no service of Lempi's
- * running and survives a restart (`setPersisted`). Two jobs:
+ * - **the transfer** ([TRANSFER], Android 14 and later) [SPEC-WLM-070]: one
+ *   user-initiated data transfer, started by a tap on the Mesh screen while
+ *   the screen is visible, as Android requires. It fetches bundle after
+ *   bundle until the series is done, a person is needed, or Wi-Fi goes --
+ *   for hours if it must -- with its progress in a notification Android
+ *   insists on. Measured 2026-12-09: the chain of short jobs below stalled
+ *   each time a run ended (16:56, 17:30), its 30 s follow-up never running.
+ * - **the hourly look** ([PERIODIC]), on an unmetered network while charging,
+ *   kept across a restart. For a member holding the phone selection it is
+ *   one question to the hub and a fresh report of what is free.
+ * - **the follow-up** ([SOON]), Android 11 to 13 only now, when a series has
+ *   more to come. Each such run begins no bundle after [BEGIN_BY], since
+ *   Android stops an ordinary job after about ten minutes.
  *
- * - **the hourly look** ([PERIODIC]), whenever the device is on an unmetered
- *   network and charging. For a member that holds the phone selection it is
- *   one question to the hub, answered "fetch from the Mesh screen", and a
- *   fresh report of what is free -- nothing is fetched.
- * - **the follow-up** ([SOON]), scheduled when a series has more to come, so
- *   the next bundle is fetched within a minute or so rather than an hour.
- *
- * A run fetches bundles one after another while it has time: Android stops
- * a job after about ten minutes, so no new bundle is begun after [BEGIN_BY].
- * A bundle is at most 500 MB of audio for that reason (`BATCH_BYTES`). One
- * stopped part-way is fetched whole again next time; the staging goes.
- *
- * What it did is kept ([lastLine]) and shown on the Mesh screen, and said
- * in a quiet notification where notifications are allowed: a fetch no one
- * sees must still leave a trace [GDE-DEP-060].
+ * What it did is kept ([lastLine]) and shown on the Mesh screen, and in the
+ * notification: a fetch no one sees must still leave a trace [GDE-DEP-060].
  */
 class HubFetchJob : JobService() {
     @Volatile private var stopped = false
 
     override fun onStartJob(params: JobParameters): Boolean {
         stopped = false
+        val transfer = params.jobId == TRANSFER
+        // A user-initiated transfer must show its notification at once, or
+        // Android stops it [SPEC-WLM-070].
+        if (transfer && Build.VERSION.SDK_INT >= 34) {
+            channel(applicationContext)
+            setNotification(params, NOTE, notification(applicationContext, "Starting…", null),
+                JOB_END_NOTIFICATION_POLICY_DETACH)
+        }
         Thread({
-            val again = try { work() } catch (e: Exception) {
+            val again = try { work(transfer) } catch (e: Exception) {
                 note(applicationContext, "Fetching from the hub stopped: ${e.message ?: e}")
                 false
             }
             jobFinished(params, false)
-            if (again && !stopped) soon(applicationContext)
+            if (again && !stopped && !transfer) soon(applicationContext)
         }, "lempi-hub-fetch").start()
         return true
     }
@@ -56,41 +66,76 @@ class HubFetchJob : JobService() {
      *  dropped and fetched whole another time. */
     override fun onStopJob(params: JobParameters): Boolean {
         stopped = true
-        return true
+        if (params.jobId == TRANSFER) note(applicationContext, "Paused: Wi-Fi went, or Android stopped it. " +
+            "Tap Fetch on the Mesh screen to go on.")
+        return params.jobId != TRANSFER
     }
 
-    /** Fetch until nothing is waiting, a person is needed, or time is short.
-     *  Whether a follow-up should look again soon. */
-    private fun work(): Boolean {
+    /** Fetch until nothing is waiting, a person is needed, or -- for the
+     *  short jobs -- time is short. Whether a follow-up should look soon. */
+    private fun work(transfer: Boolean): Boolean {
         val began = SystemClock.elapsedRealtime()
         val ctx = applicationContext
         var imported = 0
+        var failures = 0
+        var waitedSince = 0L
         while (!stopped) {
-            val r = HubFetch.once(ctx) { line -> progress(ctx, line) }
+            if (transfer) lowBattery(ctx)?.let { note(ctx, it); return false }
+            val r = HubFetch.once(ctx, { line -> if (transfer) live(ctx, line, null) else progress(ctx, line) }) { p ->
+                if (transfer) live(ctx, "", p)
+            }
             Log.i(TAG, "hub fetch: ${r.outcome}: ${r.line}")
             when (r.outcome) {
                 HubFetch.Outcome.IMPORTED -> {
                     imported++
+                    failures = 0
+                    waitedSince = 0L
                     note(ctx, r.line.replaceFirstChar { it.uppercase() } + if (r.more) "; more to come." else ". All fetched.")
                     if (!r.more) return false
                 }
-                // The hub builds the next once told of the last: ask again shortly.
-                HubFetch.Outcome.BUILDING -> if (imported == 0) return true
-                // A tapped fetch holds the device's one fetch [SPEC-WLM-055]:
-                // step aside, and look again when the follow-up runs.
-                HubFetch.Outcome.BUSY -> return true
-                HubFetch.Outcome.NOT_MEMBER, HubFetch.Outcome.NOT_WHOLE_LIBRARY -> return false
-                HubFetch.Outcome.NONE -> return false
-                HubFetch.Outcome.NEEDS_A_PERSON, HubFetch.Outcome.FAILED -> {
+                // The hub builds the next once told of the last; a tap may hold
+                // the device's one fetch [SPEC-WLM-055]. The transfer waits,
+                // for up to [WAIT_AT_MOST]; a short job leaves it to its follow-up.
+                HubFetch.Outcome.BUILDING, HubFetch.Outcome.BUSY -> {
+                    if (!transfer) { if (imported == 0 || r.outcome == HubFetch.Outcome.BUSY) return true }
+                    else {
+                        if (waitedSince == 0L) waitedSince = SystemClock.elapsedRealtime()
+                        if (SystemClock.elapsedRealtime() - waitedSince > WAIT_AT_MOST) {
+                            note(ctx, "Stopped: the hub has been building the next bundle for 15 min. " +
+                                "Look at its Export page, then tap Fetch again.")
+                            return false
+                        }
+                        live(ctx, if (r.outcome == HubFetch.Outcome.BUSY) "Waiting: ${r.line}." else
+                            "The hub is building the next bundle…", null)
+                    }
+                }
+                HubFetch.Outcome.NOT_MEMBER, HubFetch.Outcome.NOT_WHOLE_LIBRARY, HubFetch.Outcome.NONE -> {
+                    if (transfer && imported > 0) note(ctx, "Done: $imported bundle(s) fetched; nothing more waiting.")
+                    return false
+                }
+                HubFetch.Outcome.NEEDS_A_PERSON -> {
                     note(ctx, r.line.replaceFirstChar { it.uppercase() } + ".")
                     return false
                 }
+                // A network failure: the transfer tries again, a few times,
+                // rather than stopping the series [SPEC-WLM-070].
+                HubFetch.Outcome.FAILED -> {
+                    failures++
+                    if (!transfer || failures > RETRIES) {
+                        note(ctx, r.line.replaceFirstChar { it.uppercase() } +
+                            if (transfer) ". Stopped after $RETRIES tries; tap Fetch to go on." else ".")
+                        return false
+                    }
+                    live(ctx, "Trying again in 30 s (${r.line}).", null)
+                    pause(30_000)
+                    continue
+                }
             }
-            if (SystemClock.elapsedRealtime() - began > BEGIN_BY) return true
+            if (!transfer && SystemClock.elapsedRealtime() - began > BEGIN_BY) return true
             // A moment for the hub to start building the next before asking.
-            pause(15_000)
+            pause(if (transfer) 10_000 else 15_000)
         }
-        return true
+        return !transfer
     }
 
     private fun pause(ms: Long) {
@@ -103,9 +148,16 @@ class HubFetchJob : JobService() {
         private const val PERIODIC = 41
         private const val SOON = 42
         private const val NOTE = 43
+        private const val TRANSFER = 44
         private const val CHANNEL = "hub"
-        /** No new bundle is begun this long into a run [SPEC-WLM-050]. */
+        /** No new bundle is begun this long into a short run [SPEC-WLM-050]. */
         private const val BEGIN_BY = 5 * 60_000L
+        /** How long the transfer waits on a hub still building [SPEC-WLM-070]. */
+        private const val WAIT_AT_MOST = 15 * 60_000L
+        /** Network failures in a row the transfer rides out. */
+        private const val RETRIES = 5
+        /** Below this, and not charging, the transfer pauses itself. */
+        private const val BATTERY_FLOOR = 25
 
         private fun job(ctx: Context, id: Int) = JobInfo.Builder(id, ComponentName(ctx, HubFetchJob::class.java))
             .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
@@ -121,10 +173,49 @@ class HubFetchJob : JobService() {
             js.schedule(job(ctx, PERIODIC).setPeriodic(60 * 60_000L).build())
         }
 
-        /** The next of a series, soon: the hub is building it now. */
+        /** The next of a series, soon: the hub is building it now. Android
+         *  11 to 13; on 14 and later [transfer] carries a series. */
         fun soon(ctx: Context) {
             val js = ctx.getSystemService(JobScheduler::class.java) ?: return
             js.schedule(job(ctx, SOON).setMinimumLatency(30_000).build())
+        }
+
+        /**
+         * The rest of a series in one user-initiated transfer [SPEC-WLM-070],
+         * from a screen the person can see -- Android refuses it otherwise.
+         * Unmetered network only: Android allows no charging requirement on
+         * this kind of job, so [BATTERY_FLOOR] stands in for one. False below
+         * Android 14, or when Android would not take it; the caller then
+         * falls back to the short jobs.
+         */
+        fun transfer(ctx: Context): Boolean {
+            if (Build.VERSION.SDK_INT < 34) return false
+            val js = ctx.getSystemService(JobScheduler::class.java) ?: return false
+            return try {
+                js.schedule(JobInfo.Builder(TRANSFER, ComponentName(ctx, HubFetchJob::class.java))
+                    .setUserInitiated(true)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
+                    .build()) == JobScheduler.RESULT_SUCCESS
+            } catch (e: Exception) {
+                Log.w(TAG, "the transfer could not be started: ${e.message}")
+                false
+            }
+        }
+
+        /** Whether a transfer is running or waiting to, for the Mesh screen. */
+        fun transferring(ctx: Context): Boolean =
+            Build.VERSION.SDK_INT >= 34 && ctx.getSystemService(JobScheduler::class.java)?.getPendingJob(TRANSFER) != null
+
+        /** A reason to pause, or null: low and not charging. */
+        private fun lowBattery(ctx: Context): String? {
+            val b = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
+            val level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            val plugged = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            if (level < 0 || plugged) return null
+            val pct = level * 100 / maxOf(scale, 1)
+            return if (pct < BATTERY_FLOOR) "Paused: the battery is at $pct% and not charging. " +
+                "Plug it in, then tap Fetch on the Mesh screen to go on." else null
         }
 
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("hubfetch", Context.MODE_PRIVATE)
@@ -140,24 +231,48 @@ class HubFetchJob : JobService() {
         /** Kept, and shown in the notification where that is allowed. */
         private fun note(ctx: Context, line: String) {
             prefs(ctx).edit().putString("line", line).putLong("at", System.currentTimeMillis()).apply()
-            show(ctx, line)
+            show(ctx, notification(ctx, line, null))
         }
 
-        /** A step under way: shown, not kept. Never an ongoing notification --
-         *  a run Android ends part-way would leave one standing. */
-        private fun progress(ctx: Context, line: String) = show(ctx, line)
+        /** A step under way: shown, not kept. */
+        private fun progress(ctx: Context, line: String) = show(ctx, notification(ctx, line, null))
 
-        private fun show(ctx: Context, line: String) {
-            val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
-            if (!nm.areNotificationsEnabled()) return
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Music from the hub", NotificationManager.IMPORTANCE_LOW))
-            nm.notify(NOTE, NotificationCompat.Builder(ctx, CHANNEL)
+        /** The transfer's notification: the step, or the bundle's download
+         *  with a bar and its place in the series [SPEC-WLM-070]. */
+        private fun live(ctx: Context, line: String, p: HubFetch.Progress?) =
+            show(ctx, notification(ctx, line, p))
+
+        private fun channel(ctx: Context) {
+            ctx.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Music from the hub", NotificationManager.IMPORTANCE_LOW))
+        }
+
+        private fun notification(ctx: Context, line: String, p: HubFetch.Progress?): android.app.Notification {
+            channel(ctx)
+            val b = NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle("Lempi: music from the hub")
-                .setContentText(line)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(line))
                 .setOnlyAlertOnce(true)
-                .build())
+            if (p == null) {
+                b.setContentText(line).setStyle(NotificationCompat.BigTextStyle().bigText(line))
+            } else {
+                val s = p.offer.optJSONObject("series")
+                val which = if (s != null && s.optInt("of") > 1) "Bundle ${s.optInt("batch")} of ${s.optInt("of")}" else "Bundle"
+                val pct = if (p.total > 0) (100 * p.sent / p.total).toInt() else 0
+                val rest = s?.optLong("remaining_bytes")?.takeIf { it > 0 }
+                    ?.let { " · about ${"%.1f".format(it / 1e9)} GB to come after it" } ?: ""
+                val text = "$which · ${HubBundles.mb(p.sent)} of ${HubBundles.mb(p.total)} MB · " +
+                    "${"%.1f".format(p.bytesPerSecond / 1e6)} MB/s$rest"
+                b.setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                    .setProgress(100, pct, p.total <= 0)
+            }
+            return b.build()
+        }
+
+        private fun show(ctx: Context, n: android.app.Notification) {
+            val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+            if (!nm.areNotificationsEnabled()) return
+            nm.notify(NOTE, n)
         }
     }
 }

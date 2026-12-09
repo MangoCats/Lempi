@@ -61,6 +61,7 @@ So a bundle brings the files, and Lempi writes them itself.
 - **The jobs.** `HubFetchJob`, run by Android's own scheduler, so it needs no Lempi service running and is kept across a restart (`setPersisted`, hence `RECEIVE_BOOT_COMPLETED`).
   - **An hourly look**, scheduled at every start of the player, on opening the Mesh screen, and on joining.
   - **A follow-up 30 s later** when a series has more to come: after a bundle the job fetched, and after one tapped on the Mesh screen. The tapped kind scheduled none at first, so the tablet's second bundle waited for the hourly look (2026-12-09). One tap now starts the rest of the series.
+  - **On Android 14 and later a series is carried by one transfer instead** `[SPEC-WLM-070]`. The follow-up and the five-minute budget below are Android 11 to 13's.
 - **Steps.** `HubFetch.once` takes the Mesh screen's steps, with no screen. It reports what is free, asks the hub, and checks the room. It unpacks the zip as it arrives, hashing it on the way, and imports nothing unless the hash is the one offered. It imports into `MusicHome.folder` `[REQ-AND-212]`, tells the hub, and asks the player to rebuild its choices.
 - **Only `library`.** For a member that holds the phone selection, the look is one question to the hub and a fresh storage report. Nothing is fetched, and the Mesh screen is the way, as before.
 - **Only what fits without a yes.** A bundle the member's own check puts above 80% is left for a person on the Mesh screen. So is one waiting for a yes at the hub.
@@ -75,6 +76,15 @@ So a bundle brings the files, and Lempi writes them itself.
 - **The job while a tap fetches.** It steps aside (`BUSY`) and looks again at its follow-up, 30 s on.
 - **The Mesh screen** shows *Being fetched now: bundle 9 of 137, in the background* and hides Fetch while one is under way.
 - **The hub's side.** When the first copy of bundle 8 was reported imported, removing its zip failed with WinError 32, because the second download was still reading it. That failed the report, though nothing was lost: the second copy found all 35 files already there, and its report went through. A zip that will not go now is left, and swept by the next drop. A delivery never fails for it.
+
+**`[SPEC-WLM-070]` On Android 14 and later, one tap carries the rest of a series, as one user-initiated data transfer.**
+- **Why.** The chain of short jobs stalled each time a run ended (2026-12-09, 16:56 and 17:30): its 30 s follow-up never ran, and the series waited for a tap or the hourly look. The cause was not seen; no system log is readable from a release build. Android has a job made for this case, so the series no longer rests on the follow-up.
+- **The job.** `HubFetchJob.transfer`: `setUserInitiated(true)`, an unmetered network, and `RUN_USER_INITIATED_JOBS` in the manifest. Android starts it only from a screen the person can see, so it is scheduled from the Mesh screen's Fetch, or from the import screen when a tapped bundle has more after it. It may run for hours, while Android allows.
+- **What it does.** It fetches bundle after bundle. While the hub builds the next, or a tap holds the device's one fetch `[SPEC-WLM-055]`, it waits, for at most 15 min. It rides out up to 5 network failures in a row, 30 s apart. It stops when the series is done, when a bundle needs a person's yes, or when Wi-Fi goes.
+- **Charging.** Android allows no charging requirement on this kind of job (its list: network, persistence, backoff, size estimates). So the transfer checks the battery itself before each bundle: below 25% and not charging, it pauses, and says to plug in and tap again.
+- **Its notification** is required by Android, shown from the job's first moment: *Bundle 11 of 137 · 210 of 500 MB · 2.9 MB/s · about 59 GB to come after it*, with a bar, counted from the bytes as they arrive. Notification permission is asked at the tap that starts it, never at start-up. The transfer runs either way, and its last word is kept for the Mesh screen.
+- **Once at a time.** A tap while one runs is told so, and nothing new is scheduled: a second schedule under its ID would stop the first. The Mesh screen hides Fetch while it runs.
+- **Older Android.** On 11 to 13, as the Moto G is, or if Android declines the transfer, the bundle is fetched as before and the short jobs follow.
 
 **`[SPEC-WLM-060]` The Export page shows a send under way, and the series as a whole** (the maintainer, 2026-12-09). Until then a ready bundle read "waiting for it to fetch" through a five-minute download, which is just what a member that never came looks like.
 
@@ -91,8 +101,7 @@ So a bundle brings the files, and Lempi writes them itself.
 
 Still owed: a bundle fetched by the job itself, with no one at the screen, and whether 500 MB bundles keep inside its window.
 
-**`[SPEC-WLM-910]` Progress is not shown** (the maintainer, 2026-12-09, watching a blank tablet during the series). Wanted in a later version:
-- **Notifications.** The job's notification is likely never seen: Android 13 and later show an app's notifications only once the person allows them, and Lempi never asks. Playback's own notification is exempt, as a media session. Ask when the member first holds the whole library.
-- **A progress notification** while fetching: the bundle's number of the series, its MB so far, the rate, then "checking and placing", then the result.
+**`[SPEC-WLM-910]` Progress is shown only partly** (the maintainer, 2026-12-09, watching a blank tablet during the series). Built with `[SPEC-WLM-070]`: the permission asked at the tap, and a transfer's progress notification. Still wanted:
+- **The short jobs' notification** on Android 11 to 13, where the permission is still never asked for.
 - **The Mesh screen**, live while open: the series' files and GB, how much is here, and the bundle under way.
 - **The import screen** for a tapped fetch: download progress between "Fetching…" and the result. It is silent for about 5 min for 1 GB.

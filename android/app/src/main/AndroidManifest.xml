@@ -21,6 +21,10 @@
          restart (JobInfo.setPersisted), which Android allows only with this.
          Nothing of Lempi's runs at boot: the scheduler keeps the job. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- [SPEC-WLM-070]: one user-initiated data transfer carries a whole
+         series, from a tap, on Android 14 and later. Granted at install;
+         Android refuses such a job without it. -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
 
     <!-- enableOnBackInvokedCallback: Back is a callback from Android 13 on,
          as API 36 makes it from Android 16 regardless [REQ-AND-155]; one

@@ -399,8 +399,15 @@ class ImportActivity : Activity() {
             // Until 2026-12-09 only a bundle the job fetched did, and after a
             // tapped first bundle the second waited for the hourly look.
             if (s == 200 && intent.getBooleanExtra(EXTRA_SERIES_FOLLOWS, false)) {
-                HubFetchJob.soon(applicationContext)
-                say("The rest of the series follows by itself, on Wi-Fi while charging.")
+                // A transfer on Android 14 and later [SPEC-WLM-070], if this
+                // screen is still in view for Android to allow it; the short
+                // jobs otherwise.
+                if (HubFetchJob.transfer(applicationContext)) {
+                    say("The rest of the series follows by itself, as a transfer; its progress is in the notification.")
+                } else {
+                    HubFetchJob.soon(applicationContext)
+                    say("The rest of the series follows by itself, on Wi-Fi while charging.")
+                }
             }
         } catch (e: Exception) {
             say("Imported, but the hub could not be told (${e.message ?: e}); it offers the bundle again until it is.")
