@@ -159,6 +159,10 @@
       failed: `Failed: ${o.error}`,
     }[o.state] ?? o.state;
     box.replaceChildren(S.el('span', { text: line }));
+    const moving = sendLine(p, o);
+    if (moving) box.append(S.el('div', { style: 'margin-top:.3rem', text: moving }));
+    const overall = seriesLine(o);
+    if (overall) box.append(S.el('div', { style: 'margin-top:.3rem;color:var(--dim)', text: overall }));
     if (o.state === 'needs-confirmation' && o.stamp) {
       box.append(' ', button(s.of > 1 ? 'yes, send the whole series' : 'yes, leave it for the device', async () => {
         await post('/api/export/phone/confirm', { member: p.fingerprint, stamp: o.stamp }); load();
@@ -171,6 +175,43 @@
         await post('/api/export/phone/cancel', { member: p.fingerprint }); load();
       }));
     }
+  }
+
+  // [SPEC-WLM-060]: the intake's record of sending the waiting bundle. Until
+  // this, a ~5 min download read "waiting for it to fetch" throughout -- the
+  // same words as a member that never came.
+  const ago = iso => (Date.now() - Date.parse(iso)) / 1000;
+  const clock = iso => new Date(iso).toLocaleTimeString();
+  const mins = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+  function sendLine(p, o) {
+    const t = p.transfer;
+    if (!t || !o.stamp || t.stamp !== o.stamp || o.state !== 'ready') return '';
+    const rate = t.seconds > 0 ? t.sent_bytes / t.seconds : 0;
+    const pctDone = t.total_bytes ? (100 * t.sent_bytes / t.total_bytes).toFixed(0) : '?';
+    const of = `${mb(t.sent_bytes)} of ${mb(t.total_bytes)} (${pctDone}%)`;
+    if (t.state === 'sent') return `Sent whole to ${t.peer} at ${clock(t.ended_at)}, in ${mins(t.seconds)}; ` +
+      `it is checking the files and placing them.`;
+    if (t.state === 'cut-off') return `The send to ${t.peer} was cut off at ${of}, at ${clock(t.ended_at)}; ` +
+      'it is offered again, and fetched whole next time.';
+    // Written at least once a second while bytes move: silence is a stall.
+    if (ago(t.updated_at) > 30) return `Sending to ${t.peer} stalled at ${of}: nothing since ${clock(t.updated_at)}.`;
+    const left = rate > 0 ? `, about ${mins((t.total_bytes - t.sent_bytes) / rate)} left` : '';
+    return `Sending to ${t.peer}: ${of}, ${(rate / 1e6).toFixed(1)} MB/s${left}.`;
+  }
+  // The whole series: delivered so far, still to come, and at the pace so far
+  // how long the rest takes.
+  function seriesLine(o) {
+    const s = o.series || {};
+    if (!(s.of > 1)) return '';
+    const doneFiles = s.delivered_files || 0, doneBytes = s.delivered_bytes || 0;
+    // A bundle waiting or under way is still to come; one delivered is in the totals.
+    const pending = o.state === 'delivered' ? 0 : (o.unpacked_bytes || 0);
+    const toCome = s.remaining_bytes + pending;
+    const filesToCome = s.remaining_files + (o.state === 'delivered' ? 0 : (o.files || 0));
+    let eta = '';
+    if (doneBytes && s.begun_at && toCome > 0) eta = `; at the pace so far about ${mins(toCome / (doneBytes / ago(s.begun_at)))} more`;
+    return `Series: bundle ${s.batch} of about ${s.of}; ${doneFiles} file(s) and ${gb(doneBytes)} delivered, ` +
+      `${filesToCome} file(s) and ${gb(toCome)} to come${eta}.`;
   }
 
   // [SPEC-WLM-010]: saved as it is chosen. It changes what the next bundle

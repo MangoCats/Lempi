@@ -68,6 +68,12 @@ So a bundle brings the files, and Lempi writes them itself.
 - **Seen.** Each result is kept and shown on the Mesh screen ("Last: …"), and in a quiet notification where notifications are allowed. An unattended fetch must leave a trace `[GDE-DEP-060]`.
 - **Files needing leave.** A file Lempi may replace only with a person's leave `[SPEC-PL-098]` is left as it is and counted, since the leave is a dialog no one would see. A new member's files are all Lempi's own, so it has none.
 
+**`[SPEC-WLM-060]` The Export page shows a send under way, and the series as a whole** (the maintainer, 2026-12-09). Until then a ready bundle read "waiting for it to fetch" through a five-minute download, which is just what a member that never came looks like.
+
+- **The record.** The intake writes `bundles/transfer.json` as it sends a bundle (`member_bundles.Sending`): bytes sent of the total, when it began, and the last write. It writes at most once a second, and once more at the end as `sent` or `cut-off`. A file is needed because the console is another process.
+- **The line.** *Sending to SM-X230: 410 of 1,007 MB (41%), 3.1 MB/s, about 3 min left.* It reads *sent whole …, it is checking the files and placing them* until the member's word arrives. It names a stall when nothing has been written for 30 s.
+- **The series.** `delivered_files`, `delivered_bytes` and `begun_at` ride from bundle to bundle. The page says the bundle's number, what is delivered, what is to come, and at the pace so far how long the rest takes.
+
 ## 6. Open
 
 **`[SPEC-WLM-900]` An unattended fetch is not yet measured.** Built and checked 2026-12-09:
@@ -76,3 +82,9 @@ So a bundle brings the files, and Lempi writes them itself.
 - On the tablet: the series planned as 68 bundles of 1 GB, at 13% of the card. The first, tapped, imported 86 files and 37 covers. The hub built the second on the tablet's word, in seconds.
 
 Still owed: a bundle fetched by the job itself, with no one at the screen, and whether 500 MB bundles keep inside its window.
+
+**`[SPEC-WLM-910]` Progress is not shown** (the maintainer, 2026-12-09, watching a blank tablet during the series). Wanted in a later version:
+- **Notifications.** The job's notification is likely never seen: Android 13 and later show an app's notifications only once the person allows them, and Lempi never asks. Playback's own notification is exempt, as a media session. Ask when the member first holds the whole library.
+- **A progress notification** while fetching: the bundle's number of the series, its MB so far, the rate, then "checking and placing", then the result.
+- **The Mesh screen**, live while open: the series' files and GB, how much is here, and the bundle under way.
+- **The import screen** for a tapped fetch: download progress between "Fetching…" and the result. It is silent for about 5 min for 1 GB.

@@ -269,6 +269,10 @@ def build(db: str, mdir: str, fp: str, like: str, confirmed: bool) -> dict:
               "confirmed": bool(confirmed), "files": p["files"], "audio_bytes": p["audio_bytes"],
               "remaining_files": p["files"] - p["batch_files"],
               "remaining_bytes": p["audio_bytes"] - p["batch_bytes"]}
+    if number > 1:
+        # What the series has delivered so far rides on [SPEC-WLM-060]; the
+        # confirmation already does, through `confirmed`.
+        series.update({k: prior[k] for k in ("delivered_files", "delivered_bytes", "begun_at") if k in prior})
     base = {"query": like, "files": p["batch_files"], "held_already": p["held_already"],
             "not_for_phone": p["not_for_phone"], "holds": p["holds"], "series": series,
             "available_bytes": p["available_bytes"], "reported_at": p["reported_at"], "made_at": mesh.now()}
@@ -411,6 +415,68 @@ def offered(mdir: str, fp: str) -> dict:
     return out
 
 
+class Sending:
+    """[SPEC-WLM-060]: how far the intake has got sending a bundle, written
+    where the console can read it -- the two are separate processes. At most
+    once a second, and once more at the end, whole or cut off. Without it the
+    Export page read "waiting for it to fetch" through the whole download,
+    which is what a member that never fetched looks like (2026-12-09)."""
+
+    def __init__(self, mdir: str, fp: str, stamp: str, total: int, peer: str):
+        self.path = os.path.join(_dir(mdir, fp), "transfer.json")
+        self.rec = {"stamp": stamp, "total_bytes": int(total), "sent_bytes": 0, "peer": peer,
+                    "started_at": mesh.now(), "state": "sending"}
+        self.t0 = time.monotonic()
+        self.last = 0.0
+        self._write()
+
+    def _write(self) -> None:
+        r = dict(self.rec, updated_at=mesh.now(), seconds=round(time.monotonic() - self.t0, 1))
+        try:
+            mesh.atomic_write(self.path, json.dumps(r))
+        except OSError:
+            pass   # a progress line is never worth a failed send
+
+    def sent(self, n: int) -> None:
+        self.rec["sent_bytes"] += n
+        if time.monotonic() - self.last >= 1.0:
+            self.last = time.monotonic()
+            self._write()
+
+    def done(self, whole: bool) -> None:
+        self.rec["state"] = "sent" if whole else "cut-off"
+        self.rec["ended_at"] = mesh.now()
+        self._write()
+
+
+def send_file(src, dst, sending: Sending, chunk: int = 1 << 16) -> None:
+    """`shutil.copyfileobj`, telling `sending` as it goes. A send the member
+    cuts off is recorded as that, and the error goes on up."""
+    try:
+        while True:
+            b = src.read(chunk)
+            if not b:
+                break
+            dst.write(b)
+            sending.sent(len(b))
+    except Exception:
+        sending.done(whole=False)
+        raise
+    sending.done(whole=sending.rec["sent_bytes"] == sending.rec["total_bytes"])
+
+
+def transfer(mdir: str, fp: str) -> dict | None:
+    """The last send's record, for the Export page; None if never."""
+    p = os.path.join(_dir(mdir, fp), "transfer.json")
+    if not os.path.isfile(p):
+        return None
+    try:
+        with open(p, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return None   # caught mid-rename on Windows: the next poll reads it
+
+
 def bundle_path(mdir: str, fp: str, stamp: str) -> str | None:
     s = status(mdir, fp)
     if s.get("state") != "ready" or s.get("stamp") != stamp:
@@ -435,8 +501,14 @@ def delivered(mdir: str, fp: str, stamp: str, counts: dict, db: str | None = Non
     _drop(mdir, fp)
     series = s.get("series") or {}
     more = bool(series.get("remaining_files")) and db is not None
-    _write_status(mdir, fp, dict(s, state="delivered", delivered_at=mesh.now(), counts=counts,
-                                 series=dict(series, next=more) if series else series))
+    if series:
+        # [SPEC-WLM-060]: running totals, so the page can say how far the
+        # whole series has come and, from its pace so far, how long is left.
+        series = dict(series, next=more,
+                      delivered_files=series.get("delivered_files", 0) + int(s.get("files") or 0),
+                      delivered_bytes=series.get("delivered_bytes", 0) + int(s.get("unpacked_bytes") or 0),
+                      begun_at=series.get("begun_at") or s.get("made_at"))
+    _write_status(mdir, fp, dict(s, state="delivered", delivered_at=mesh.now(), counts=counts, series=series))
     if more:
         start(db, mdir, fp, series["query"], bool(series.get("confirmed")))
     return True

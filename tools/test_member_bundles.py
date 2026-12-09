@@ -258,6 +258,34 @@ def whole_library(db: str, mdir: str) -> None:
         check(s2["state"] == "ready" and s2["series"]["batch"] == 2 and s2["files"] == 1
               and s2["series"]["remaining_files"] == 0,
               f"the next is built by itself: bundle {s2.get('series', {}).get('batch')} of 2, the last")
+        check(s2["series"].get("delivered_files") == 1 and s2["series"].get("delivered_bytes", 0) > 4000
+              and s2["series"].get("begun_at") == s["made_at"],
+              "[SPEC-WLM-060] what the series delivered so far rides on to the next bundle, with when it began")
+
+        # [SPEC-WLM-060]: the intake's record of sending a bundle.
+        import io
+        zp2 = mb.bundle_path(mdir, fp, s2["stamp"])
+        sink = io.BytesIO()
+        with open(zp2, "rb") as fh:
+            mb.send_file(fh, sink, mb.Sending(mdir, fp, s2["stamp"], os.path.getsize(zp2), "tablet"), chunk=1000)
+        t = mb.transfer(mdir, fp)
+        check(t["state"] == "sent" and t["sent_bytes"] == t["total_bytes"] == len(sink.getvalue())
+              and t["stamp"] == s2["stamp"] and t["peer"] == "tablet",
+              "a whole send is recorded as sent, every byte counted")
+
+        class Gone(io.BytesIO):
+            def write(self, b):
+                if self.tell() > 1500:
+                    raise ConnectionResetError("the member went")
+                return super().write(b)
+        try:
+            with open(zp2, "rb") as fh:
+                mb.send_file(fh, Gone(), mb.Sending(mdir, fp, s2["stamp"], os.path.getsize(zp2), "tablet"), chunk=1000)
+            check(False, "a send the member cuts off raises")
+        except ConnectionResetError:
+            t = mb.transfer(mdir, fp)
+            check(t["state"] == "cut-off" and 0 < t["sent_bytes"] < t["total_bytes"],
+                  f"a send the member cuts off is recorded as cut off, at {t['sent_bytes']} of {t['total_bytes']}")
         check(mb.delivered(mdir, fp, s2["stamp"], {"imported": 1}, db)
               and mb.status(mdir, fp)["state"] == "delivered" and not mb.status(mdir, fp)["series"]["next"],
               "and the last, imported, ends the series with nothing building")

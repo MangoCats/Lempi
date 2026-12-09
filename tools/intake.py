@@ -478,8 +478,11 @@ class MemberHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/zip")
             self.send_header("Content-Length", str(os.path.getsize(p)))
             self.end_headers()
+            # How far it has got, for the Export page [SPEC-WLM-060].
+            sending = member_bundles.Sending(mdir, m["fingerprint"], mb.group(1), os.path.getsize(p),
+                                             m["name"] or meshmod.show_fp(m["fingerprint"], True))
             with open(p, "rb") as fh:
-                shutil.copyfileobj(fh, self.wfile, 1 << 16)
+                member_bundles.send_file(fh, self.wfile, sending)
             return None
         if self.path == "/member/phone-files":
             # [SPEC-PHF-060]: the files the hub no longer sends to phones, for a

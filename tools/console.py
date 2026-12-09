@@ -1319,7 +1319,8 @@ class Handler(BaseHTTPRequestHandler):
                 phones = [{"fingerprint": m["fingerprint"], "name": m["name"],
                            "storage": member_bundles.storage(mdir, m["fingerprint"]),
                            "holds": member_bundles.holds(mdir, m["fingerprint"]),
-                           "offer": member_bundles.status(mdir, m["fingerprint"])}
+                           "offer": member_bundles.status(mdir, m["fingerprint"]),
+                           "transfer": member_bundles.transfer(mdir, m["fingerprint"])}
                           for m in meshmod.roster(mdir)["members"] if m["role"] == "phone"]
                 return self.send_json({"phones": phones, "confirm_at": member_bundles.CONFIRM_AT,
                                        "refuse_at": member_bundles.REFUSE_AT,
