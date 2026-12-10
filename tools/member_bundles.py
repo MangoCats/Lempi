@@ -147,9 +147,38 @@ def report_storage(mdir: str, fp: str, body: dict) -> dict:
         same = prior.get("app_version") == s["app_version"]
         s["version_since"] = prior.get("version_since") if same and prior.get("version_since") else s["reported_at"]
         s["previous_version"] = prior.get("previous_version") if same else prior.get("app_version")
+    # [SPEC-WLM-085]: why Android last stopped a fetch, and the last fetch
+    # that failed, as the member keeps them. Plain strings and numbers only.
+    for key, fields in TROUBLES.items():
+        t = body.get(key)
+        if isinstance(t, dict) and t.get("at"):
+            s[key] = {f: (t[f] if isinstance(t[f], (int, float, bool)) else str(t[f])[:300])
+                      for f in fields if f in t}
     os.makedirs(mesh.member_dir(mdir, fp), exist_ok=True)
     mesh.atomic_write(os.path.join(mesh.member_dir(mdir, fp), "storage.json"), json.dumps(s))
     return s
+
+
+TROUBLES = {"last_stop": ("at", "job", "code", "why", "state", "again"),
+            "last_failure": ("at", "line")}
+
+
+def troubles_heard(prior: dict | None, now: dict) -> list[str]:
+    """Each stop or failure in `now` that `prior` did not hold, in words, for
+    the intake to log once [SPEC-WLM-085]. A member repeats its last of each
+    in every report, so only a new `at` is news."""
+    lines = []
+    for key in TROUBLES:
+        t = now.get(key)
+        if not t or (prior or {}).get(key, {}).get("at") == t.get("at"):
+            continue
+        if key == "last_stop":
+            again = "; it asked to be run again" if t.get("again") else "; it waits for a tap"
+            lines.append(f"Android stopped its {t.get('job', 'fetch')} at {t['at']}: "
+                         f"{t.get('why', '?')} ({t.get('state', '?')}){again}")
+        else:
+            lines.append(f"a fetch failed at {t['at']}: {t.get('line', '?')}")
+    return lines
 
 
 def storage(mdir: str, fp: str) -> dict | None:

@@ -247,6 +247,23 @@ def whole_library(db: str, mdir: str) -> None:
     check(c["app_version_code"] == 701 and c["version_since"] == c["reported_at"]
           and c["previous_version"] == "0.1+aaaaaaa",
           "a new build is heard as new, with the one it replaced")
+
+    # [SPEC-WLM-085]: a stop and a failure, logged once each, then quiet.
+    stop = {"at": "2026-12-10T00:00:00Z", "job": "transfer", "code": 7, "why": "the network went",
+            "state": "screen off, 80% on power, no network", "again": True, "extra": "x" * 9}
+    fail = {"at": "2026-12-10T00:01:00Z", "line": "fetching bundle 2 of 9 failed: Connection reset"}
+    d0 = mb.storage(mdir, fp)
+    d = mb.report_storage(mdir, fp, {"available_bytes": 1, "last_stop": stop, "last_failure": fail})
+    heard = mb.troubles_heard(d0, d)
+    check(len(heard) == 2 and "transfer" in heard[0] and "run again" in heard[0] and "Connection reset" in heard[1]
+          and "extra" not in d["last_stop"],
+          "a member's stop and failure are kept, and heard")
+    e = mb.report_storage(mdir, fp, {"available_bytes": 1, "last_stop": stop, "last_failure": fail})
+    check(mb.troubles_heard(d, e) == [], "the same stop and failure, reported again, are not heard again")
+    f2 = dict(fail, at="2026-12-10T00:05:00Z")
+    g = mb.report_storage(mdir, fp, {"available_bytes": 1, "last_stop": stop, "last_failure": f2})
+    check(mb.troubles_heard(e, g) == [f"a fetch failed at {f2['at']}: {f2['line']}"],
+          "a new failure is heard, and the old stop is not")
     mb.report_storage(mdir, fp, {"available_bytes": 10_000_000, "music_on_card": True,
                                  "staging_bytes": 10_000_000, "music_bytes": 10_000_000})
 

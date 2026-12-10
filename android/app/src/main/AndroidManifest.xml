@@ -9,6 +9,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Whether Wi-Fi was up when Android stopped a fetch, told to the hub
+         [SPEC-WLM-085]. Granted at install, asked of no one. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Decoding and ticking must keep the CPU while the screen is off; this is
          what the spike's drain measurement is a measurement of. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />

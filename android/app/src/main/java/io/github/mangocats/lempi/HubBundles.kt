@@ -74,6 +74,10 @@ object HubBundles {
                 // logs a change, so an update is seen from the hub.
                 .put("app_version", BuildConfig.VERSION_NAME)
                 .put("app_version_code", BuildConfig.VERSION_CODE)
+            // Why Android last stopped a fetch, and the last fetch that failed
+            // [SPEC-WLM-085]: the hub logs each once, so a stall explains itself.
+            HubFetchJob.lastStop(ctx)?.let { body.put("last_stop", it) }
+            HubFetchJob.lastFailure(ctx)?.let { body.put("last_failure", it) }
             if (MusicHome.onCard(ctx)) {
                 body.put("music_on_card", true)
                     .put("staging_bytes", StatFs(ctx.cacheDir.path).availableBytes)

@@ -128,6 +128,15 @@
 
   const gb = b => (b / 1e9).toFixed(1) + ' GB';
 
+  // [SPEC-WLM-085]: why Android last stopped its fetching, and its last failed
+  // fetch, as it said in its last report.
+  function troubles(st) {
+    if (!st) return '';
+    const s = st.last_stop, f = st.last_failure;
+    return (s ? ` Android last stopped its ${s.job} at ${s.at}: ${s.why} (${s.state}).` : '') +
+      (f ? ` Its last failed fetch, at ${f.at}: ${f.line}.` : '');
+  }
+
   function show() {
     const p = who();
     if (!p) return;
@@ -141,7 +150,7 @@
         ? `${p.name} said ${mb(st.staging_bytes)} free inside and ${mb(st.music_bytes)} on the card its music goes to, at ${st.reported_at}.`
         : `${p.name} said ${mb(st.available_bytes)} free, at ${st.reported_at}.`)
       : `${p.name} has not said what it has free: it does when Lempi starts or its Mesh screen opens. ` +
-        'Until then a bundle needs your yes.') + runs;
+        'Until then a bundle needs your yes.') + runs + troubles(st);
     const o = p.offer || {};
     const box = $('ph-offer');
     const s = o.series || {};

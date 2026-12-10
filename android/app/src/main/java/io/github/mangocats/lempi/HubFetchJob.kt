@@ -24,8 +24,9 @@ import androidx.core.app.NotificationCompat
  * - **the transfer** ([TRANSFER], Android 14 and later) [SPEC-WLM-070]: one
  *   user-initiated data transfer, started by a tap on the Mesh screen while
  *   the screen is visible, as Android requires. It fetches bundle after
- *   bundle until the series is done, a person is needed, or Wi-Fi goes --
- *   for hours if it must -- with its progress in a notification Android
+ *   bundle until the series is done or a person is needed -- for hours if
+ *   it must, and again after Android stops it [SPEC-WLM-085] -- with its
+ *   progress in a notification Android
  *   insists on. Measured 2026-12-09: the chain of short jobs below stalled
  *   each time a run ended (16:56, 17:30), its 30 s follow-up never running.
  * - **the hourly look** ([PERIODIC]), on an unmetered network while charging,
@@ -53,6 +54,7 @@ class HubFetchJob : JobService() {
         }
         Thread({
             val again = try { work(transfer) } catch (e: Exception) {
+                failed(applicationContext, "the fetch job failed: ${e.message ?: e}")
                 note(applicationContext, "Fetching from the hub stopped: ${e.message ?: e}")
                 false
             }
@@ -62,13 +64,33 @@ class HubFetchJob : JobService() {
         return true
     }
 
-    /** Android's time is up, or Wi-Fi or power went: the bundle in hand is
-     *  dropped and fetched whole another time. */
+    /**
+     * Android's time is up, or Wi-Fi or power went: the bundle in hand is
+     * dropped and fetched whole another time. Why, and the device's state,
+     * is kept and told to the hub [SPEC-WLM-085] -- 2026-12-09 the tablet's
+     * transfer stopped at 18:58 and nothing anywhere said why.
+     *
+     * The transfer asks to be run again, as the short jobs always have, unless
+     * the person stopped it. Until 2026-12-09 it did not, and the same stop
+     * left the series waiting 90 min for a tap.
+     */
     override fun onStopJob(params: JobParameters): Boolean {
         stopped = true
-        if (params.jobId == TRANSFER) note(applicationContext, "Paused: Wi-Fi went, or Android stopped it. " +
-            "Tap Fetch on the Mesh screen to go on.")
-        return params.jobId != TRANSFER
+        val ctx = applicationContext
+        val code = if (Build.VERSION.SDK_INT >= 31) params.stopReason else -1
+        val why = stopWords(code)
+        val byPerson = code == JobParameters.STOP_REASON_USER || code == JobParameters.STOP_REASON_CANCELLED_BY_APP
+        val again = params.jobId != TRANSFER || !byPerson
+        val state = deviceState(ctx)
+        prefs(ctx).edit().putString("stop", org.json.JSONObject()
+            .put("at", java.time.Instant.now().toString()).put("job", jobName(params.jobId))
+            .put("code", code).put("why", why).put("state", state).put("again", again).toString()).apply()
+        Log.i(TAG, "hub fetch stopped by Android: ${jobName(params.jobId)}: $why ($state)")
+        if (params.jobId == TRANSFER) note(ctx, if (again) "Paused: $why ($state). It goes on by itself when Android allows."
+            else "Stopped: $why. Tap Fetch on the Mesh screen to go on.")
+        // Told now if the network still allows; otherwise with the next report.
+        Thread({ HubBundles.reportStorage(ctx) }, "lempi-hub-stop").start()
+        return again
     }
 
     /** Fetch until nothing is waiting, a person is needed, or -- for the
@@ -77,7 +99,8 @@ class HubFetchJob : JobService() {
         val began = SystemClock.elapsedRealtime()
         val ctx = applicationContext
         var imported = 0
-        var failures = 0
+        var failingSince = 0L
+        var retryIn = RETRY_FIRST
         var waitedSince = 0L
         while (!stopped) {
             if (transfer) lowBattery(ctx)?.let { note(ctx, it); return false }
@@ -88,7 +111,8 @@ class HubFetchJob : JobService() {
             when (r.outcome) {
                 HubFetch.Outcome.IMPORTED -> {
                     imported++
-                    failures = 0
+                    failingSince = 0L
+                    retryIn = RETRY_FIRST
                     waitedSince = 0L
                     note(ctx, r.line.replaceFirstChar { it.uppercase() } + if (r.more) "; more to come." else ". All fetched.")
                     if (!r.more) return false
@@ -117,17 +141,23 @@ class HubFetchJob : JobService() {
                     note(ctx, r.line.replaceFirstChar { it.uppercase() } + ".")
                     return false
                 }
-                // A network failure: the transfer tries again, a few times,
-                // rather than stopping the series [SPEC-WLM-070].
+                // A network failure: kept for the hub [SPEC-WLM-085], and the
+                // transfer tries again, ever less often, for [RETRY_FOR]
+                // [SPEC-WLM-070]. Five tries 30 s apart, until 2026-12-09, were
+                // nearly spent by one bundle: four downloads of bundle 25
+                // dropped part-way, and the fifth was the last allowed.
                 HubFetch.Outcome.FAILED -> {
-                    failures++
-                    if (!transfer || failures > RETRIES) {
+                    failed(ctx, r.line)
+                    val now = SystemClock.elapsedRealtime()
+                    if (failingSince == 0L) failingSince = now
+                    if (!transfer || now - failingSince > RETRY_FOR) {
                         note(ctx, r.line.replaceFirstChar { it.uppercase() } +
-                            if (transfer) ". Stopped after $RETRIES tries; tap Fetch to go on." else ".")
+                            if (transfer) ". Stopped after failing for ${RETRY_FOR / 3_600_000} h; tap Fetch to go on." else ".")
                         return false
                     }
-                    live(ctx, "Trying again in 30 s (${r.line}).", null)
-                    pause(30_000)
+                    live(ctx, "Trying again in ${spell(retryIn)} (${r.line}).", null)
+                    pause(retryIn)
+                    retryIn = minOf(retryIn * 2, RETRY_MAX)
                     continue
                 }
             }
@@ -154,8 +184,12 @@ class HubFetchJob : JobService() {
         private const val BEGIN_BY = 5 * 60_000L
         /** How long the transfer waits on a hub still building [SPEC-WLM-070]. */
         private const val WAIT_AT_MOST = 15 * 60_000L
-        /** Network failures in a row the transfer rides out. */
-        private const val RETRIES = 5
+        /** The transfer's wait after a failure: this, doubling with each
+         *  failure in a row to [RETRY_MAX] -- 30 s, 1, 2, 4, 8, then every
+         *  10 min -- until it has failed for [RETRY_FOR] [SPEC-WLM-070]. */
+        private const val RETRY_FIRST = 30_000L
+        private const val RETRY_MAX = 10 * 60_000L
+        private const val RETRY_FOR = 2 * 60 * 60_000L
         /** Below this, and not charging, the transfer pauses itself. */
         private const val BATTERY_FLOOR = 25
 
@@ -225,6 +259,74 @@ class HubFetchJob : JobService() {
         }
 
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("hubfetch", Context.MODE_PRIVATE)
+
+        private fun jobName(id: Int) = when (id) {
+            TRANSFER -> "transfer"; PERIODIC -> "hourly look"; SOON -> "follow-up"; else -> "job $id"
+        }
+
+        private fun spell(ms: Long) = if (ms < 60_000) "${ms / 1000} s" else "${ms / 60_000} min"
+
+        /** Android's reason for a stop, in words; its number where Android
+         *  gives none we know, and "not said" before Android 12. */
+        private fun stopWords(code: Int): String = when (code) {
+            -1 -> "Android stopped it, and Android ${Build.VERSION.RELEASE} does not say why"
+            JobParameters.STOP_REASON_CANCELLED_BY_APP -> "cancelled by Lempi"
+            JobParameters.STOP_REASON_PREEMPT -> "pre-empted by other work"
+            JobParameters.STOP_REASON_TIMEOUT -> "its time ran out"
+            JobParameters.STOP_REASON_DEVICE_STATE -> "the device's state (memory, power or thermal)"
+            JobParameters.STOP_REASON_CONSTRAINT_BATTERY_NOT_LOW -> "the battery is low"
+            JobParameters.STOP_REASON_CONSTRAINT_CHARGING -> "charging stopped"
+            JobParameters.STOP_REASON_CONSTRAINT_CONNECTIVITY -> "the network went, or became metered"
+            JobParameters.STOP_REASON_CONSTRAINT_DEVICE_IDLE -> "the device left idle"
+            JobParameters.STOP_REASON_CONSTRAINT_STORAGE_NOT_LOW -> "storage is low"
+            JobParameters.STOP_REASON_QUOTA -> "Lempi's job quota ran out"
+            JobParameters.STOP_REASON_BACKGROUND_RESTRICTION -> "background use is restricted for Lempi"
+            JobParameters.STOP_REASON_APP_STANDBY -> "Lempi was put in standby (app sleeping)"
+            JobParameters.STOP_REASON_USER -> "stopped by the person, from Android's task manager"
+            JobParameters.STOP_REASON_SYSTEM_PROCESSING -> "Android needed the time"
+            JobParameters.STOP_REASON_ESTIMATED_APP_LAUNCH_TIME_CHANGED -> "Android expects Lempi to be opened soon"
+            JobParameters.STOP_REASON_UNDEFINED -> "Android gave no reason"
+            else -> "Android's reason $code"
+        }
+
+        /** Screen, power and Wi-Fi at the moment, for a stop's record. */
+        private fun deviceState(ctx: Context): String {
+            val parts = mutableListOf<String>()
+            ctx.getSystemService(android.os.PowerManager::class.java)?.let {
+                parts += if (it.isInteractive) "screen on" else "screen off"
+                if (it.isPowerSaveMode) parts += "battery saver on"
+                if (it.isDeviceIdleMode) parts += "dozing"
+            }
+            ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { b ->
+                val level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                val plugged = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+                if (level >= 0) parts += "${level * 100 / maxOf(scale, 1)}%" + if (plugged) " on power" else " on battery"
+            }
+            try {
+                val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+                val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+                parts += when {
+                    caps == null -> "no network"
+                    caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "on Wi-Fi"
+                    else -> "network not Wi-Fi"
+                }
+            } catch (e: SecurityException) {
+                parts += "network not known"
+            }
+            return parts.joinToString(", ")
+        }
+
+        /** A failed fetch, kept for the hub's next report [SPEC-WLM-085]. */
+        private fun failed(ctx: Context, line: String) {
+            prefs(ctx).edit().putString("failure", org.json.JSONObject()
+                .put("at", java.time.Instant.now().toString()).put("line", line.take(300)).toString()).apply()
+        }
+
+        /** The last stop by Android and the last failed fetch, as kept, for
+         *  each storage report to carry [SPEC-WLM-085]; null for none. */
+        fun lastStop(ctx: Context) = prefs(ctx).getString("stop", null)?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
+        fun lastFailure(ctx: Context) = prefs(ctx).getString("failure", null)?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }
 
         /** The last thing an unattended fetch did, and when, for the Mesh screen. */
         fun lastLine(ctx: Context): String? {

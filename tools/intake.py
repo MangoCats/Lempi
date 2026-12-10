@@ -591,7 +591,11 @@ class MemberHandler(BaseHTTPRequestHandler):
             # What the member has free [REQ-AND-235], for the Export page's
             # check before it builds anything for it.
             b = json.loads(self.rfile.read(n) or b"{}") if 0 < n <= 64_000 else {}
+            prior = member_bundles.storage(mdir, m["fingerprint"])
             s = member_bundles.report_storage(mdir, m["fingerprint"], b)
+            # A stop or a failure, said once, when first heard [SPEC-WLM-085].
+            for line in member_bundles.troubles_heard(prior, s):
+                say(f"intake: {m['name'] or meshmod.show_fp(m['fingerprint'], True)}: {line}")
             # A new build, said once, when it is first heard [SPEC-WLM-080].
             if s.get("app_version") and s.get("version_since") == s.get("reported_at"):
                 was = f", was {s['previous_version']}" if s.get("previous_version") else ""
