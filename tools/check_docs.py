@@ -410,6 +410,12 @@ def lempi_docs():
     # code by `file.py#Lnnn`, which are not section anchors. Not repository
     # documentation, and CI, on a clean checkout, never sees them.
     out = [p for p in out if not p.startswith("secrets/")]
+    # The same for `scratchpad/`, which ignores its own contents
+    # (`scratchpad/.gitignore`): an investigation's working notes, which quote
+    # tags as evidence and run as long as the investigation does. Found
+    # 2026-12-10, when a review's notes in it failed the length limit here and
+    # put "defined 2x" warnings on tags they only quoted.
+    out = [p for p in out if not p.startswith("scratchpad/")]
     reg = os.path.join(INHERITED_DIR, "README.md")
     if os.path.exists(reg):
         out.append(reg)
@@ -653,7 +659,24 @@ def main():
                      "player/src/**/*.rs", "player/src/**/*.js",
                      "player/src/**/*.html", "player/examples/*.rs",
                      "player/tests/*.rs", "player/build.rs",
-                     "tools/*.py", "tools/console_web/*", "sql/*.sql")
+                     "tools/*.py", "tools/console_web/*", "sql/*.sql",
+                     # Widened 2026-12-10: the crate split of 2026-09-22 put
+                     # the Director, the database, bundles and mesh in
+                     # `player/core/`, which no pattern named, so 31,685 lines
+                     # and 644 citations went unread -- among them a
+                     # `SPEC-XMR-010` defined nowhere. With these, the scan
+                     # reads over 95% of the tracked code by line, measured by
+                     # `scratchpad/spec-review-2026-12-10/scan_coverage.py`.
+                     "player/core/**/*.rs", "player/android/**/*.rs",
+                     "player/**/Cargo.toml", "player/src/**/*.css",
+                     "android/**/*.kt", "android/**/*.kts", "android/*.sh",
+                     "android/spike/*", "appliance/**/*",
+                     ".github/workflows/*.yml", ".githooks/*",
+                     "LempiPi/*.py", "LempiPi/*.sh", "LempiPlay3/*.sh",
+                     "LRHTPC/*.sh", "LRHTPC/*.service", "SmartPC/*.sh",
+                     "SmartPC/*.service", "TeachersLounge/*.sh",
+                     "TeachersLounge/*.service", "tools/*.sh", "tools/*.ps1",
+                     "fleet-example/*")
     code_paths = []
     for pattern in CODE_PATTERNS:
         if not glob.glob(pattern, recursive=True):

@@ -1,5 +1,6 @@
 //! The Christmas reserve: in the run-up to Christmas, some of the roulette's
-//! places are kept for Christmas passages `[SPEC-XMR-010]`.
+//! places are kept for Christmas passages `[SPEC078]`, and what counts as one
+//! is `[SPEC-XMR-015]`.
 //!
 //! Three pure pieces, kept out of `library` so each can be tested without a
 //! database or a clock:
