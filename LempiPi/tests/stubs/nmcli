@@ -3,7 +3,7 @@
 # guards make. For `connection add` it writes a NetworkManager-shaped keyfile
 # into $LEMPI_NM_DIR, so `set_psk`'s keyfile edit has something to edit and a
 # test can prove the real psk lands there and never on any argv
-# `[SecurityReview C3, C5]`.
+# `[SPEC-SEC-070], [SPEC-SEC-090]`.
 printf '%s\n' "nmcli $*" >> "$VT_STATE/calls"
 
 # The reads the guards make.
@@ -67,7 +67,7 @@ case "$sub" in
     exit 0 ;;
   modify)
     # connection modify <name> connection.id <newid> -> rename the keyfile,
-    # so the atomic AP swap can be exercised [SecurityReview3 R1a].
+    # so the atomic AP swap can be exercised [SPEC-SEC-080].
     # NM_RENAME_FAIL_FROM=<name> makes renaming that connection fail, leaving
     # it as it was -- exercising the swap's put-it-back path.
     if [ "${2:-}" = connection.id ] && [ "$1" = "${NM_RENAME_FAIL_FROM:-}" ]; then

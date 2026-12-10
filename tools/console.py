@@ -1073,7 +1073,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _same_origin(self) -> bool:
         """Refuse a cross-site request to the loopback console
-        `[SecurityReview C1]`. The console binds `127.0.0.1` only, so a
+        `[SPEC-SEC-040]`. The console binds `127.0.0.1` only, so a
         legitimate caller is same-origin. A browser sets `Origin` on every
         POST, and a cross-site page carries a foreign one -- so an `Origin`
         that is present and not ours is refused. `Host` must name loopback
@@ -1242,7 +1242,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         p, qs = u.path, parse_qs(u.query)
         self._conn = None
-        # A GET is guarded too `[SecurityReview2 R2]`: without the Host check a
+        # A GET is guarded too `[SPEC-SEC-050]`: without the Host check a
         # DNS-rebinding page (Host = the attacker's name, resolving to 127.0.0.1)
         # could read the library, the real `user@host` peers, job logs and audio.
         # A page load and a same-origin fetch pass; a foreign Host or Origin does
@@ -1251,7 +1251,7 @@ class Handler(BaseHTTPRequestHandler):
         # *stored* peers -- `/api/profile/*/remote`, `/api/profile/*/flag`,
         # `/api/peers/reachable` -- so an `<img>` can still trigger those (no
         # attacker-chosen host, so the effect is a peer ssh, not command
-        # execution) `[SecurityReview3 R2a]`. They go away with the ssh removal
+        # execution) `[SPEC-SEC-050]`. They go away with the ssh removal
         # that closes C1 links 2-3; until then they are known exceptions.
         if not self._same_origin():
             return self.send_json({"error": "cross-site request refused"}, code=403)
@@ -2167,7 +2167,7 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=_shutdown_soon, args=(self.server,), daemon=True).start()
                 return
             if p == "/api/handoff/ensure":
-                # A POST, not a GET `[SecurityReview2 R2]`: it starts a player
+                # A POST, not a GET `[SPEC-SEC-050]`: it starts a player
                 # process, so it must not be reachable by a cross-site `<img>`,
                 # which sends no Origin. Still idempotent -- asking twice when a
                 # player is already there costs nothing, the common case.

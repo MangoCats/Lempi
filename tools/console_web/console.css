@@ -136,7 +136,7 @@ h2 small { font-weight: 400; color: var(--dim); }
 .flagsync .dot.unknown { background: var(--line); color: var(--dim); }
 .flagsync .label { color: var(--dim); }
 
-/* pending edits on the flags page [REQ-VIS-275]: every change, gain marked */
+/* pending edits on the flags page [REQ-VIS-275] [REQ-VIS-277]: every change, gain marked */
 table.pending td { vertical-align: top; }
 table.pending td.when { color: var(--dim); font: 12px var(--mono); white-space: nowrap; }
 table.pending .chg { font: 12px var(--mono); }

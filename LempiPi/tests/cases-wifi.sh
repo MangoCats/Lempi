@@ -1,5 +1,5 @@
 # lempi-btctl's Wi-Fi verbs: forget and autoconnect. The web process runs
-# these as root, and before `[SecurityReview C5]` they acted on any connection
+# these as root, and before `[SPEC-SEC-090]` they acted on any connection
 # name a browser sent -- so a cross-site request could delete or disable a
 # wired, VPN or other system profile the UI never listed. The guard is
 # is_wifi_conn: only an 802-11-wireless connection may be forgotten or toggled.
@@ -60,7 +60,7 @@ OUT=$(btctl wifi-forget Home)
 assert_in "$OUT" "currently in use" "the connection in use is still refused"
 teardown
 
-# --- the Wi-Fi password never reaches an argv [SecurityReview C3] ---------
+# --- the Wi-Fi password never reaches an argv [SPEC-SEC-070] ---------
 # The password arrives on stdin and is written into the keyfile, not passed to
 # nmcli. `psk_in_keyfile` reads it back; the harness's own `called()` proves it
 # is absent from every recorded argv.
@@ -107,7 +107,7 @@ else bad "the default AP psk is written to the keyfile" "not found"; fi
 teardown
 
 # A failed ap-start must not destroy the existing lempi-ap that revert relies
-# on [SecurityReview3 R1a]: the new profile is built under a temporary name and
+# on [SPEC-SEC-080]: the new profile is built under a temporary name and
 # only swapped in once its key is set.
 setup
 export LEMPI_NM_DIR="$VT_STATE/nm" LEMPI_DNSMASQ_DIR="$VT_STATE/dnsmasq"
@@ -167,7 +167,7 @@ OUT=$(printf 'short' | btctl ap-start Studio)
 assert_in "$OUT" "8-63 printable characters or 64 hex" "a too-short AP password is refused"
 teardown
 
-# --- the key is validated and escaped before it is written [SecurityReview2 R1] ---
+# --- the key is validated and escaped before it is written [SPEC-SEC-080] ---
 
 # A newline in the key (the keyfile-injection vector) is refused, and no
 # profile is created.

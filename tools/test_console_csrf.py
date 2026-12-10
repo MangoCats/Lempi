@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The console refuses cross-site POSTs `[SecurityReview C1 link 1]`.
+"""The console refuses cross-site POSTs `[SPEC-SEC-040]`.
 
 `console.py` binds `127.0.0.1` only, but before this a page you merely
 visited could POST to it: `do_POST` read the body as JSON whatever the
@@ -185,7 +185,7 @@ def test_live() -> None:
             _, back = get(port, "/api/remote")
             check("me@host" in back, f"the same-origin write must land, got {back}")
 
-            # [SecurityReview2 R2] GET is guarded too. A DNS-rebinding read
+            # [SPEC-SEC-050] GET is guarded too. A DNS-rebinding read
             # (foreign Host) is refused; a normal loopback GET is served.
             st, _ = get(port, "/api/remote", {"Host": "attacker.example"})
             check(st == 403, f"a foreign-Host GET must be refused, got {st}")

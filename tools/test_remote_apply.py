@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Tests for tools/remote_apply.py `[SecurityReview C4]`.
+"""Tests for tools/remote_apply.py `[SPEC-SEC-120]`.
 
 The generated shell is run for real against fake `systemctl`/`sudo`/`sqlite3`
 on PATH, simulating the three node shapes, so what is pinned is behaviour --

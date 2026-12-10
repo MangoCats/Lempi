@@ -47,7 +47,7 @@ pub(super) async fn known() -> Response {
 }
 
 /// Switch the client connection `[SPEC034]`. Takes a JSON body
-/// `{ssid, password}` -- **not** a query string `[SecurityReview C3]`: a
+/// `{ssid, password}` -- **not** a query string `[SPEC-SEC-070]`: a
 /// password in the URL lands in browser history and proxy/access logs, and
 /// the body does not. An absent or empty `password` means an open network,
 /// which is a real choice a listener's own target network may actually be,
@@ -96,7 +96,7 @@ pub(super) async fn autoconnect(Path((name, state)): Path<(String, String)>) -> 
 
 /// Start the appliance's own access point `[SPEC034]`. Takes a JSON body
 /// `{ssid?, password?}`, both optional and both off the URL for the same
-/// reason as `connect` `[SecurityReview C3]`; an empty body `{}` is fine.
+/// reason as `connect` `[SPEC-SEC-070]`; an empty body `{}` is fine.
 /// Omitted, the helper uses the same published default `[PI-SET-030]`
 /// already named (`Lempi`/`Lempi321`), so there is exactly one thing to
 /// remember and it is already written down. Same `{change_id, minutes}`

@@ -1503,7 +1503,7 @@ impl Session {
                     self.refill_recovered();
                     entries.into_iter().for_each(|mut e| {
                         // Also an auto-selection, with no programme slot steering it
-                        // `[REQ-VIS-300]` -- the same "auto" the main loop
+                        // `[REQ-VIS-300]` `[SPEC-FREQ-035]` -- the same "auto" the main loop
                         // above uses when no slot is in force.
                         e.selected_by = Some("auto".into());
                         Self::describe(&self.lib, &mut e);

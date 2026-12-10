@@ -265,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def authorised(self) -> bool:
-        # Constant-time `[SecurityReview S2]`: the key keeps out a stray
+        # Constant-time `[SPEC-SEC-020]`: the key keeps out a stray
         # request, not a person, but `==` on a secret leaks its length and
         # leading bytes through timing for no reason when the stdlib compares
         # in constant time for free.
@@ -696,7 +696,7 @@ def main(argv: list[str]) -> int:
             say(f"{args.key_file} is empty")
             return 1
     # The published application key is safe only where nobody else can reach
-    # the port `[SecurityReview S2/C5]`. A bind that is not loopback exposes
+    # the port `[SPEC-SEC-020], [SPEC-SEC-090]`. A bind that is not loopback exposes
     # it to the LAN, where a key everyone can read from the repo is no gate at
     # all -- so refuse to start with it, and say why, rather than listen with
     # a guard that guards nothing `[GDE-DEP-060]`. `--from-folder` takes a

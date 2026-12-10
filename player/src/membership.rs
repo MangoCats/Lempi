@@ -1,5 +1,5 @@
 //! A player joining a mesh, and being a member of one `[SPEC-MTR-130]`,
-//! `[SPEC050]`.
+//! `[SPEC-DSC-070]`, `[SPEC-DSC-080]`, `[SPEC-DSC-090]`.
 //!
 //! An appliance has no screen of its own and no HTTPS client, so the hub
 //! *invites* it over its ordinary web port, and a person compares the code on
@@ -149,7 +149,7 @@ pub fn invite(listener: &Path, body: &Value) -> Result<Value, String> {
     if membership(listener).is_some() {
         return Err("already a member of a mesh: leave it first".into());
     }
-    // Refuse a new invitation while one is mid-comparison `[SecurityReview3 R3]`:
+    // Refuse a new invitation while one is mid-comparison `[SPEC-SEC-100]`:
     // the single `INVITE` slot would otherwise be silently overwritten, so a
     // second invite could replace the one a person is part-way through
     // confirming. A stale one that never completed is cleared with reject.
@@ -217,7 +217,7 @@ pub fn confirm(listener: &Path, id: &str, code_in: &str) -> Result<Value, String
         return Err(format!("the invitation is {state}"));
     }
     // The confirming request must carry the code this player itself shows
-    // `[SecurityReview2 R3]`. The player's own Settings page has it from
+    // `[SPEC-SEC-100]`. The player's own Settings page has it from
     // `status`, so a person still just clicks "the codes match" -- but a blind
     // POST from another LAN host, which never saw the code, cannot complete an
     // enrolment on the human's behalf. This does not defend against an attacker
@@ -375,7 +375,7 @@ fn forget_membership(listener: &Path) -> Result<(), String> {
 
 pub fn leave(listener: &Path, mesh_fp_in: &str) -> Result<(), String> {
     // A leave requested through the LAN UI must name the mesh this player is
-    // actually in `[SecurityReview2 R3]`. Its own page has the fingerprint
+    // actually in `[SPEC-SEC-100]`. Its own page has the fingerprint
     // from `status`, so leaving stays one click; a blind POST that never read
     // the membership cannot detach the player from its mesh.
     let held = membership(listener).ok_or("this player is in no mesh")?;
@@ -425,7 +425,7 @@ mod tests {
 
     #[test]
     fn leaving_requires_this_players_own_mesh_fingerprint() {
-        // [SecurityReview2 R3]: a blind POST /mesh/leave from another LAN host
+        // [SPEC-SEC-100]: a blind POST /mesh/leave from another LAN host
         // cannot detach the player; the fingerprint the player's own page shows
         // is required, and a wrong or absent one is refused.
         let d = std::env::temp_dir().join(format!("lempi-leave-{}", std::process::id()));
@@ -446,7 +446,7 @@ mod tests {
 
     #[test]
     fn confirming_requires_the_code_the_player_shows() {
-        // [SecurityReview2 R3]: confirm needs the code this player displays, so
+        // [SPEC-SEC-100]: confirm needs the code this player displays, so
         // a blind confirm from elsewhere on the LAN cannot complete enrolment.
         let d = std::env::temp_dir().join(format!("lempi-confirm-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -460,7 +460,7 @@ mod tests {
         assert!(confirm(&l, "inv1", "").is_err(), "an empty code is refused");
         let ok = confirm(&l, "inv1", "123 456").unwrap();
         assert_eq!(ok["state"], "confirmed", "the shown code confirms");
-        // [SecurityReview3 R3, option 4]: a second invitation is refused while
+        // [SPEC-SEC-100], option 4: a second invitation is refused while
         // one is in progress -- the single INVITE slot is not silently replaced.
         // (Checked here, where INVITE is already held, to stay off the global
         // that parallel tests would race on.)

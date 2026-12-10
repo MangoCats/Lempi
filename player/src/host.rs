@@ -363,7 +363,7 @@ impl Player {
                 capabilities,
                 web_loopback_only: cfg.web_loopback_only,
             };
-            // The mesh pairing window `[SecurityReview3 R3]`: cache its length.
+            // The mesh pairing window `[SPEC-SEC-100]`: cache its length.
             // The button's handler is installed first thing in `main`
             // `[SPEC-NSH-160]`. Loopback-only hosts do not use the window.
             if !cfg.web_loopback_only {

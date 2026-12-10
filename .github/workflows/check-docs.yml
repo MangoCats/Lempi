@@ -28,7 +28,7 @@ jobs:
       # exits non-zero if the file is missing or its token block is empty,
       # rather than reporting a clean scan it never performed [GOV-FBN-020].
       - run: python tools/check_forbidden_names.py --strict
-      # [SecurityReview N1] fleet-leak scan, strict, against the baseline
+      # [SPEC-SEC-130] fleet-leak scan, strict, against the baseline
       # [SPEC-FCP-050]. There is no fleet/ in CI, so it runs generic-only and
       # says so [GOV-FBN-020]. The tree's existing detail -- left as it is,
       # decided 2026-09-28 -- is accepted by hash in the baseline, which only

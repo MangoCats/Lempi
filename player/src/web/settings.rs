@@ -86,7 +86,7 @@ pub(super) async fn mesh_status(State(ui): State<Ui>) -> axum::response::Respons
         crate::membership::drop_stale_invite(crate::pairing::window_id());
     }
     let mut s = crate::membership::status(&ui.db);
-    // The pairing window `[SecurityReview3 R3]`, so the page can say whether
+    // The pairing window `[SPEC-SEC-100]`, so the page can say whether
     // enrolment is open and for how long. On a loopback-only host it is always
     // effectively open (no window needed), which the skin reads as "local".
     s["pairing"] = serde_json::json!({
@@ -107,8 +107,8 @@ pub(super) async fn mesh_status(State(ui): State<Ui>) -> axum::response::Respons
     axum::Json(s).into_response()
 }
 
-/// Set how long the pairing window stays open, in seconds `[SecurityReview3
-/// R3]`. Clamped to 60..=3600. Gated like the membership changes it governs: a
+/// Set how long the pairing window stays open, in seconds `[SPEC-SEC-100]`.
+/// Clamped to 60..=3600. Gated like the membership changes it governs: a
 /// LAN host must not be able to pre-stretch the window before a button press,
 /// so on a LAN-exposed host this needs the window already open (or loopback).
 pub(super) async fn set_pairing_window(
@@ -172,7 +172,7 @@ pub(super) async fn mesh_step(
         let parts: Vec<&str> = path.split('/').collect();
         // Membership changes need an open pairing window on a LAN-exposed host,
         // so a host on the network cannot enrol or detach this player on its
-        // own `[SecurityReview3 R3]`. A loopback-only host (a phone) is
+        // own `[SPEC-SEC-100]`. A loopback-only host (a phone) is
         // inherently local and needs no window. The window opens only by the
         // local button (`crate::pairing`), never over HTTP. The hub-driven
         // roster update and the mid-flow reveal are not gated: `roster` is
@@ -186,7 +186,7 @@ pub(super) async fn mesh_step(
         if !loopback && gated(&parts) && window == 0 {
             return Err(format!(
                 "pairing is not open: press the pair button on the device (open for {}s), \
-                 then try again `[SecurityReview3 R3]`",
+                 then try again `[SPEC-SEC-100]`",
                 crate::pairing::window_secs()
             ));
         }

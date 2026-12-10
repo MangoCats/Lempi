@@ -1888,7 +1888,7 @@ async function runEdit() {
 }
 
 // ---------------------------------------------------------------------------
-// Vipunen's flags page: the pending-edit review `[REQ-VIS-275]`. Every value
+// Vipunen's flags page: the pending-edit review `[REQ-VIS-275]`, `[REQ-VIS-277]`. Every value
 // applying would write is listed, gain marked; each row re-opens Lempi's own
 // editor (or id review) through the handoff, under that row; and once one
 // is opened, writing waits until the list is read again, since what is

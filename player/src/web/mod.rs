@@ -102,7 +102,7 @@ pub struct Ui {
     pub capabilities: capabilities::Capabilities,
     /// Whether the web server is bound to loopback only. On such a host (a
     /// phone `[REQ-AND-160]`) every request is already local, so the mesh
-    /// pairing window `[SecurityReview3 R3]` is not required; on a LAN-exposed
+    /// pairing window `[SPEC-SEC-100]` is not required; on a LAN-exposed
     /// appliance it is.
     pub web_loopback_only: bool,
 }
@@ -698,7 +698,7 @@ pub fn router(ui: Ui) -> Router {
             "/mesh/sync/:op",
             post(mesh_sync).layer(axum::extract::DefaultBodyLimit::max(crate::star_node::SYNC_BODY_MAX)),
         )
-        // How long the pairing window stays open `[SecurityReview3 R3]`. Opening
+        // How long the pairing window stays open `[SPEC-SEC-100]`. Opening
         // it is the local button (SIGUSR1), never a route; this only sets the
         // length, and is under `/pairing` to stay clear of `/mesh/*step`.
         .route("/pairing/window/:secs", post(set_pairing_window))
@@ -2395,7 +2395,7 @@ mod tests {
         assert!(appliance.starts_with("HTTP/1.1 200"), "no secret set must ask for nothing");
     }
 
-    /// The cross-site guard `[SecurityReview C2]`, end to end through the real
+    /// The cross-site guard `[SPEC-SEC-060]`, end to end through the real
     /// router: a same-origin or Origin-less loopback request is served; a
     /// foreign `Origin` is refused (CSRF); an unrecognised `Host` is refused
     /// (DNS rebinding). Applied even with no launch key -- the appliance case.

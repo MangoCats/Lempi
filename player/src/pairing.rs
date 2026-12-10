@@ -1,4 +1,4 @@
-//! The mesh pairing window `[SecurityReview3 R3]`.
+//! The mesh pairing window `[SPEC-SEC-100]`.
 //!
 //! Mesh membership changes -- being invited, confirming an invitation, and
 //! leaving -- are the levers a hostile host on the LAN would pull to detach a

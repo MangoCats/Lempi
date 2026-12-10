@@ -60,7 +60,7 @@ REVERT_MIN="${LEMPI_WIFI_REVERT_MIN:-5}"
 # Where NetworkManager keeps its connection keyfiles. A variable only so the
 # tests can point it at a scratch directory; in production it is the fixed
 # system path, and the psk is written here rather than onto any command line
-# `[SecurityReview C3]`.
+# `[SPEC-SEC-070]`.
 NM_DIR="${LEMPI_NM_DIR:-/etc/NetworkManager/system-connections}"
 # Where the AP's shared-mode dnsmasq drop-in goes. A variable only so the tests
 # can redirect it off the real /etc; production is the fixed path.
@@ -68,7 +68,7 @@ DNSMASQ_DIR="${LEMPI_DNSMASQ_DIR:-/etc/NetworkManager/dnsmasq-shared.d}"
 STATE_DIR="${LEMPI_RUN_DIR:-/run/lempi}"
 
 # A WPA-PSK is 8-63 printable ASCII characters, or exactly 64 hex
-# `[SecurityReview2 R1]`. Rejecting everything else -- before it is ever
+# `[SPEC-SEC-080]`. Rejecting everything else -- before it is ever
 # written -- is what stops a newline (not printable) from injecting extra lines
 # into the root-owned keyfile, and stops an out-of-range key from being written
 # only to fail obscurely at connect time. `LC_ALL=C` is set at the top, so
@@ -90,14 +90,14 @@ valid_psk() {
 
 # Put the network key into a connection's keyfile, replacing whatever psk the
 # profile was created with, so the real secret never reaches an argv (not
-# nmcli's, not awk's, not any child's) `[SecurityReview C3]`. The key lives
+# nmcli's, not awk's, not any child's) `[SPEC-SEC-070]`. The key lives
 # only in this shell variable and is written with the `printf` builtin, which
 # starts no process. The file stays root-owned and mode 600, as NetworkManager
 # writes it. Reads the psk from $2; the caller has it from stdin.
 #
 # The file is found by the connection's UUID, not by guessing its name from the
 # SSID: NetworkManager sanitises keyfile names, so a guessed path can miss and
-# leave the throwaway `00000000` in place `[SecurityReview2 R1]`.
+# leave the throwaway `00000000` in place `[SPEC-SEC-080]`.
 #
 # Encoding, measured against this NetworkManager 2026-09-28: it strips a leading
 # space from the raw value and reads `\s` as a space, while leaving every other
@@ -110,7 +110,7 @@ set_psk() {
     [ -n "$_uuid" ] || return 1
     # Two profiles sharing the name give two uuids on two lines; refuse the
     # ambiguity rather than edit whichever file `grep -l | head -1` picks
-    # `[SecurityReview3 R1a, minor]`.
+    # `[SPEC-SEC-080]`.
     [ "$_uuid" = "${_uuid%%$'\n'*}" ] || return 1
     _f="$(grep -l "^uuid=$_uuid\$" "$NM_DIR"/*.nmconnection 2>/dev/null | head -1)"
     [ -n "$_f" ] && [ -f "$_f" ] || return 1
@@ -147,7 +147,7 @@ active_wifi_conn() {
 
 # The type of a named connection, or empty if there is none. Used to refuse
 # forgetting or disabling anything that is not a Wi-Fi profile
-# `[SecurityReview C5]`: the UI lists only Wi-Fi connections, so a request
+# `[SPEC-SEC-090]`: the UI lists only Wi-Fi connections, so a request
 # naming a wired, VPN or other system connection is not one the UI offered,
 # and must not be able to delete or disable it through this root helper.
 conn_type() {
@@ -324,7 +324,7 @@ report() {
 # away, so any of them is one `use` away from coming back.
 
 # **`[PI3-FOUND-740]` A cache is not a scan result, and must never be
-# returned as one.**
+# returned as one** `[REQ-VIS-268]`.
 #
 # `$1`, when given, is a listener-facing reason the scan did not happen. The
 # remembered devices are still emitted, because they are still selectable and
@@ -771,11 +771,11 @@ case "$VERB" in
     wifi-connect)
         ssid="${2:-}"
         [ -n "$ssid" ] || die "ssid required"
-        # The password arrives on stdin, never as an argument `[SecurityReview
-        # C3]`. Empty stdin is an open network, exactly as an empty argument
+        # The password arrives on stdin, never as an argument `[SPEC-SEC-070]`.
+        # Empty stdin is an open network, exactly as an empty argument
         # was before. `$(cat)` strips only trailing newlines; a psk carries none.
         password="$(cat)"
-        # Reject an invalid key before creating anything `[SecurityReview2 R1]`.
+        # Reject an invalid key before creating anything `[SPEC-SEC-080]`.
         if [ -n "$password" ] && ! valid_psk "$password"; then
             die "the network key must be 8-63 printable characters or 64 hex digits"
         fi
@@ -853,7 +853,7 @@ case "$VERB" in
         printf '{"ok":true,"pending":false}\n'
         ;;
     mesh-pair)
-        # Open the mesh pairing window `[SecurityReview3 R3]` -- the local
+        # Open the mesh pairing window `[SPEC-SEC-100]` -- the local
         # "button". (`pair` is already the Bluetooth-speaker verb above, so this
         # is `mesh-pair`.) Sends SIGUSR1 to the player, which opens the window for its
         # configured length. Only something with local access does this -- a
@@ -907,21 +907,21 @@ case "$VERB" in
         ;;
     ap-start)
         ssid="${2:-Lempi}"
-        # The password arrives on stdin, never as an argument `[SecurityReview
-        # C3]`; empty stdin asks for the published default.
+        # The password arrives on stdin, never as an argument `[SPEC-SEC-070]`;
+        # empty stdin asks for the published default.
         password="$(cat)"
         [ -n "$password" ] || password="Lempi321"
         # Published, not secret -- `[PI-SET-030]`'s own reasoning, carried
         # over unchanged: a default any listener can look up is honest
         # about what it is, where a silently-blank password would not be.
         # The key must be a valid WPA-PSK, checked before anything is created
-        # `[SecurityReview2 R1]` -- the old length-only check let a newline or
+        # `[SPEC-SEC-080]` -- the old length-only check let a newline or
         # an over-length key through.
         valid_psk "$password" || die "the access point key must be 8-63 printable characters or 64 hex digits"
         prev="$(active_wifi_conn)"
         change_id="ap$(date +%s)$$"
         # Build the new AP under a temporary name, set its key, and only then
-        # swap it in for `lempi-ap` `[SecurityReview3 R1a]`. The old `lempi-ap`
+        # swap it in for `lempi-ap` `[SPEC-SEC-080]`. The old `lempi-ap`
         # is the fallback `lempi-wifi-revert` counts on being able to bring up,
         # so a failure here must never leave the node with none: nothing touches
         # the existing `lempi-ap` until the replacement is complete.

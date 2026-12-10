@@ -590,7 +590,7 @@ impl MpdBackend {
         if counts_as_play(o.heard_ms, o.span_ms) {
             if let Some(s) = &self.store {
                 // This backend does not yet track who queued a passage
-                // `[REQ-VIS-300]` -- such a play still counts toward the
+                // `[REQ-VIS-300]` `[SPEC-FREQ-045]` -- such a play still counts toward the
                 // play-frequency panel's "All" row, just not "User" or a
                 // program row.
                 if let Err(e) = s.record_play(o.passage_id, o.mbid.as_deref(), o.heard_ms, o.span_ms, None) {

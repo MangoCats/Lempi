@@ -876,7 +876,7 @@ const Lempi = (() => {
   // Fetched and shown independently of the preference panel's own fetch
   // above -- "do not delay opening of the preference panel while play
   // frequency is prepared, open play frequency panel when it is ready"
-  // `[REQ-VIS-300]`. Never awaited by its caller. `label` names the
+  // `[REQ-VIS-300]` `[SPEC-FREQ-080]`. Never awaited by its caller. `label` names the
   // subject, which matters once two artists' tables stand one above the
   // other.
   async function loadFreqPanel(panel, kind, id, label) {

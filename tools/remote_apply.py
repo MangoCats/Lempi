@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The shell that applies a SQL patch to a node's database over ssh, stopping
 the player around the write only where a service actually holds the file open,
-and never requiring `sudo` on a node that has none `[SecurityReview C4]`.
+and never requiring `sudo` on a node that has none `[SPEC-SEC-120]`.
 
 `sync_preferences.py` and `resolve_mesh_conflict.py` used to run
 `sudo systemctl stop lempi && sqlite3 … && sudo systemctl start lempi`

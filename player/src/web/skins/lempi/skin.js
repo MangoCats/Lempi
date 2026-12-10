@@ -1343,7 +1343,7 @@
       if (body.has_dac !== false) list.appendChild(dacRow(volStatus, body.output));
       const devices = body.devices || [];
       for (const d of devices) list.appendChild(speakerRow(d, body.output));
-      // **`[PI3-FOUND-740]` A scan that did not happen must not read as one
+      // **`[PI3-FOUND-740]`, `[REQ-VIS-268]` A scan that did not happen must not read as one
       // that found nothing.** The helper still sends the remembered speakers
       // when discovery never started -- they are still selectable -- so the
       // rows above are right either way, and it is the hint that has to
@@ -2093,7 +2093,7 @@
     const btn = $('wifi-connect-go');
     btn.disabled = true;
     try {
-      // The password goes in the body, not the URL [SecurityReview C3].
+      // The password goes in the body, not the URL [SPEC-SEC-070].
       const body = await (await fetch('/wifi/connect', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ssid, password: wifiConnectPassword.value }),
@@ -2112,7 +2112,7 @@
   apStartBtn.onclick = async () => {
     apStartBtn.disabled = true;
     try {
-      // ssid and password go in the body, not the URL [SecurityReview C3].
+      // ssid and password go in the body, not the URL [SPEC-SEC-070].
       const payload = {};
       if (apSsid.value) payload.ssid = apSsid.value;
       if (apPassword.value) payload.password = apPassword.value;
@@ -2243,7 +2243,7 @@
     // `body`, when given, carries the value this page already shows -- the
     // invite code, or the mesh fingerprint -- so a click confirms or leaves
     // exactly as before, while a blind POST from elsewhere on the LAN, which
-    // never read it, is refused `[SecurityReview2 R3]`.
+    // never read it, is refused `[SPEC-SEC-100]`.
     const button = (label, path, ask, body) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -2260,7 +2260,7 @@
       buttons.append(b);
     };
     const inv = d.invite && ['comparing', 'confirmed'].includes(d.invite.state) ? d.invite : null;
-    // The pairing window [SecurityReview3 R3]: enrolling or leaving needs it open
+    // The pairing window [SPEC-SEC-100]: enrolling or leaving needs it open
     // (opened only by the pair button on the device), unless this is a local
     // loopback host that needs no window.
     const p = d.pairing || {};

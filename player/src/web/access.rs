@@ -1,4 +1,5 @@
-//! Who may use the web server `[REQ-AND-160]`.
+//! Who may use the web server `[REQ-AND-160]`, as SPEC052 specifies it
+//! `[SPEC-WAG-010..030]`.
 //!
 //! On an appliance the web UI is meant to be reached from the LAN, and asks for
 //! nothing. On a phone the same server backs the app's own WebView
@@ -117,7 +118,7 @@ pub fn guard(router: Router, secret: Option<&str>) -> Router {
     }
 }
 
-// --- Cross-site guard `[SecurityReview C2]` ---------------------------------
+// --- Cross-site guard `[SPEC-WAG-020]` `[SPEC-SEC-060]` ------------------
 //
 // The appliance UI is meant to be open on the LAN and asks for nothing (a
 // phone adds the launch key above). Being open to the LAN is a choice; being
@@ -187,7 +188,7 @@ fn host_ok(names: &std::collections::HashSet<String>, authority: &str) -> bool {
     // `.lan`/`.home`/`.local` name resolves only through the local network,
     // the boundary this appliance UI is already open on by design. Refusing
     // them bought no protection and only broke the URLs the fleet is reached by
-    // `[SecurityReview2 C2 follow-up; corrected after the lempi02w.lan report]`.
+    // `[SPEC-SEC-060]; corrected after the lempi02w.lan report`.
     const LOCAL_SUFFIXES: [&str; 7] =
         [".local", ".lan", ".home", ".internal", ".intranet", ".corp", ".home.arpa"];
     LOCAL_SUFFIXES.iter().any(|suf| host.ends_with(suf))

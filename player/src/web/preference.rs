@@ -314,7 +314,7 @@ pub(super) async fn credits(
 
 /// How often a subject has played, by window and by who selected it
 /// `[REQ-VIS-300]` -- the play-frequency panel underneath the preference
-/// panel. Never delays that panel: this is its own independent route,
+/// panel `[SPEC-FREQ-070]`. Never delays that panel: this is its own independent route,
 /// fetched only after the preference panel is already open.
 pub(super) async fn play_frequency(
     State(ui): State<Ui>,

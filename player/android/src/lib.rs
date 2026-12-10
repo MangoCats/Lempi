@@ -3,7 +3,8 @@
 //!
 //! * `init` -- JNI, from `io.github.mangocats.lempi.Lempi`, once per process
 //!   and before anything else. Hands the Android context to `ndk_context`,
-//!   where cpal's AAudio backend reads it back `[GDE-HST-330]`, and sends the
+//!   where cpal's AAudio backend reads it back `[GDE-HST-330]`: the phone plays
+//!   through the player's own engine, not a platform one `[REQ-AND-110]`. It sends the
 //!   player's log lines to a file, since Android discards a native library's
 //!   stderr. It is the one entry UniFFI cannot make: it takes the context.
 //! * `start`, `command`, `set_volume`, `state`, `stop` -- UniFFI exports,

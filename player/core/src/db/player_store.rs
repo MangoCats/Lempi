@@ -224,7 +224,7 @@ pub struct Credit {
     pub name: String,
 }
 
-/// One row of the play-frequency table `[REQ-VIS-300]`: a label ("All",
+/// One row of the play-frequency table `[REQ-VIS-300]` `[SPEC-FREQ-010]`: a label ("All",
 /// "User", or a Program Director program's own name) and a play count for
 /// each of the five windows [`PlayerStore::play_frequency`] reports,
 /// narrowest-first: past 24h, past 7d, past 30d, past 365d, all time.
@@ -374,7 +374,7 @@ fn ensure_history_columns(conn: &Connection) {
         ("listener_rejections", "span_ms INTEGER"),
         // Who or what selected this play `[REQ-VIS-300]` -- `NULL` for
         // every row recorded before this existed, which is the honest
-        // answer and stays that way: no back-annotation. Deliberately a
+        // answer and stays that way: no back-annotation `[SPEC-FREQ-040]`. Deliberately a
         // different column name than `listener_flags.origin`, which means
         // something unrelated (which remote wrote the row).
         ("listener_play_history", "selected_by TEXT"),
@@ -1808,7 +1808,7 @@ impl PlayerStore {
     }
 
     /// How long the mesh pairing window stays open after a button press, in
-    /// seconds `[SecurityReview3 R3]`. Default 300 (five minutes); clamped to
+    /// seconds `[SPEC-SEC-100]`. Default 300 (five minutes); clamped to
     /// a sane range by the caller that writes it.
     pub fn load_pairing_window_secs(&self) -> u64 {
         self.conn
@@ -2762,7 +2762,7 @@ impl PlayerStore {
     }
 
     /// How often a subject has played, broken out by who selected it
-    /// `[REQ-VIS-300]`.
+    /// `[REQ-VIS-300]` `[SPEC-FREQ-065]`.
     ///
     /// One fetch of every matching `(selected_by, played_at)` pair, then
     /// aggregated here rather than in a cross-tab SQL query that would need
@@ -3078,7 +3078,8 @@ impl PlayerStore {
     /// `selected_by` is the entry's own `QueueEntry::selected_by`
     /// `[REQ-VIS-300]` -- `None` where the caller has nothing to report
     /// (an alternate backend that does not yet track this), `Some("user")`
-    /// or a programme slot name where it does. Stored, never inferred here.
+    /// or a programme slot name where it does. Stored, never inferred here
+    /// `[SPEC-FREQ-030]`.
     pub fn record_play(
         &self,
         passage_id: i64,

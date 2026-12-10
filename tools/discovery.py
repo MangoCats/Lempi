@@ -42,7 +42,8 @@ def local_addresses() -> list[str]:
 # A query is sent again at these offsets, under the same nonce. Measured
 # 2026-09-28: lempi02w, a Pi Zero 2 W on Wi-Fi, answered one query in two;
 # Wi-Fi delivers a broadcast to a sleeping radio unreliably, and answers to
-# one nonce are counted once however many times it is asked [GDE-NDS-910].
+# one nonce are counted once however many times it is asked [GDE-NDS-910],
+# [SPEC-DSC-060].
 REPEATS = (0.0, 0.5, 1.2)
 
 
@@ -54,7 +55,7 @@ def query(kind: str, timeout: float = 3.0, targets=("255.255.255.255",),
     broadcast to 255.255.255.255 leaves Windows by one adapter only. Measured
     2026-09-28 on the desktop: it chose a Hyper-V virtual adapter
     (172.19.112.1), and none of the four players on 192.168.67.0/24 heard it.
-    Bound to each address, the query leaves by that adapter."""
+    Bound to each address, the query leaves by that adapter [SPEC-DSC-050]."""
     if kind not in KINDS:
         raise ValueError(f"not a query: {kind}")
     import selectors

@@ -387,7 +387,7 @@ class MeshActivity : Activity() {
                 val start = System.currentTimeMillis()
                 val until = start + 3000
                 // Asked again at 0.5 s and 1.2 s under the same nonce: Wi-Fi drops
-                // broadcasts, measured at one in two on a Pi Zero [SPEC-DSC-010].
+                // broadcasts, measured at one in two on a Pi Zero [SPEC-DSC-060].
                 val due = mutableListOf(0L, 500L, 1200L)
                 while (System.currentTimeMillis() < until) {
                     val now = System.currentTimeMillis() - start

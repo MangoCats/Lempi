@@ -4,7 +4,7 @@
 //! running player, which writes the same file and keeps its own state in
 //! memory. `backup::apply_staged` does the restore, as the player starts.
 //!
-//! Behind the same cross-site guard as every route `[SecurityReview C2]`. A
+//! Behind the same cross-site guard as every route `[SPEC-SEC-060]`. A
 //! snapshot is named as `backup::held` names it, and only such a name finds
 //! one, so nothing here reaches a path the page chose.
 

@@ -2584,9 +2584,10 @@ fn load_similar_tunings(conn: &QualifyingConn, tag: &str) -> (HashMap<String, Tu
     (values, assigned)
 }
 
-/// Weighted centroids of the flavor of liked and disliked recordings. A
-/// negative weight is a dislike; its magnitude is how strongly. Returns
-/// `(like, dislike)`, either of which may be absent.
+/// Weighted centroids of the flavor of liked and disliked recordings, which is
+/// how likes and dislikes reach selection `[REQ-PD-150]`. A negative weight is
+/// a dislike; its magnitude is how strongly. Returns `(like, dislike)`, either
+/// of which may be absent.
 ///
 /// **Unexercised:** `listener_likes` is empty in the migrated library, so this
 /// path has unit tests and no field data behind it.

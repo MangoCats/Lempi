@@ -73,13 +73,13 @@ def main() -> int:
     check(status == 403, f"a wrong key is refused: {status}")
     status, _ = call(port, "POST", "/offer", {"files": []}, key=None)
     check(status == 403, f"no key is refused: {status}")
-    # [SecurityReview S2] constant-time compare: a wrong key of the same
+    # [SPEC-SEC-020] constant-time compare: a wrong key of the same
     # length as the real one is still refused -- exercises the compare_digest
     # path, not the length short-circuit.
     status, _ = call(port, "POST", "/offer", {"files": []}, key="x" * len(intake.APP_KEY))
     check(status == 403, f"a same-length wrong key is refused: {status}")
 
-    # [SecurityReview S2/C5] the published application key is refused off
+    # [SPEC-SEC-020], [SPEC-SEC-090] the published application key is refused off
     # loopback, where it would guard nothing.
     check(intake._is_loopback("127.0.0.1") and intake._is_loopback("localhost")
           and not intake._is_loopback("0.0.0.0") and not intake._is_loopback("192.168.1.5"),

@@ -2,7 +2,7 @@
 //!
 //! A node's identity, and its answer to the queries on UDP 13492.
 //!
-//! **One responder per machine, and it is the player.** The hub's machine
+//! **One responder per machine, and it is the player** `[SPEC-DSC-030]`. The hub's machine
 //! also runs Vipunen's intake, and two processes cannot share a UDP port
 //! reliably on Windows. So the player that runs beside a hub answers for it
 //! too, reading the hub's roster from `mesh/` beside its own listener
@@ -113,7 +113,7 @@ fn announcing(listener: &Path, library: &Path) -> bool {
     crate::db::PlayerStore::open_split(listener, library).map(|s| s.load_announce()).unwrap_or(true)
 }
 
-/// The answer to one query, or `None` to stay silent `[SPEC050]`.
+/// The answer to one query, or `None` to stay silent `[SPEC-DSC-010]`, `[SPEC-DSC-020]`.
 pub fn answer(q: &serde_json::Value, me: &Identity, listener: &Path, library: &Path, web_port: u16)
     -> Option<serde_json::Value> {
     if q["lempi"] != 1 {

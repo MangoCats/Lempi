@@ -273,7 +273,7 @@ fn run_helper(args: &[&str]) -> Result<std::process::Output, String> {
 }
 
 /// Run the helper with `secret` fed on **stdin**, never as an argument
-/// `[SecurityReview C3]`. A Wi-Fi password on argv is visible in `ps` /
+/// `[SPEC-SEC-070]`. A Wi-Fi password on argv is visible in `ps` /
 /// `/proc/<pid>/cmdline` for anyone local; on stdin it is not. The helper
 /// reads it (an empty write means "no secret" -- an open network, or the
 /// AP's published default). Stdin is closed before the wait so the child
@@ -390,7 +390,7 @@ pub fn wifi_connect(ssid: &str, password: &str) -> Result<serde_json::Value, Str
     if ssid.is_empty() {
         return Err("ssid required".into());
     }
-    // The password goes on stdin, never argv `[SecurityReview C3]`. An empty
+    // The password goes on stdin, never argv `[SPEC-SEC-070]`. An empty
     // write is an open network, exactly as an empty `$3` was before.
     let out = run_helper_stdin(&["wifi-connect", ssid], password)?;
     let text = String::from_utf8_lossy(&out.stdout);
@@ -443,7 +443,7 @@ pub fn wifi_autoconnect(name: &str, on: bool) -> Result<serde_json::Value, Strin
 /// named -- passing `None` for either asks the helper to use it.
 pub fn ap_start(ssid: Option<&str>, password: Option<&str>) -> Result<serde_json::Value, String> {
     // ssid is not a secret and stays an argument; the password goes on stdin
-    // `[SecurityReview C3]`. An empty write asks the helper for its published
+    // `[SPEC-SEC-070]`. An empty write asks the helper for its published
     // default (`Lempi321`), so a custom ssid with no password still gets one.
     let mut args = vec!["ap-start"];
     if let Some(s) = ssid {

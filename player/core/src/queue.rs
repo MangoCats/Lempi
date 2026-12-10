@@ -85,7 +85,7 @@ pub struct QueueEntry {
     /// `[REQ-VIS-170]`. Empty until `Library::describe` fills it; a passage
     /// plays perfectly well unnamed, so nothing here is required.
     pub naming: Naming,
-    /// Who or what put this entry in the queue `[REQ-VIS-300]` -- `None`
+    /// Who or what put this entry in the queue `[REQ-VIS-300]` `[SPEC-FREQ-030]` -- `None`
     /// when unknown (an entry reconstructed from a passage read, not
     /// freshly selected), `Some("user")` for one the listener queued
     /// directly, else the Program Director's programme slot name at the

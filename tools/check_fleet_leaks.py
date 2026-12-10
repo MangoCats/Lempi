@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Fail if private fleet detail is about to be committed `[SecurityReview N1]`.
+"""Fail if private fleet detail is about to be committed `[SPEC-SEC-130]`.
 
 Two instruments, as the review's §4.4 asks:
 
@@ -70,7 +70,7 @@ PRIVATE_IP = re.compile(
 MAC = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b")
 HOME = re.compile(r"/home/([a-z_][a-z0-9_-]*)", re.I)
 WINUSER = re.compile(r"[Cc]:[\\/]+Users[\\/]+([^\\/\r\n\"']+)")
-# An ssh-target shape: `user@host:` `[SecurityReview2 R5]`. This is what the
+# An ssh-target shape: `user@host:` `[SPEC-SEC-130]`. This is what the
 # generic patterns missed before -- a real login like `sw@teacherslounge:` is
 # invisible to an IP/MAC/path scan. Only flagged for a host that is not a
 # documented placeholder, so `pi@speaker-a:` and `someone@workshop:` pass.

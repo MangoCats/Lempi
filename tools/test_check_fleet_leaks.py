@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Tests for tools/check_fleet_leaks.py `[SecurityReview N1]`.
+"""Tests for tools/check_fleet_leaks.py `[SPEC-SEC-130]`.
 
 The line scanners, against leaks and against the documented placeholders that
 must not be flagged. The git-diff and tree walks are thin wrappers over these,
