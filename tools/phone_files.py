@@ -62,7 +62,7 @@ def designations(db: str) -> dict:
     path = sidecar_for(db)
     if not os.path.isfile(path):
         return {}
-    c = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10)
+    c = sqlite3.connect(lempi_db.sqlite_uri(path), uri=True, timeout=10)
     try:
         if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='phone_files'").fetchone():
             return {}
@@ -203,7 +203,7 @@ def seed_from_sims(db: str, sim_library: str, results: list, note: str) -> dict:
     phones, and one from which none did does not. A file the simulation did
     not hold keeps no row, and so goes. Refused if the table has rows already:
     a person's choices are never overwritten by a simulation."""
-    sim = sqlite3.connect(f"file:{sim_library}?mode=ro", uri=True)
+    sim = sqlite3.connect(lempi_db.sqlite_uri(sim_library), uri=True)
     try:
         md5_of_passage = {p: m for p, m in sim.execute(
             "SELECT p.passage_id, f.audio_md5 FROM passages p JOIN files f ON f.file_id = p.file_id")}
@@ -212,7 +212,7 @@ def seed_from_sims(db: str, sim_library: str, results: list, note: str) -> dict:
     simulated, played, per_run = set(), set(), {}
     for arg in results:
         path, run = arg.rsplit(":", 1)
-        r = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        r = sqlite3.connect(lempi_db.sqlite_uri(path), uri=True)
         try:
             held = [p for (p,) in r.execute("SELECT passage_id FROM passages WHERE run_id = ?", (int(run),))]
             heard = {p for (p,) in r.execute("SELECT DISTINCT passage_id FROM plays WHERE run_id = ?", (int(run),))}
