@@ -576,6 +576,10 @@ pub fn router(ui: Ui) -> Router {
         .route("/integrity", get(integrity))
         .route("/power", get(power_status))
         .route("/core.js", get(|| async { js(CORE) }))
+        // The pages' icon [REQ-AND-430]: one picture, at the path a browser
+        // asks for unprompted and at the one the shell names.
+        .route("/favicon.ico", get(|| async { icon() }))
+        .route("/icon.png", get(|| async { icon() }))
         .route("/skins", get(skin_list))
         .route("/skin/:name/:file", get(skin_asset))
         .route("/why/:passage_id", get(why_for))
@@ -1070,6 +1074,22 @@ const CORE: &str = include_str!("core.js");
 /// still keeps it and still gets a 304 when nothing changed.
 const REVALIDATE: (axum::http::HeaderName, &str) =
     (axum::http::header::CACHE_CONTROL, "no-cache");
+
+/// MusicIcon.png from the MuLibPlay project (MIT, MangoCats), unchanged
+/// [REQ-AND-430]. The app's launcher icon is made from the same file.
+const ICON: &[u8] = include_bytes!("icon.png");
+
+/// A PNG even at `/favicon.ico`: every current browser reads an icon by its
+/// bytes, not its name. A day's cache, since it changes only with a build.
+fn icon() -> impl IntoResponse {
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, "image/png"),
+            (axum::http::header::CACHE_CONTROL, "max-age=86400"),
+        ],
+        ICON,
+    )
+}
 
 fn js(body: &'static str) -> impl IntoResponse {
     (

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tools/make_icons.py [REQ-AND-430]: the picture's background
+     at its middle, flattened onto white. -->
+<resources>
+    <color name="ic_launcher_background">#24369A</color>
+</resources>
