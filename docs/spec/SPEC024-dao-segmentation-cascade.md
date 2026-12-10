@@ -1,6 +1,6 @@
 # SPEC024: DAO Segmentation Cascade
 
-**Design Specification — Tier 2 · PROVISIONAL, first pass**
+**Design Specification — Tier 2 · built, and PROVISIONAL until the full 188-file re-verification and the edition search (§8), as its Status says**
 
 How Vipunen splits a disc-at-once (DAO) capture — one continuous file holding
 many tracks — into passages, when nothing already marks where one track

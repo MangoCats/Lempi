@@ -214,3 +214,7 @@ which is why it precedes the port.
 read as a routing defect. The supervisor's snapshot is the natural place to
 carry a build stamp, so "the Pi is running something older than you think" is
 answerable without guessing.
+
+---
+
+**Traceability:** `[SPEC-APS-010..140]` · cites no requirement · footer added 2026-12-10 from the document's own tags

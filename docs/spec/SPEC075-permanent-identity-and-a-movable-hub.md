@@ -1,6 +1,6 @@
 # SPEC075: Permanent Identity, One Catalogue and a Movable Hub
 
-**Design Specification — Tier 2 · written 2026-11-07, from the maintainer's decisions that day · §3's first rule and §8's first step built 2026-11-07, not yet deployed; the rest is proposed and has not been prototyped**
+**Design Specification — Tier 2 · written 2026-11-07, from the maintainer's decisions that day · §3 and §8's steps 1–3 built and on the fleet by 2026-11-16, as [IMPL023](../IMPL023-permanent-identity.md)'s Stages 0–D, which records each; §§4–7 (holdings, replication, a movable hub) proposed and not prototyped** *(status corrected 2026-12-10: it read "§3's first rule and §8's first step built 2026-11-07, not yet deployed")*
 
 Every node holds the household's music under its own passage numbers, and a number means nothing on another node `[SPEC-DF-035]`. That rule has lived in prose since it was written. Each new path across nodes has had to remember it, and the ones that forgot produced plausible wrong answers rather than errors. This design removes the need to remember: a passage gets a permanent identity, every node holds the same catalogue, and the hub becomes a role any capable node can take.
 

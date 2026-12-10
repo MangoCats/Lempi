@@ -88,3 +88,7 @@ When `queue.peek()` is Shutdown, `self.live.is_empty()` and `out_buffered_frames
 4. Playback state (`player_state`) is persisted with `passage_id: None`, `position_ms: 0`, and `playing: true` (or prior intent) so next boot starts cleanly at the beginning of the upcoming queue.
 5. On appliance installations where `capabilities.power_off` is true, the engine spawns `sudo -n systemctl poweroff`.
 6. On non-appliance or development environments (`capabilities.power_off == false`), the system simulates shutdown by stopping engine playback cleanly (`self.set_playing(false)`).
+
+---
+
+**Traceability:** `[SPEC-QSD-010..060]`, `[REQ-QSD-010..030]` · cites `[REQ-AUD-140]`, `[REQ-AUD-164]`, `[REQ-HW-120]`, `[REQ-VIS-185]`, `[REQ-VIS-186]`, `[REQ-VIS-250]` · footer added 2026-12-10 from the document's own tags

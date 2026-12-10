@@ -1,6 +1,6 @@
 # SPEC007: Vipunen Architecture
 
-**Design Specification — Tier 2 · PROVISIONAL**
+**Design Specification — Tier 2 · §§1–5 settled · §6 PROVISIONAL: the edition search is unbuilt and amplitude not yet re-verified, as its Status says**
 
 Structure of **Vipunen**, the library builder that turns raw audio into everything `lempi.db` needs. Named for the *Kalevala*'s Antero Vipunen, the ancient giant who had swallowed the world's songs and had to be entered to give them up — a separate being the bard depends on but never contains `[GDE-ARC-010]`.
 
@@ -141,4 +141,4 @@ Ten recordings were truncated to centred excerpts and each excerpt's flavor comp
 
 ---
 
-**Traceability:** `[SPEC-SA-010..105]` · derived from `[GDE-ARC-010]`, `[GDE-ARC-015]`, `[GDE-CHT-045]`, `[LOG-FEX-062]`, `[GDE-MCR-010]`
+**Traceability:** `[SPEC-SA-010..105]` · satisfies `[REQ-LIB-110]`, `[REQ-NEG-110]`, `[REQ-HW-130]` · derived from `[GDE-ARC-010]`, `[GDE-ARC-015]`, `[GDE-CHT-045]`, `[LOG-FEX-062]`, `[GDE-MCR-010]`

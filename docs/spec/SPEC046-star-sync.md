@@ -33,6 +33,8 @@ The Vipunen primary was lost when this repository was seeded (`data/README.md`),
 | plays | `listener_play_history`, `listener_rejections` | **never merged**: each node keeps its own, the hub included `[REQ-PD-113]` | never |
 | node state | `player_*`, `selection_decisions`, `schema_meta` | not merged; the hub keeps its own | never |
 
+*Spokes* in the last column means the appliances. A **phone** takes part in three rows only: preferences, characteristics and flags, in both directions `[SPEC-MTR-030]`. Its likes, occasions, saved lyrics, settings and corrections stay on it, and it receives none of the hub's `[SPEC-NSH-050]` *(recorded 2026-12-10 from `SHARED` in `player/core/src/mesh_sync.rs`)*.
+
 **`[SPEC-STAR-047]` The catalogue merges three ways, against the oldest common ancestor** — SPEC006 §9's baseline/target/current, generalised to N copies. Measured 2026-09-26: every catalogue descends from one desktop library, and each then received a *different* part of the later work. `teacherslounge` holds 40 re-credits the desktop synced on 09-12 (`inherited:mulib` → `synced:GMKtec`), 39 recordings and 51 artist credits. The desktop's 09-10 copy holds 138 flavor rows `teacherslounge` lacks. So no copy is simply newest, and a missing row may be a deletion — the old credit a re-credit replaced — as easily as an addition. For each row, keyed by its primary key:
 
 - the ancestor's value is the baseline, and absent counts as a value;
@@ -199,7 +201,7 @@ does now, and `add_byte_hashes.py --write` filled the 49 already added.
 - **Never the catalogue.** The player only reads it, and on a read-only mount WAL is the outage `[BOS-RUN-092]`. Both pragmas name the listener's schema: one that names none is applied to every attached file.
 - **The snapshot carries `journal_mode`, `{listener, library}`**, each as SQLite says it, `null` where it could not be asked. The run says it per node, `baselines.json` keeps it, and `status` is STALE for a node whose listener is not WAL or could not be asked. A build that does not report it is said and is not stale, as with `[GDE-INT-145]`. A node's catalogue mode is said and never stale.
 
-Built 2026-11-13 and not deployed: until a node runs this build, `status` says of it that it does not report its journal modes, and which nodes hold a rollback-journal listener today is not known.
+Built 2026-11-13 in `3c988b8`, which every build deployed since carries; which node runs what is FLEET001's `[FLT-RUN-010]`. A node on an older build is still reported as not saying its journal modes.
 
 ## 9. Reviewing the conflicts
 

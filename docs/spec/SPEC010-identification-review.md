@@ -1,6 +1,6 @@
 # SPEC010: Identification Review
 
-**Design Specification — Tier 2**
+**Design Specification — Tier 2 · built 2026-08-27; release and track search designed, not built `[SPEC-SUI-197]`**
 
 How Lempi decides whether a recording MBID is right, and how a person settles the cases it cannot `[REQ-LIB-165]`.
 
@@ -114,3 +114,7 @@ The artist case was the one this table added, not merely extended: `recording_ar
 ---
 
 **`[SPEC-SUI-199]` Built 2026-08-30. The queue's own narrowness was, by accident, the only door.** `review_queue` is deliberately CONTRADICTED-only — showing every passage nothing is wrong with would bury the real findings — but that also meant a passage that had simply never been fingerprinted, or whose stored id was merely not what someone wanted it to say, could not reach the search-and-reassign box (`[SPEC-SUI-196]`) at all, even though nothing about that box depends on being a finding. `Library::review_item_for(passage_id)` builds the same `ReviewItem` shape for one named passage regardless of `id_checks`, served at `GET /review/passage/:passage_id`; a never-checked passage gets a new `on-demand` severity (`SEVERITIES` in `player/core/src/db/library.rs`, `db.rs` at the time, split 2026-09-01) rather than a fabricated `checked_at`. `review.js`'s deep-link handling (`?passage=`) now asks this route directly whenever the passage was not already in the batch, so `profile.html`'s existing "Review in Lempi" handoff button works for any passage, not only ones the fingerprint pass flagged. No new write path — this reuses `record_review`/`apply_reviews.py` unchanged.
+
+---
+
+**Traceability:** `[SPEC-SUI-195..197]`, `[SPEC-SUI-199]` · cites `[REQ-LIB-165]`, `[REQ-LIB-175]`, `[REQ-LIB-180]`, `[REQ-VIS-185]` · footer added 2026-12-10 from the document's own tags

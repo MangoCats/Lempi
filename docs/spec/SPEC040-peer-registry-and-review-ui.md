@@ -125,3 +125,6 @@ peer" buttons wired to `/api/mesh/resolve`.
 
 ---
 
+---
+
+**Traceability:** `[SPEC-MESH-080..100]` · cites no requirement · footer added 2026-12-10 from the document's own tags

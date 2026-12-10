@@ -1,6 +1,6 @@
 # SPEC008: Database Schema
 
-**Design Specification — Tier 2**
+**Design Specification — Tier 2 · describes the catalogue `sql/schema.sql` builds; the listener half is [SPEC080](SPEC080-the-listener-schema.md) since 2026-11-17**
 
 The `lempi.db` relational model. On disk it is two files on every installation — `library.db`, the catalogue, and `listener.db`, the listener's own state `[IMPL-DBSPLIT-025]` — and `lempi.db` names the two together. Reconciles MuLibPlay's six-years-proven structure `[GDE-BMK-020]` with McRhythm's entity definitions `[GDE-MCR-050]` and the identity/portability rules of [SPEC006](SPEC006-data-flow-and-portability.md).
 
@@ -241,4 +241,4 @@ without their recordings: the realigned library was 1.1 MB gzipped, not ~140 MB.
 
 ---
 
-**Traceability:** `[SPEC-SC-010..125]` · derived from `[GDE-ARC-040]`, `[GDE-BMK-030]`, `[SPEC-DF-030]`, `[SPEC-SA-025]`
+**Traceability:** `[SPEC-SC-010..125]` · satisfies `[REQ-LIB-140]`, `[REQ-LIB-150]` · derived from `[GDE-ARC-040]`, `[GDE-BMK-030]`, `[SPEC-DF-030]`, `[SPEC-SA-025]`

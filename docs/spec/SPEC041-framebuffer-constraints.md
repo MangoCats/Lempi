@@ -136,3 +136,6 @@ fix. Folded into §8's phasing below rather than left as loose ends.
 
 ---
 
+---
+
+**Traceability:** `[SPEC-FBUI-040..060]` · cites no requirement · footer added 2026-12-10 from the document's own tags

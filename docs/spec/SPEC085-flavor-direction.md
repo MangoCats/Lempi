@@ -172,3 +172,7 @@ So 1952ac3's own release build and this spec's agree for 17,647 picks, part wher
 - **The lottery.** A steeper decay is the larger lever for smoothness in either mode, and odds by score are not `[SPEC-FDR-095]`. The sweep is in `[SPEC-FDR-097]`. The decay is 0.91 since 2026-12-03 `[SPEC-DIR-207]`, so `Lottery::default()` is `Rank(0.91)`, and every run above at 0.96 is now the old decay.
 - **Perceptual check.** SPEC005's retrieval test `[SPEC-FD-060]` has not been run on the score.
 - **Variance across seeds** `[GDE-SIM-900]`, for both runs.
+
+---
+
+**Traceability:** `[SPEC-FDR-010..900]` · cites no requirement · footer added 2026-12-10 from the document's own tags

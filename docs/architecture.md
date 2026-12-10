@@ -1,6 +1,6 @@
 # System Architecture
 
-**Orientation — Tier 1 · describes what is built, as of 2026-10-08 · §§1, 3, 6 checked against the tree 2026-10-27**
+**Orientation — Tier 1 · describes what is built, as of 2026-10-08 · §§1, 3, 4, 5, 6 checked against the tree 2026-12-10**
 
 How Lempi is put together: the components, the interfaces between them, and the
 few rules that decide where a new piece belongs. Written against the tree rather
@@ -19,7 +19,7 @@ than against a plan — where something is designed but not built, it says so.
 | | language | licence | writes |
 | :--- | :--- | :--- | :--- |
 | `player/` | Rust | MIT | listener state; applies catalogue data the hub derived |
-| `tools/` — "Vipunen", about a hundred scripts, flat, no subpackages | Python | AGPL-3.0 | reference data, and the hub's sync runs |
+| `tools/` — "Vipunen", about 140 scripts and as many tests (2026-12-10), flat, no subpackages; shared helpers in `lempi_db.py` and `tool_io.py` | Python | AGPL-3.0 | reference data, and the hub's sync runs |
 
 The library is a pair of SQLite files on every node — `library.db`, the
 catalogue, and `listener.db`, the listener's own state `[IMPL-DBSPLIT-025]`.
@@ -79,10 +79,10 @@ Four traits, deliberately separate, in `playback.rs` and `switch.rs`:
 
 | trait | methods | who wants it |
 | :--- | :--- | :--- |
-| `Playback` | `capabilities`, `enqueue`, `queued_ids`, `queued_ms`, `shortfall`, `take_dropped`, `take_outcomes`, `resume_at`, `seek_to`, `tick`, `is_shutdown`, `apply_queue_settings` | ordinary playback |
+| `Playback` | `capabilities`, `enqueue`, `queued_ids`, `queued_ms`, `ahead_ms`, `shortfall`, `take_dropped`, `take_outcomes`, `resume_at`, `seek_to`, `can_rewind`, `rewind`, `tick`, `is_shutdown`, `apply_queue_settings` | ordinary playback; `can_rewind`/`rewind` the local engine only `[SPEC-REW-060]` |
 | `FadeOut` | `fade_out`, `hand_off` | a handoff |
 | `Publish` | `publish` | a guest's clients |
-| `Progress` | `head_position`, `refresh`, `head_counted`, `adopt_counted` | a handoff |
+| `Progress` | `head_position`, `sounding_ids`, `refresh`, `head_counted`, `adopt_counted` | a handoff; `sounding_ids` the Director too `[SPEC-DIR-107]` |
 | `Backend` | all four | `Switching` |
 
 **`take_outcomes` is how the running Director learns what became of a pick**
@@ -110,7 +110,7 @@ because they belong to the passage and not to whichever backend last played it.
 
 ```
 Director ─▶ QueueEntry ─▶ queue.rs ─▶ decoder.rs ─▶ resample.rs ─▶ mixer.rs ─▶ output ring ─▶ path.rs ─▶ device
-                                     (symphonia,     (rubato)     (per-passage    (~14 s)     (supervisor,
+                                     (symphonia,     (rubato)     (per-passage    (~15 s)     (supervisor,
                                       seeks to span)               gain, ramps)                owns the device)
 ```
 
@@ -129,9 +129,11 @@ Four things worth knowing before changing anything here:
 * **`path.rs` is a supervisor on its own thread** and owns the device. A sink
   that vanishes — a Bluetooth speaker walking out of range — is reopened rather
   than fatal `[SPEC-APS-060]`.
-* **The ring holds about 14 seconds.** Anything the listener asks for *now* —
-  skip, seek — must cut the ring back, or it arrives 14 seconds later. There is
-  one place that does this and both callers share it.
+* **The ring holds about 15 seconds**: `BUFFER_FRAMES` stereo frames
+  (`player/src/lib.rs`, sized by `host.rs`), which is 15 s at 44.1 kHz and
+  13.8 s on a 48 kHz device. Anything the listener asks for *now* — skip,
+  seek — must cut the ring back, or it arrives that much later. There is one
+  place that does this and both callers share it.
 * **Gain is applied per passage, before the mix**, so each side of a crossfade
   carries its own level. Applying it after would level the blend rather than the
   passages.
@@ -148,7 +150,7 @@ Four things worth knowing before changing anything here:
 
 `player/core/src/director/` splits selection into `library` (the pool, and `decide`), `frequency`
 (suppression windows and rotation), `flavor` (acoustic distance), `occasion`,
-`shape` and `program`. It returns an `Explanation` with every choice, which is
+`shape`, `programme` and `christmas` (the seasonal reserve, [SPEC078](spec/SPEC078-a-christmas-reserve.md)). It returns an `Explanation` with every choice, which is
 what `/why` shows and what a guest's clients read as an MPD sticker.
 
 **It is the same `decide` call whichever backend is sounding.** The Director has
@@ -159,7 +161,8 @@ no idea whether its choice will be decoded locally or handed to MPD.
 ## 6. Data
 
 `player/core/src/db/` is the only gateway to SQLite (`mod`, `library`,
-`player_store` with its `programme` submodule, and `pair`, which makes a fresh
+`player_store` with its `programme` submodule, `lyrics`, `uid` and
+`listener_uid` for passage uids `[IMPL-UID-060]`, and `pair`, which makes a fresh
 installation's two empty files from `sql/schema.sql` `[REQ-AND-201]`). Each connection opens `listener.db` and attaches `library.db`
 read-only as `lib`; a query names a catalogue table `__LIB__.name`, and
 `QualifyingConn` is the one place that resolves it `[IMPL-DBSPLIT-035]`. Two
@@ -171,8 +174,9 @@ classes of data, and the distinction is load-bearing `[SPEC-DF-055]`:
 * **Class D — listener state** (plays, rejections, resume point, settings,
   programmes), in `listener.db`. Personal, irreplaceable, and it **never travels
   with music**. A node's plays never leave it `[REQ-PD-113]`; the listener's
-  edits — preferences, likes, flags — are merged across the household's own
-  nodes by star sync ([SPEC046](spec/SPEC046-star-sync.md)).
+  edits — preferences, likes, flags — are merged across the hub and the
+  appliances by star sync ([SPEC046](spec/SPEC046-star-sync.md)). A phone shares
+  only preferences, characteristics and flags `[SPEC-MTR-030]`.
 
 Identity is `audio_md5` > `recording_mbid` > `file_path` `[SPEC-DF-030]`. That
 ladder is why a lyrics import is a join rather than a matching problem, and why
@@ -278,6 +282,11 @@ Each is specified in its own document; this table is where to start reading.
 | Holding a passage back | `player/core/src/director/library.rs`, `tools/passage_hold.py` | [SPEC057](spec/SPEC057-holding-a-passage-back.md) |
 | CD import | `tools/cd_import.py`, and the console's import page | [SPEC056](spec/SPEC056-cd-import.md), [GUIDE037](GUIDE037-ripping-a-cd.md) |
 | Listener backups, and restoring one | `player/src/backup.rs`, `player/src/bin/restore_listener.rs`, `player/src/web/backups.rs` | `[REQ-LIB-160]` |
+| Lyrics a person types, and their editor | `player/core/src/db/lyrics.rs`, `player/src/web/lyrics.rs` | [SPEC079](spec/SPEC079-editing-lyrics.md) |
+| Rewind | `player/src/rewind.rs`, the engine's `rewind` | [SPEC084](spec/SPEC084-rewind.md) |
+| The Director's seasonal and similar-song terms, flavor direction, Pause slots | `player/core/src/director/` | [SPEC078](spec/SPEC078-a-christmas-reserve.md), [SPEC083](spec/SPEC083-similar-song-values.md), [SPEC085](spec/SPEC085-flavor-direction.md), [SPEC086](spec/SPEC086-pause-slots.md) |
+| Finishing an album, and asking MusicBrainz | `tools/finish_folder.py`, `tools/local_edition.py` | [SPEC081](spec/SPEC081-finishing-an-album-from-files.md), [SPEC082](spec/SPEC082-asking-musicbrainz.md) |
+| A phone's or tablet's files, and filling a whole-library member | `tools/phone_files.py`, `tools/member_bundles.py`, `tools/intake.py` | [SPEC087](spec/SPEC087-phone-files.md), [SPEC088](spec/SPEC088-whole-library-members.md) |
 
 ---
 

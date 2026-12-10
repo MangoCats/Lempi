@@ -296,4 +296,4 @@ result, the album stays added, and *Finish analyzing* beside it finishes it `[RE
 
 ---
 
-**Traceability:** `[SPEC-CDI-010..099]` (with `[SPEC-CDI-012]`, `[SPEC-CDI-047]`, `[SPEC-CDI-058]`), `[SPEC-CDI-900]` · builds on `[SPEC-RIP-020]`, `[SPEC-RIP-088]`, `[SPEC024]`, `[SPEC028]` · corrects, when built, the dry run and WAV retention of `tools/ingest_cd.py`
+**Traceability:** `[SPEC-CDI-010..099]` (with `[SPEC-CDI-012]`, `[SPEC-CDI-047]`, `[SPEC-CDI-058]`), `[SPEC-CDI-900]` · satisfies `[REQ-LIB-310]` · builds on `[SPEC-RIP-020]`, `[SPEC-RIP-088]`, `[SPEC024]`, `[SPEC028]` · corrects, when built, the dry run and WAV retention of `tools/ingest_cd.py`

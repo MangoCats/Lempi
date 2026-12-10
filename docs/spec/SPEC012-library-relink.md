@@ -199,3 +199,7 @@ result. Every file is hashed, every run.
 A `--quick` mode skipping bound files may still be wanted for a large library
 relinked repeatedly. If it exists it must say so in its own output: that it
 verified nothing.
+
+---
+
+**Traceability:** `[SPEC-RLK-010..075]`, `[SPEC-RLK-090..140]` (the identity hash's own tags are [SPEC045](SPEC045-the-identity-hash.md)'s) · satisfies `[REQ-LIB-150]` · footer added 2026-12-10

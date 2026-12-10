@@ -78,3 +78,7 @@ A recording whose values were made by another rule also stays as it is until a r
 - **Phones.** No phone runs this yet (the maintainer, 2026-11-30).
 - **Artists.** The artist defaults are untouched; only recordings take values from neighbours.
 - **Stale values.** Whether a recompute should also run on a schedule is open. Until it does, values made before many new ratings go stale until someone presses the button.
+
+---
+
+**Traceability:** `[SPEC-SSD-010..900]` · cites no requirement · footer added 2026-12-10 from the document's own tags

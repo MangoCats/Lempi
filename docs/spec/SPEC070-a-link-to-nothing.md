@@ -166,3 +166,7 @@ with no tracklist, and decided like any other finding `[SPEC-LNK-070]`.
 **`[SPEC-LNK-910]`** A node's own dangling references, ones the hub does not
 share, are not looked for: the hub asks only about the keys it is missing.
 None was seen on the three nodes read 2026-10-31.
+
+---
+
+**Traceability:** `[SPEC-LNK-010..910]` · cites no requirement · footer added 2026-12-10 from the document's own tags

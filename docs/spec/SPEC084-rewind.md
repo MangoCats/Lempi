@@ -82,3 +82,7 @@ The route is `POST /command/rew`, beside Skip's. It answers 202 rather than Skip
 **`[SPEC-REW-085]` On the appliances, the Bluetooth Previous key is unchanged.** It still asks for the access point, or does nothing `[IMPL-BT-050]`. Rewind on a speaker is the web button's.
 
 The framebuffer UI's 2×5 grid has no free slot, and it has no Rew.
+
+---
+
+**Traceability:** `[SPEC-REW-010..085]` · cites `[REQ-AND-130]`, `[REQ-AUD-140]`, `[REQ-AUD-142]`, `[REQ-AUD-158]`, `[REQ-AUD-160]`, `[REQ-AUD-162]`, `[REQ-PD-112]`, `[REQ-PD-113]`, `[REQ-VIS-250]`, `[REQ-VIS-300]` · footer added 2026-12-10 from the document's own tags

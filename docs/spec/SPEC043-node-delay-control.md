@@ -172,3 +172,7 @@ room.** The figure is taken from the general limit of interaural discrimination,
 not from a listening test on this fleet, and the useful step may be coarser for
 speakers in different rooms than for two in one. It is cheap to revisit once
 `[GDE-ECHO-260]`'s acceptance test gives a fleet worth listening to.
+
+---
+
+**Traceability:** `[SPEC-DLY-010..130]` · cites no requirement · footer added 2026-12-10 from the document's own tags

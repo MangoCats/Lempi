@@ -1,6 +1,6 @@
 # SPEC023: Domain Vocabulary
 
-**Design Specification — Tier 2**
+**Design Specification — Tier 2 · a vocabulary, in force for code and documents alike**
 
 File, passage, recording, release, album and track name overlapping, easily-conflated things; so, since 2026-10-09, do programme, programme slot and seed, and characteristic and dimension in flavor. This is the one place that says what each word means and what it does not — every other document should link here rather than re-explain, per `[GOV-DOC-020]`.
 

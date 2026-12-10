@@ -275,3 +275,7 @@ meanwhile.
 > **Split on 2026-09-10.** The bandwidth budget, touch and deployment are now
 > [SPEC041](SPEC041-framebuffer-constraints.md), and the implementation plan
 > [SPEC042](SPEC042-framebuffer-implementation-plan.md).
+
+---
+
+**Traceability:** `[SPEC-FBUI-005..035]`, `[SPEC-FBUI-110..120]` · cites `[REQ-HW-100]` · footer added 2026-12-10 from the document's own tags

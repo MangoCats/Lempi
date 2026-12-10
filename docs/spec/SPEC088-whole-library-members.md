@@ -125,3 +125,7 @@ Still owed: a bundle fetched by the job itself, with no one at the screen, and w
 - **The short jobs' notification** on Android 11 to 13, where the permission is still never asked for.
 - **The Mesh screen**, shown since `[SPEC-WLM-075]`, still does not show how much of the series is already here.
 - **The import screen** for a tapped fetch: download progress between "Fetching…" and the result. It is silent for about 5 min for 1 GB.
+
+---
+
+**Traceability:** `[SPEC-WLM-005..910]` · cites `[REQ-AND-162]`, `[REQ-AND-212]`, `[REQ-AND-235]`, `[REQ-AND-250]`, `[REQ-AND-420]` · footer added 2026-12-10 from the document's own tags

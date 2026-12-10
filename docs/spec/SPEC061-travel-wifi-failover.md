@@ -138,3 +138,7 @@ When the appliance returns to its home network:
 - Reference `[SPEC-WFO-085]`: The way home by speaker key or by backoff, and the cues (`avrcp.rs`, `output.rs`, `lempi-wifi-failover`, `lempi-btctl ap-return`)
 - Reference `[SPEC-WFO-090]`: The access point only on request, and on its own only where nobody could ask (`lempi-btctl ap-request`, `lempi-wifi-failover`)
 - Reference `[SPEC-WFO-095]`: A lost link asked for again by name, on a backoff, and first by the button and the key (`lempi-btctl wifi-rejoin`, `ap-request`, `lempi-wifi-failover`)
+
+---
+
+**Traceability:** `[REQ-WFO-010..050]`, `[SPEC-WFO-010..095]` · cites `[REQ-AUD-150]` · footer added 2026-12-10 from the document's own tags

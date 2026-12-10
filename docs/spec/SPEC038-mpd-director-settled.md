@@ -177,3 +177,6 @@ drops below depth; resuming refills within one interval.
 
 ---
 
+---
+
+**Traceability:** `[SPEC-MPD-090]`, `[SPEC-MPD-095]`, `[SPEC-MPD-100..120]` · cites `[REQ-PD-112]`, `[REQ-VIS-155]` · footer added 2026-12-10 from the document's own tags

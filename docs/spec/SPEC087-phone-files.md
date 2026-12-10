@@ -77,3 +77,7 @@ Speakers are not affected: a bundle for a speaker ignores the choice. Nor is a p
 - **A folder or album at once.** Ticks are one file at a time, as asked.
 - **The phone's own choice.** A phone takes the hub's list whole. It cannot keep one file the hub withholds except by declining the whole removal, or Android's dialog for the files Lempi did not put there.
 - **Empty folders.** An album's folder stays when its files go, with any cover written beside them `[REQ-AND-205]`.
+
+---
+
+**Traceability:** `[SPEC-PHF-010..900]` · cites `[REQ-AND-205]`, `[REQ-AND-235]` · footer added 2026-12-10 from the document's own tags

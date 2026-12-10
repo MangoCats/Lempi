@@ -1,6 +1,6 @@
 # SPEC005: Flavor Distance & Song Similarity
 
-**Design Specification — Tier 2**
+**Design Specification — Tier 2 · built, as the Director's flavor distance (`player/core/src/director/flavor.rs`); `[SPEC-FD-160]` says what is measured and what is still open**
 
 Defines how the distance between two Musical Flavor vectors is computed. This metric is what the Program Director consumes when it prunes, gathers and orders candidates ([GDE-PD-050](../GUIDE001-lineage-and-lessons.md)), so its quality directly determines whether "most similar" actually finds the most similar-sounding track.
 
@@ -214,4 +214,4 @@ The third is the interesting one: *You* is among Radiohead's heaviest early trac
 
 ---
 
-**Traceability:** `[SPEC-FD-010..120]` · derived from `[GDE-MCR-060]`, `[GDE-FEX-085]`, `[GDE-PD-050]`
+**Traceability:** `[SPEC-FD-010..120]` · satisfies `[REQ-PD-130]`, `[REQ-PD-160]` · derived from `[GDE-MCR-060]`, `[GDE-FEX-085]`, `[GDE-PD-050]`

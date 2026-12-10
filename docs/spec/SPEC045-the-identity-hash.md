@@ -10,10 +10,10 @@ Split from [SPEC012](SPEC012-library-relink.md) on 2026-09-24, when that documen
 
 ## 1. Not a standard, but a demuxer's opinion
 
-**`[SPEC-RLK-080]` Hash with ffmpeg — because ffmpeg wrote the values we
-hold, not because it is more correct.** *(Revised 2026-08-17, then corrected
-the same day. Superseded 2026-09-27 by `[SPEC-RLK-152]`; kept as the reasoning
-that held until then.)*
+**`[SPEC-RLK-080]` Superseded 2026-09-27 by `[SPEC-RLK-152]`, and not a rule
+now. It read: hash with ffmpeg — because ffmpeg wrote the values we hold, not
+because it is more correct.** *(Revised 2026-08-17, then corrected the same
+day; kept as the reasoning that held until 2026-09-27.)*
 
 An earlier draft rejected Symphonia on a 1% disagreement, as though it had
 lost on merit. That was wrong, and the correction matters more than the
@@ -73,7 +73,9 @@ produced the incumbent values. `[SPEC-RLK-150]` takes that up.
 
 **`[SPEC-RLK-150]` At the next re-extraction, Symphonia becomes the hash
 authority and the ffmpeg dependency is retired.** *(Decided 2026-08-17. Not to
-be done tonight, or on its own.)*
+be done tonight, or on its own.)* *Done 2026-09-27, before any re-extraction:
+`[SPEC-RLK-152]`. Code cites this tag for "Symphonia is the authority", which
+holds; the timing below does not.*
 
 Not on merit: `[SPEC-RLK-080]` and `[SPEC-RLK-085]` establish that the two
 readers merely disagree about trailing bytes no listener will ever hear. The
@@ -185,3 +187,7 @@ receives it in every bundle and applies it on import `[SPEC-PL-097]`.
 `tools/rekey_identity.py`
 writes it, backs both halves up beside them first, and re-reads every table
 afterwards to prove no old key remains.
+
+---
+
+**Traceability:** `[SPEC-RLK-080..088]`, `[SPEC-RLK-150..155]` · cites `[REQ-AND-270]` · footer added 2026-12-10 from the document's own tags

@@ -188,3 +188,7 @@ a hostname is unglamorous and completely reliable; mDNS browsing would save
 four keystrokes and introduce a way for the wrong node to be selected silently.
 This is worth revisiting only once there are enough nodes that typing is the
 actual complaint.
+
+---
+
+**Traceability:** `[SPEC-ECHO-010..100]` · satisfies `[REQ-AUD-172]` · cites no requirement · footer added 2026-12-10 from the document's own tags

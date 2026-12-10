@@ -1,6 +1,6 @@
 # SPEC013: Vipunen Console
 
-**Design Specification — Tier 2 · PROVISIONAL**
+**Design Specification — Tier 2 · built, both halves of §5, as its Status says; what is still only designed is marked so in place · was labelled PROVISIONAL until 2026-12-10**
 
 Vipunen's web interface `[REQ-LIB-170]`: the surface that makes induction something a person can see and start, rather than seven scripts whose order lives in someone's head.
 

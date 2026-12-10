@@ -1,6 +1,6 @@
 # REQ007: Android
 
-**Requirements Specification — Tier 1, draft**
+**Requirements Specification — Tier 1, draft · as of 2026-12-10 every §7 item is settled and the whole-library memory was measured 2026-09-27 `[REQ-AND-910]`, the last thing `[REQ-AND-530]` named; leaving draft is the maintainer's word**
 
 What Lempi on an Android phone must do, written 2026-09-25 from the decisions in [GUIDE034](../GUIDE034-android-decisions-before-requirements.md), all answered by the maintainer that day. **Draft.** The device spike `[GDE-APP-020]`, which `[REQ-AND-530]` made the first gate on leaving draft, ran and passed on 2026-09-26 ([LOG013](../LOG013-the-android-spike.md)); what is left before this leaves draft is §7.
 

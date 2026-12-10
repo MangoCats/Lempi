@@ -177,3 +177,7 @@ could not see a *pending* confirmation it had not itself triggered — closed
 on 2026-10-07 with [SPEC061](SPEC061-travel-wifi-failover.md): the
 `lempi-btctl wifi-pending` verb reads the revert timer, and `GET /wifi/pending`
 restores the countdown in the page.
+
+---
+
+**Traceability:** `[SPEC-WIFI-010..050]` · cites no requirement · footer added 2026-12-10 from the document's own tags

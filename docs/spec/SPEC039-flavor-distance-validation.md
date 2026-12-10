@@ -155,3 +155,6 @@ All 49 seeds now have flavor, against 35 with both provenances:
 
 ---
 
+---
+
+**Traceability:** `[SPEC-FD-060..084]`, `[SPEC-FD-086]` · cites no requirement · footer added 2026-12-10 from the document's own tags

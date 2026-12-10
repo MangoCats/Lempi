@@ -1,6 +1,6 @@
 # SPEC077: A Profanity Tolerance
 
-**Design Specification — Tier 2 · written and built 2026-11-08, at the maintainer's direction · built on the desktop only; not yet deployed or heard**
+**Design Specification — Tier 2 · written and built 2026-11-08, at the maintainer's direction · built in `765447d`, which every build since carries; which node runs what is FLEET001's `[FLT-RUN-010]` · not yet recorded as heard**
 
 One slider sets how much profanity the Program Director will choose, for every programme slot at once. It is the first built form of [GUIDE036](../GUIDE036-node-occasion-policies.md)'s node occasion policy, simpler than that design: one occasion, no separate floor, and a ramp that reaches zero.
 
@@ -57,7 +57,7 @@ At *t* = 0.0 every recording with any value above zero is excluded. Between, the
 
 **`[SPEC-PTL-900]` GUIDE036's general form is not built.** A policy for any other occasion, a floor, and a node's own curve `[GDE-OCP-140]` remain designed and unscheduled. Profanity's flat curve stays registered, and inert.
 
-**`[SPEC-PTL-910]` Built and tested on the desktop; not deployed, and not yet heard** choosing around a tolerance on a real programme.
+**`[SPEC-PTL-910]` Built and tested on the desktop; on the fleet since in every later build (FLEET001 `[FLT-RUN-010]`), and not yet recorded as heard** choosing around a tolerance on a real programme.
 
 ---
 

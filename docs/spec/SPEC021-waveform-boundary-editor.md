@@ -170,3 +170,7 @@ A parameter tuned away from its default is outlined. The edited set is kept in t
 - **Original extents** returns to the view the page opened on, with its audio, for when navigating has gone somewhere unhelpful.
 
 A passage longer than the 30 minutes `/audio` decodes at once still cannot be previewed whole; the preview says so.
+
+---
+
+**Traceability:** `[SPEC-SUI-200..201]`, `[SPEC-SUI-217..226]`, `[SPEC-SUI-228..232]` · cites `[REQ-LIB-145]`, `[REQ-LIB-175]`, `[REQ-VIS-130]` · footer added 2026-12-10 from the document's own tags

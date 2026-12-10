@@ -146,3 +146,7 @@ When output $O$ becomes active, target volume $V_O$ is resolved:
 - Every `/audio/speakers` reply carries `has_dac`: `true`, `false`, or `null` when PipeWire could not be asked; the skin omits the DAC entry only on `false`.
 - `POST /audio/output/timeout/:secs`: Updates Bluetooth connect timeout parameter, clamped to 5-300 s (`200 OK` with `{"ok": true, "connect_timeout_s": <secs>}`).
 - `POST /audio/output/preferred-wait/:secs`: Stores the preferred-speaker wait, clamped to 1-60 s; answers `200 OK` with `{"ok": true, "preferred_wait_s": <secs>}` `[PI3-AIM-110]`.
+
+---
+
+**Traceability:** `[SPEC-POV-010..060]`, `[REQ-POV-010..040]` · cites `[REQ-AUD-152]`, `[REQ-VIS-155]` · footer added 2026-12-10 from the document's own tags

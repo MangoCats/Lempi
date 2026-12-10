@@ -1,6 +1,6 @@
 # SPEC014: Derived-Data Payload Schema
 
-**Design Specification — Tier 2**
+**Design Specification — Tier 2 · built on both sides (`tools/payload.py`, `player/core/src/bundle.rs`); each later rule is dated where it was built**
 
 The one payload `[SPEC-DF-065]` promises and does not contain. Written because `[SPEC-SUI-130]` puts two implementations, in two languages under two licences, on either end of it.
 
@@ -186,4 +186,4 @@ Moto G:* one file, both answers, as described in `[REQ-AND-250]`.
 
 ---
 
-**Traceability:** `[SPEC-PL-010..111]` · derived from `[SPEC-DF-050]`, `[SPEC-DF-065]`, `[SPEC-DF-093]`, `[SPEC-SUI-165]`, `[SPEC-SUI-180]`
+**Traceability:** `[SPEC-PL-010..111]` · satisfies `[REQ-PORT-110]`, `[REQ-PORT-130]` · derived from `[SPEC-DF-050]`, `[SPEC-DF-065]`, `[SPEC-DF-093]`, `[SPEC-SUI-165]`, `[SPEC-SUI-180]`

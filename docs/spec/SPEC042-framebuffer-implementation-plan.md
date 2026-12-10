@@ -232,3 +232,6 @@ done and verified against real `lempiplay3` hardware between
     (the same one a library with no Director tables at all already used)
     for the few seconds until the background build lands.
 
+---
+
+**Traceability:** defines no tag · cites `[REQ-AUD-142]`, `[REQ-HW-100]` · footer added 2026-12-10 from the document's own tags

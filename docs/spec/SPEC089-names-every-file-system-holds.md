@@ -140,3 +140,7 @@ Moves are all or nothing per folder, as `[SPEC-NAM-050]`'s are: one that fails p
 Steps 4 and 5 hold the hub and members to the rule from then on. Steps 1 to 3 clean what exists.
 
 **`[SPEC-PNM-910]` Whether `/storage/emulated` lists a folder in the spelling it was created with**, or as MediaProvider stores it, is unmeasured. `[SPEC-PNM-040]` reads the listing either way.
+
+---
+
+**Traceability:** `[SPEC-PNM-001..910]` · cites `[REQ-AND-212]`, `[REQ-AND-235]` · footer added 2026-12-10 from the document's own tags

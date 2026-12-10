@@ -1,6 +1,6 @@
 # SPEC006: Data Flow & Library Portability
 
-**Design Specification — Tier 2**
+**Design Specification — Tier 2 · built, but for what is marked *Designed, not yet built* in place: embedded tags (T1), `[SPEC-DF-092]`, `[SPEC-DF-095]`**
 
 How data originates, where it lives, and how Vipunen's derived knowledge reaches a Lempi installation that has no Vipunen. Covers the identity scheme that makes derived data re-bindable to audio on a foreign system.
 
@@ -257,4 +257,4 @@ Split out to [SPEC022: Syncing a Flag's Fate, and a Console GUI Over It](SPEC022
 
 ---
 
-**Traceability:** `[SPEC-DF-010..106]` · derived from `[GDE-BMK-050]`, `[GDE-ARC-010]`, `[GDE-CHT-045]`, `[GDE-FBD-020]` · `[SPEC-DF-107..118]` continue in [SPEC022](SPEC022-flag-and-edit-sync.md)
+**Traceability:** `[SPEC-DF-010..106]` · satisfies `[REQ-PORT-110]`, `[REQ-PORT-120]`, `[REQ-PORT-130]`, `[REQ-PORT-140]` · derived from `[GDE-BMK-050]`, `[GDE-ARC-010]`, `[GDE-CHT-045]`, `[GDE-FBD-020]` · `[SPEC-DF-107..118]` continue in [SPEC022](SPEC022-flag-and-edit-sync.md)

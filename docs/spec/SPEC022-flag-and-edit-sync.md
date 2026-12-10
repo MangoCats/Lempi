@@ -1,6 +1,6 @@
 # SPEC022: Syncing a Flag's Fate, and a Console GUI Over It
 
-**Design Specification — Tier 2**
+**Design Specification — Tier 2 · built 2026-08-29; `[SPEC-DF-124]` is open**
 
 Split out of [SPEC006 §9](SPEC006-data-flow-and-portability.md#9-syncing-an-applied-edit-to-a-remote-installation) once it grew past that document's own 300-line limit `[GOV-DOC-010]` — §9's own three-way merge (`export_changes.py`/`apply_changes.py`) is the mechanism this closes a loop around, and stays there; everything below is that loop, and the console GUI built over it.
 
