@@ -198,17 +198,32 @@ for host in $HOSTS; do
         answer=$(ssh -o ConnectTimeout=5 "$host" "curl -s --max-time 3 http://localhost:$port/build" 2>/dev/null)
         # And, on an overlay root, whether what is running is what will still
         # be there after a reboot. Cheap: two checksums, no second build.
+        #
+        # The rule of build/lib-overlay.sh's `root_layers`, run on the node, so
+        # written here once more: the root's type is asked first, a plain root
+        # is named, and anything else -- an unknown type, an overlay with no
+        # lower directory, no answer at all -- is a mismatch, never "same".
+        # Until 2026-12-10 this read only `lowerdir`, and an empty answer, from
+        # a plain root or from an ssh that failed, both counted as "same".
         durable=$(ssh -o ConnectTimeout=5 "$host" '
-            L=$(findmnt -no OPTIONS / | tr "," "
-" | sed -n "s/^lowerdir=//p")
-            [ -n "$L" ] || { echo same; exit 0; }
+            F=$(findmnt -no FSTYPE /)
+            case "$F" in
+                overlay) ;;
+                ext2|ext3|ext4|f2fs|btrfs|xfs) echo same; exit 0 ;;
+                *) echo "UNKNOWN root type \"$F\""; exit 0 ;;
+            esac
+            L=$(findmnt -no OPTIONS / | tr "," "\n" | sed -n "s/^lowerdir=//p")
+            [ -n "$L" ] || { echo "UNKNOWN: an overlay root with no lower directory"; exit 0; }
             a=$(md5sum /usr/local/bin/lempi 2>/dev/null | cut -d" " -f1)
             b=$(sudo md5sum "$L/usr/local/bin/lempi" 2>/dev/null | cut -d" " -f1)
             [ "$a" = "$b" ] && echo same || echo "EPHEMERAL live=$a durable=${b:-absent}"' 2>/dev/null)
         case "$durable" in
-            same|"") ;;
-            *) printf '  %-*s : %s -- this deploy would NOT survive a reboot
-'                    "$width" "${host#*@}" "$durable" >&2
+            same) ;;
+            "") printf '  %-*s : could not ask whether this deploy survives a reboot\n' \
+                    "$width" "${host#*@}" >&2
+                mismatch=$((mismatch + 1)) ;;
+            *) printf '  %-*s : %s -- this deploy may NOT survive a reboot\n' \
+                    "$width" "${host#*@}" "$durable" >&2
                mismatch=$((mismatch + 1)) ;;
         esac
         # The screen's program, where the node runs one `[GDE-DEP-120]`: its

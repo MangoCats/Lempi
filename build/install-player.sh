@@ -17,6 +17,8 @@
 set -uo pipefail
 
 . "$(dirname "$0")/lib-defaults.sh"
+. "$(dirname "$0")/lib-overlay.sh"
+OVERLAY_WHO=deploy
 HOST="${1:-$(lempi_appliance)}"
 PORT=$(lempi_port)
 BIN=player/target/aarch64-unknown-linux-gnu/release/lempi
@@ -42,20 +44,17 @@ ssh -o ConnectTimeout=10 "$HOST" true 2>/dev/null \
 # Every bose deploy between 2026-09-06 and this fix was RAM-only for exactly
 # this reason, and reported success every time, because the check below asks
 # the RUNNING process -- which was faithfully running the ephemeral copy.
-# lempi02w has a plain rw root and takes none of this path.
-LOWER=""
-if [ "$(ssh "$HOST" "findmnt -no FSTYPE /" 2>/dev/null)" = "overlay" ]; then
-    LOWER=$(ssh "$HOST" "findmnt -no OPTIONS / | tr ',' '\n' | sed -n 's/^lowerdir=//p'" 2>/dev/null)
-    [ -n "$LOWER" ] || die "overlay root on $HOST but no lowerdir found -- refusing to deploy blind"
-    echo "deploy: $HOST has an overlay root; will persist through $LOWER"
-fi
+# lempi02w has a plain rw root and takes none of this path. Asked and said by
+# `root_layers`, which refuses a question that got no answer rather than take
+# it for a plain root, as this script did until 2026-12-10 (build/lib-overlay.sh).
+root_layers "$HOST"
 
 LOCAL_SUM=$(md5sum "$BIN" | cut -d' ' -f1)
 REMOTE_SUM=$(ssh "$HOST" "md5sum $REMOTE 2>/dev/null | cut -d' ' -f1")
 # On an overlay host the live copy is evidence of nothing durable, so the
 # persisted copy is checked too and BOTH must match before this is a no-op.
 PERSIST_SUM=""
-[ -n "$LOWER" ] && PERSIST_SUM=$(ssh "$HOST" "sudo md5sum $LOWER$REMOTE 2>/dev/null | cut -d' ' -f1")
+[ -n "$LOWER" ] && PERSIST_SUM=$(durable_sum "$HOST" "$REMOTE")
 if [ "$LOCAL_SUM" = "$REMOTE_SUM" ] && { [ -z "$LOWER" ] || [ "$LOCAL_SUM" = "$PERSIST_SUM" ]; }; then
     echo "deploy: already running this build ($LOCAL_SUM)"
     exit 0
@@ -152,23 +151,10 @@ if [ "$CODE" = "204" ]; then
     # Persist ONLY now, never before. A binary that never answered must not
     # become the one the appliance boots into, so the lower layer keeps the
     # last build that actually started until this line is reached.
-    if [ -n "$LOWER" ]; then
-        ssh "$HOST" "sudo mount -o remount,rw $LOWER \
-            && sudo install -m 755 /tmp/lempi.new $LOWER$REMOTE \
-            && sudo /usr/sbin/setcap 'cap_net_bind_service=+ep' $LOWER$REMOTE \
-            && sudo sync" || die "could not write $LOWER$REMOTE -- this deploy is RAM-only"
-        PERSIST_SUM=$(ssh "$HOST" "sudo md5sum $LOWER$REMOTE 2>/dev/null | cut -d' ' -f1")
-        [ "$PERSIST_SUM" = "$LOCAL_SUM" ] \
-            || die "persisted copy is ${PERSIST_SUM:-absent}, expected $LOCAL_SUM"
-        echo "deploy: persisted to $LOWER$REMOTE ($PERSIST_SUM)"
-        # Best effort. The overlay holds its own lower layer, so this can
-        # legitimately return EBUSY -- say so rather than implying it is ro.
-        if ssh "$HOST" "sudo mount -o remount,ro $LOWER" 2>/dev/null; then
-            echo "deploy: $LOWER returned to read-only"
-        else
-            echo "deploy: WARNING -- $LOWER left read-write; it returns to ro on the next reboot" >&2
-        fi
-    fi
+    # Both layers, then the durable copy's own sum, then the lower layer back
+    # to read-only as far as it will go: lib-overlay.sh. Nothing on a plain root.
+    durable_install "$HOST" /tmp/lempi.new "$REMOTE" 755 "$LOCAL_SUM" cap_net_bind_service=+ep \
+        || die "the new build runs, but only until the next reboot"
     ssh "$HOST" "systemctl is-active lempi; journalctl -u lempi -n 3 --no-pager | tail -3"
     exit 0
 fi

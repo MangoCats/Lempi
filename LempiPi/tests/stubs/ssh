@@ -1,0 +1,24 @@
+#!/bin/sh
+# Fake ssh, for build/lib-overlay.sh [IMPL-BOS-185]: the "remote" command runs
+# here, against the other stubs (findmnt, mount, sudo), and the call is
+# recorded. SSH_DOWN=1 fails every call, and SSH_FAIL=TEXT fails each call
+# whose command holds TEXT, as a dropped link does: exit 255, nothing on
+# stdout.
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o|-p|-i|-l|-F) shift 2 ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+host=$1
+shift
+cmd="$*"
+printf '%s\n' "ssh $host $cmd" >> "$VT_STATE/calls"
+[ -n "${SSH_DOWN:-}" ] && exit 255
+if [ -n "${SSH_FAIL:-}" ]; then
+  case "$cmd" in
+    *"$SSH_FAIL"*) exit 255 ;;
+  esac
+fi
+exec sh -c "$cmd"

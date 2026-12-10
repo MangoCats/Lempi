@@ -40,8 +40,11 @@ user_systemctl() { on "XDG_RUNTIME_DIR=/run/user/\$(id -u) systemctl --user $*";
 
 # ---- what the target is, said before acting on it [GDE-DEP-060] -----------
 on true || die "$HOST is not reachable; nothing was done"
-ROOTFS=$(on "findmnt -no FSTYPE /")
-[ "$ROOTFS" != overlay ] || die "$HOST has an overlay root, which this script does not handle -- see CLAUDE.md section 4"
+. build/lib-overlay.sh
+OVERLAY_WHO=deploy-lrhtpc
+# Refuses no answer, as well as an overlay this script does not handle.
+root_layers "$HOST"
+[ -z "$LOWER" ] || die "$HOST has an overlay root, which this script does not handle -- see CLAUDE.md section 4"
 ARCH=$(on "uname -m")
 [ "$ARCH" = x86_64 ] || die "$HOST is $ARCH; this script builds x86_64 only"
 say "$HOST has a writable root ($ROOTFS), $ARCH: an ordinary write to $BIN is durable"

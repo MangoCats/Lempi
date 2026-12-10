@@ -120,6 +120,7 @@ MIDDL=20:64:DE:CF:F3:AD
 . "$HERE/cases-held.sh"
 . "$HERE/cases-units.sh"
 . "$HERE/cases-hci.sh"
+. "$HERE/cases-overlay.sh"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

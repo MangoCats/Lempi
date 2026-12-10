@@ -27,6 +27,8 @@
 # the panel blanking for a moment.
 set -uo pipefail
 . "$(dirname "$0")/lib-defaults.sh"
+. "$(dirname "$0")/lib-overlay.sh"
+OVERLAY_WHO=deploy-fbui
 
 HOST="${1:-}"
 BIN=player/target/aarch64-unknown-linux-gnu/release/fbui
@@ -43,20 +45,14 @@ case "$(file -b "$BIN" 2>/dev/null)" in
 esac
 ssh -o ConnectTimeout=10 "$HOST" true 2>/dev/null || die "$HOST is not reachable"
 
-LOWER=""
-if [ "$(ssh "$HOST" "findmnt -no FSTYPE /" 2>/dev/null)" = "overlay" ]; then
-    LOWER=$(ssh "$HOST" "findmnt -no OPTIONS / | tr ',' '\n' | sed -n 's/^lowerdir=//p'" 2>/dev/null)
-    [ -n "$LOWER" ] || die "overlay root on $HOST but no lowerdir found -- refusing to deploy blind"
-    echo "deploy-fbui: $HOST has an overlay root; will persist through $LOWER"
-else
-    echo "deploy-fbui: $HOST has a plain root; $REMOTE is itself the durable copy"
-fi
+# Asked and said; no answer is a refusal, never a plain root (lib-overlay.sh).
+root_layers "$HOST"
 
 LOCAL_SUM=$(md5sum "$BIN" | cut -d' ' -f1)
 [ -n "$LOCAL_SUM" ] || die "local checksum is empty -- refusing to verify an upload against nothing"
 REMOTE_SUM=$(ssh "$HOST" "md5sum $REMOTE 2>/dev/null | cut -d' ' -f1")
 PERSIST_SUM=""
-[ -n "$LOWER" ] && PERSIST_SUM=$(ssh "$HOST" "sudo md5sum $LOWER$REMOTE 2>/dev/null | cut -d' ' -f1")
+[ -n "$LOWER" ] && PERSIST_SUM=$(durable_sum "$HOST" "$REMOTE")
 if [ "$LOCAL_SUM" = "$REMOTE_SUM" ] && { [ -z "$LOWER" ] || [ "$LOCAL_SUM" = "$PERSIST_SUM" ]; }; then
     echo "deploy-fbui: already running this build ($LOCAL_SUM)"
     exit 0
@@ -113,18 +109,7 @@ fi
 echo "deploy-fbui: running, and connected to the player"
 
 # Persist only now [IMPL-BOS-185], and check what landed [GDE-DEP-070].
-if [ -n "$LOWER" ]; then
-    ssh "$HOST" "sudo mount -o remount,rw $LOWER \
-        && sudo install -m 755 /tmp/fbui.new $LOWER$REMOTE \
-        && sudo sync" || die "could not write $LOWER$REMOTE -- this deploy is RAM-only"
-    PERSIST_SUM=$(ssh "$HOST" "sudo md5sum $LOWER$REMOTE 2>/dev/null | cut -d' ' -f1")
-    [ "$PERSIST_SUM" = "$LOCAL_SUM" ] || die "persisted copy is ${PERSIST_SUM:-absent}, expected $LOCAL_SUM"
-    echo "deploy-fbui: persisted to $LOWER$REMOTE ($PERSIST_SUM)"
-    if ssh "$HOST" "sudo mount -o remount,ro $LOWER" 2>/dev/null; then
-        echo "deploy-fbui: $LOWER returned to read-only"
-    else
-        echo "deploy-fbui: WARNING -- $LOWER left read-write; it returns to ro on the next reboot" >&2
-    fi
-fi
+durable_install "$HOST" /tmp/fbui.new "$REMOTE" 755 "$LOCAL_SUM" \
+    || die "fbui runs, but only until the next reboot"
 ssh "$HOST" "rm -f /tmp/fbui.new"
 exit 0

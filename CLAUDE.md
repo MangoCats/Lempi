@@ -84,7 +84,7 @@ unless the durable layer is written too.
 
 - Use [`build/deploy-appliance.sh`](build/deploy-appliance.sh) for the player
   and [`build/install-config.sh`](build/install-config.sh) for any file; both
-  detect the overlay and write **both** layers.
+  write **both** layers through [`build/lib-overlay.sh`](build/lib-overlay.sh), which refuses an unanswered `findmnt`.
 - For a package, or anything needing a root environment, use
   `sudo overlayroot-chroot` — see
   [BOSE010](BosePi/BOSE010-changing-a-locked-card.md).

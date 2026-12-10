@@ -19,6 +19,8 @@
 # there [IMPL-BOS-185], [GDE-DEP-070].
 set -uo pipefail
 . "$(dirname "$0")/lib-defaults.sh"
+. "$(dirname "$0")/lib-overlay.sh"
+OVERLAY_WHO=deploy-import_bundle
 
 HOST="${1:-}"
 BIN=player/target/aarch64-unknown-linux-gnu/release/import_bundle
@@ -34,20 +36,14 @@ case "$(file -b "$BIN" 2>/dev/null)" in
 esac
 ssh -o ConnectTimeout=10 "$HOST" true 2>/dev/null || die "$HOST is not reachable"
 
-LOWER=""
-if [ "$(ssh "$HOST" "findmnt -no FSTYPE /" 2>/dev/null)" = "overlay" ]; then
-    LOWER=$(ssh "$HOST" "findmnt -no OPTIONS / | tr ',' '\n' | sed -n 's/^lowerdir=//p'" 2>/dev/null)
-    [ -n "$LOWER" ] || die "overlay root on $HOST but no lowerdir found -- refusing to deploy blind"
-    echo "deploy-import_bundle: $HOST has an overlay root; will persist through $LOWER"
-else
-    echo "deploy-import_bundle: $HOST has a plain root; $REMOTE is itself the durable copy"
-fi
+# Asked and said; no answer is a refusal, never a plain root (lib-overlay.sh).
+root_layers "$HOST"
 
 LOCAL_SUM=$(md5sum "$BIN" | cut -d' ' -f1)
 [ -n "$LOCAL_SUM" ] || die "local checksum is empty -- refusing to verify an upload against nothing"
 REMOTE_SUM=$(ssh "$HOST" "md5sum $REMOTE 2>/dev/null | cut -d' ' -f1")
 PERSIST_SUM=""
-[ -n "$LOWER" ] && PERSIST_SUM=$(ssh "$HOST" "sudo md5sum $LOWER$REMOTE 2>/dev/null | cut -d' ' -f1")
+[ -n "$LOWER" ] && PERSIST_SUM=$(durable_sum "$HOST" "$REMOTE")
 if [ "$LOCAL_SUM" = "$REMOTE_SUM" ] && { [ -z "$LOWER" ] || [ "$LOCAL_SUM" = "$PERSIST_SUM" ]; }; then
     echo "deploy-import_bundle: already this build ($LOCAL_SUM)"
     exit 0
@@ -80,19 +76,8 @@ ssh "$HOST" "sudo install -m 755 /tmp/import_bundle.new $REMOTE" || die "install
 INSTALLED=$(ssh "$HOST" "md5sum $REMOTE 2>/dev/null | cut -d' ' -f1")
 [ "$INSTALLED" = "$LOCAL_SUM" ] || die "installed copy is ${INSTALLED:-absent}, expected $LOCAL_SUM"
 
-if [ -n "$LOWER" ]; then
-    ssh "$HOST" "sudo mount -o remount,rw $LOWER \
-        && sudo install -m 755 /tmp/import_bundle.new $LOWER$REMOTE \
-        && sudo sync" || die "could not write $LOWER$REMOTE -- this install is RAM-only"
-    PERSIST_SUM=$(ssh "$HOST" "sudo md5sum $LOWER$REMOTE 2>/dev/null | cut -d' ' -f1")
-    [ "$PERSIST_SUM" = "$LOCAL_SUM" ] || die "persisted copy is ${PERSIST_SUM:-absent}, expected $LOCAL_SUM"
-    echo "deploy-import_bundle: persisted to $LOWER$REMOTE ($PERSIST_SUM)"
-    if ssh "$HOST" "sudo mount -o remount,ro $LOWER" 2>/dev/null; then
-        echo "deploy-import_bundle: $LOWER returned to read-only"
-    else
-        echo "deploy-import_bundle: WARNING -- $LOWER left read-write; it returns to ro on the next reboot" >&2
-    fi
-fi
+durable_install "$HOST" /tmp/import_bundle.new "$REMOTE" 755 "$LOCAL_SUM" \
+    || die "import_bundle is installed, but only until the next reboot"
 ssh "$HOST" "rm -f /tmp/import_bundle.new"
 echo "deploy-import_bundle: installed${LOWER:+ and persisted} -- $REMOTE"
 exit 0

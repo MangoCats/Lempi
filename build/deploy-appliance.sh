@@ -44,6 +44,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$HERE/.." && pwd)"
 REF="${1:-}"
 . "$(dirname "$0")/lib-defaults.sh"
+. "$(dirname "$0")/lib-overlay.sh"
+OVERLAY_WHO=deploy
 HOST="${2:-$(lempi_appliance)}"
 # A lone argument that looks like `user@host` is a host, not a ref -- so
 # "deploy latest, elsewhere" doesn't need the awkward `deploy.sh "" pi@x`.
@@ -255,18 +257,19 @@ echo "deploy: putting it on $HOST"
 # `lowerdir` cannot tell "this is a plain root" from "the question did not get
 # answered": an ssh that fails here returns empty, and the empty was taken as
 # a plain root, so the check fell back to the EPHEMERAL copy and reported a
-# pass for exactly the write `[IMPL-BOS-185]` was about. `install-player.sh`
-# already refuses in that case; this half was the weaker of the two.
+# pass for exactly the write `[IMPL-BOS-185]` was about. Asking FSTYPE first
+# did not close that either: an unanswered FSTYPE read as "not overlay", so a
+# plain root, here and in every install script. This comment said
+# install-player.sh refused that case; it did not, until `root_layers`
+# (build/lib-overlay.sh, 2026-12-10), which refuses any answer it does not know.
 VBIN=/usr/local/bin/lempi
-DURABLE=""
-if [ "$(ssh "$HOST" "findmnt -no FSTYPE /" 2>/dev/null)" = "overlay" ]; then
-    LOWER="$(ssh "$HOST" "findmnt -no OPTIONS / | tr ',' '\n' | sed -n 's/^lowerdir=//p'" 2>/dev/null)"
-    [ -n "$LOWER" ] || die "overlay root on $HOST but no lowerdir -- refusing to verify the ephemeral copy and call it durable"
-    DURABLE="$LOWER"
+root_layers "$HOST"
+DURABLE="$LOWER"
+if [ -n "$LOWER" ]; then
     VBIN="$LOWER$VBIN"
-    echo "deploy: $HOST has an overlay root -- asking the DURABLE copy at $VBIN"
+    echo "deploy: asking the DURABLE copy at $VBIN"
 else
-    echo "deploy: $HOST has a plain root -- $VBIN is itself the durable copy"
+    echo "deploy: $VBIN is itself the durable copy"
 fi
 # [GDE-DEP-110]: what it said, and whether it could be asked at all, kept apart.
 # Until 2026-10-14 every answer without a hash read as "predates --version" --

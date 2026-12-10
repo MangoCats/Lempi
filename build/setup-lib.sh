@@ -36,6 +36,9 @@ ok()    { printf '  %-58s ok\n' "$1"; }
 did()   { CHANGED=$((CHANGED + 1)); printf '  %-58s CHANGED\n' "$1"; }
 differ(){ DIFFER=$((DIFFER + 1)); printf '  %-58s DIFFERS%s\n' "$1" "${2:+ -- $2}"; }
 die()   { printf '%s: %s\n' "${SETUP_NAME:-setup}" "$*" >&2; exit 1; }
+# Overlay detection, shared with the deploy scripts. Sourced by the same
+# relative path the setup scripts source this file by: from the repo root.
+. build/lib-overlay.sh
 
 # setup_target -- reach the node and say what it is before acting on it
 # [GDE-DEP-060]. On an overlay root the durable files are under the overlay's
@@ -45,11 +48,15 @@ die()   { printf '%s: %s\n' "${SETUP_NAME:-setup}" "$*" >&2; exit 1; }
 setup_target() {
     say "${SETUP_NAME:-setup} $MODE against $HOST"
     on true || die "$HOST is not reachable; nothing was checked"
-    ROOTFS=$(on "findmnt -no FSTYPE /")
     CODENAME=$(on ". /etc/os-release && echo \$VERSION_CODENAME")
+    # build/lib-overlay.sh: sets ROOTFS and LOWER, says which, and refuses an
+    # answer it does not know -- until 2026-12-10 an unanswered FSTYPE here
+    # read as a writable root, so --check compared the live layer and --go
+    # wrote only to it.
+    OVERLAY_WHO="${SETUP_NAME:-setup}"
+    root_layers "$HOST"
+    P="$LOWER"
     if [ "$ROOTFS" = overlay ]; then
-        P=$(on "findmnt -no OPTIONS / | tr ',' '\n' | sed -n 's/^lowerdir=//p'")
-        [ -n "$P" ] || die "$HOST has an overlay root but no lowerdir -- refusing to go on blind"
         if [ "$MODE" = check ]; then
             say "$HOST has an OVERLAY root: checking the durable layer under $P"
         else

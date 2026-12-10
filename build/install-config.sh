@@ -38,6 +38,8 @@ for a in "$@"; do [ "$a" = "--daemon-reload" ] && RELOAD=1; done
 case "$MODE" in --daemon-reload) MODE=644 ;; esac
 
 die() { echo "install-config: $*" >&2; exit 1; }
+. "$(dirname "$0")/lib-overlay.sh"
+OVERLAY_WHO=install-config
 
 [ -n "$HOST" ] && [ -n "$LOCAL" ] && [ -n "$REMOTE" ] \
     || die "usage: install-config.sh HOST LOCAL REMOTE [MODE] [--daemon-reload]"
@@ -46,15 +48,9 @@ case "$REMOTE" in /*) ;; *) die "REMOTE must be absolute, got: $REMOTE" ;; esac
 
 ssh -o ConnectTimeout=10 "$HOST" true 2>/dev/null || die "$HOST is not reachable"
 
-# What kind of target is this? Announced, not assumed.
-LOWER=""
-if [ "$(ssh "$HOST" "findmnt -no FSTYPE /" 2>/dev/null)" = "overlay" ]; then
-    LOWER=$(ssh "$HOST" "findmnt -no OPTIONS / | tr ',' '\n' | sed -n 's/^lowerdir=//p'" 2>/dev/null)
-    [ -n "$LOWER" ] || die "overlay root on $HOST but no lowerdir -- refusing to write blind"
-    echo "install-config: $HOST has an OVERLAY root; durable copy goes to $LOWER"
-else
-    echo "install-config: $HOST has a plain writable root; one copy is enough"
-fi
+# What kind of target is this? Announced, not assumed, and an unanswered
+# question is a refusal, never a plain root (lib-overlay.sh).
+root_layers "$HOST"
 
 LOCAL_SUM=$(md5sum "$LOCAL" | cut -d' ' -f1)
 STAGE=/tmp/install-config.$$
@@ -68,24 +64,11 @@ ssh "$HOST" "sudo install -D -m $MODE $STAGE $REMOTE" \
 echo "install-config: wrote $REMOTE (live)"
 
 # The durable copy: what runs after a reboot. Skipped entirely off an overlay.
-if [ -n "$LOWER" ]; then
-    ssh "$HOST" "sudo mount -o remount,rw $LOWER \
-        && sudo install -D -m $MODE $STAGE $LOWER$REMOTE \
-        && sudo sync" \
-        || { ssh "$HOST" "rm -f $STAGE"; die "could not write $LOWER$REMOTE -- this change is RAM-only"; }
-    GOT=$(ssh "$HOST" "sudo md5sum $LOWER$REMOTE 2>/dev/null | cut -d' ' -f1")
-    [ "$GOT" = "$LOCAL_SUM" ] \
-        || { ssh "$HOST" "rm -f $STAGE"; die "durable copy is ${GOT:-absent}, expected $LOCAL_SUM"; }
-    echo "install-config: wrote $LOWER$REMOTE (durable, $GOT)"
-    # Best effort. An overlay holds its own lower layer, so this can return
-    # EBUSY -- observed on bose after an apt run in the chroot. Say which
-    # happened rather than implying the card is protected again.
-    if ssh "$HOST" "sudo mount -o remount,ro $LOWER" 2>/dev/null; then
-        echo "install-config: $LOWER returned to read-only"
-    else
-        echo "install-config: WARNING -- $LOWER left read-write; returns to ro at the next reboot" >&2
-    fi
-fi
+# Putting the lower layer back read-only is best effort: an overlay holds its
+# own lower layer, so it can return EBUSY -- observed on bose after an apt run
+# in the chroot -- and lib-overlay.sh says which happened.
+durable_install "$HOST" "$STAGE" "$REMOTE" "$MODE" "$LOCAL_SUM" \
+    || { ssh "$HOST" "rm -f $STAGE"; die "$REMOTE is written live only"; }
 
 ssh "$HOST" "rm -f $STAGE"
 
