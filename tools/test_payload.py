@@ -179,6 +179,48 @@ def test_committed_fixture_09_round_trips():
           f"unexpected fade values: {p}")
 
 
+FIXTURES = os.path.join(HERE, "..", "fixtures", "payload")
+
+
+def fixture_verdicts():
+    """The README's "Expected outcomes" table as `(file, accept)` for every
+    row naming a `.json` fixture -- the one statement of what each must do.
+    `player/core/src/bundle.rs`'s `fixture_verdicts` reads the same table the
+    same way, so a verdict is written once and both sides are held to it.
+    """
+    out = []
+    with open(os.path.join(FIXTURES, "README.md"), encoding="utf-8") as f:
+        for line in f:
+            cells = [c.strip() for c in line.split("|")]
+            if len(cells) < 4 or not (cells[2].startswith("`") and cells[2].endswith(".json`")):
+                continue
+            name = cells[2].strip("`")
+            if cells[3].startswith("**Accept"):
+                out.append((name, True))
+            elif cells[3].startswith("**Reject"):
+                out.append((name, False))
+            else:
+                raise AssertionError(f"README row for {name} states neither **Accept nor **Reject")
+    return out
+
+
+def test_every_committed_fixture_meets_its_readme_verdict():
+    """Every fixture against its README verdict, and every fixture has one.
+    Until 2026-12-10 this side read `01` and `09` only, and `02`, `03`, `04`
+    and `08` were run by neither implementation.
+    """
+    import json
+    verdicts = fixture_verdicts()
+    check(len(verdicts) >= 6, f"read {len(verdicts)} verdicts; the table parse is broken")
+    on_disk = sorted(n for n in os.listdir(FIXTURES) if n.endswith(".json"))
+    check(on_disk == sorted(n for n, _ in verdicts),
+          f"fixtures on disk {on_disk} and README rows {sorted(n for n, _ in verdicts)} differ")
+    for name, accept in verdicts:
+        with open(os.path.join(FIXTURES, name), encoding="utf-8") as f:
+            why = pl.compatible(json.load(f))
+        check((why == []) == accept, f"{name}: expected accept={accept}, got {why}")
+
+
 def test_byte_hash_is_optional_but_must_be_usable():
     """`sha256` `[SPEC-PL-087]`: absent is fine, well-formed is fine, and
     anything else is refused -- the same verdicts as the Rust importer's
@@ -426,6 +468,7 @@ def main() -> int:
     test_a_passages_uid_travels_with_its_birth_key()
     test_a_gapless_file_says_so_and_no_other_does()
     test_committed_fixture_09_round_trips()
+    test_every_committed_fixture_meets_its_readme_verdict()
     test_byte_hash_is_optional_but_must_be_usable()
 
     print()

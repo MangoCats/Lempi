@@ -2950,6 +2950,116 @@ mod tests {
         assert_eq!(fade_curve(p, "fade_out_curve"), "cosine");
     }
 
+    /// `fixtures/payload/`, relative to this crate.
+    fn fixture_dir() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/payload")
+    }
+
+    /// The README's "Expected outcomes" table, read as the one statement of
+    /// what each committed fixture must do: `(file, accept)` for every row
+    /// that names a `.json` file. Rows 05--07 are built at test time and name
+    /// none. `tools/test_payload.py` reads the same table the same way, so a
+    /// verdict is written once and both implementations are held to it.
+    fn fixture_verdicts() -> Vec<(String, bool)> {
+        let readme = include_str!("../../../fixtures/payload/README.md");
+        let mut out = Vec::new();
+        for line in readme.lines() {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            if cells.len() < 4 {
+                continue;
+            }
+            let file = cells[2].trim_matches('`');
+            if !(file.ends_with(".json") && cells[2].starts_with('`')) {
+                continue;
+            }
+            let accept = if cells[3].starts_with("**Accept") {
+                true
+            } else if cells[3].starts_with("**Reject") {
+                false
+            } else {
+                panic!("README row for {file} states neither **Accept nor **Reject: {line}");
+            };
+            out.push((file.to_string(), accept));
+        }
+        out
+    }
+
+    /// Every committed fixture against its stated verdict, and every fixture
+    /// with one: a file added without a row, or a row whose file is gone,
+    /// fails here rather than going unrun. Until 2026-12-10 this side read
+    /// only `09`, and `02`, `03`, `04` and `08` were run by neither side.
+    #[test]
+    fn every_committed_fixture_meets_its_readme_verdict() {
+        let verdicts = fixture_verdicts();
+        assert!(verdicts.len() >= 6, "read {} verdicts from the README; the table parse is broken", verdicts.len());
+        let mut on_disk: Vec<String> = std::fs::read_dir(fixture_dir())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".json"))
+            .collect();
+        on_disk.sort();
+        let mut named: Vec<String> = verdicts.iter().map(|(f, _)| f.clone()).collect();
+        named.sort();
+        assert_eq!(on_disk, named, "fixtures on disk and README rows must name the same files");
+        for (file, accept) in verdicts {
+            let text = std::fs::read_to_string(fixture_dir().join(&file)).unwrap();
+            let d: Value = serde_json::from_str(&text).unwrap();
+            let why = unacceptable(&d);
+            assert_eq!(why.is_empty(), accept, "{file}: expected accept={accept}, got {why:?}");
+        }
+    }
+
+    /// Fixture `08`'s second half, which acceptance cannot show: the one
+    /// value it changes is **not applied** where the receiver holds it as
+    /// `manual` `[SPEC-DF-070]`. The files are held already, so no audio is
+    /// needed -- `[SPEC-MESH-080]`'s path for recording-scope data.
+    #[test]
+    fn fixture_08_does_not_overwrite_a_manual_value() {
+        let read = |f: &str| -> Value {
+            serde_json::from_str(&std::fs::read_to_string(fixture_dir().join(f)).unwrap()).unwrap()
+        };
+        let (base, changed) = (read("01-valid-four-tracks.json"), read("08-would-overwrite-manual.json"));
+        // The value 08 changes, found by comparison rather than restated here.
+        let mut diff = Vec::new();
+        for (r0, r8) in base["recordings"].as_array().unwrap().iter().zip(changed["recordings"].as_array().unwrap()) {
+            for (f0, f8) in r0["flavor"].as_array().unwrap().iter().zip(r8["flavor"].as_array().unwrap()) {
+                if f0["value"] != f8["value"] {
+                    diff.push((str_of(r0, "mbid"), str_of(f0, "characteristic"), str_of(f0, "class"),
+                               f0["value"].as_f64().unwrap()));
+                }
+            }
+        }
+        assert_eq!(diff.len(), 1, "08 is documented as one changed value: {diff:?}");
+        let (mbid, ch, class, kept) = diff.remove(0);
+
+        let mut c = empty_library();
+        for (i, e) in base["encodings"].as_array().unwrap().iter().enumerate() {
+            c.execute(
+                "INSERT INTO files (file_id, audio_md5, path, size_bytes, mtime, format, duration_ms,
+                                    first_seen, last_seen) VALUES (?1, ?2, 'held', 1, 0, 'flac', 1000, 'x', 'x')",
+                params![i as i64 + 1, str_of(e, "audio_md5")],
+            )
+            .unwrap();
+        }
+        let dir = std::env::temp_dir();
+        import(&mut c, &base, "01", &dir, true, None).unwrap();
+        c.execute(
+            "UPDATE flavor SET source='manual' WHERE subject_id=?1 AND characteristic=?2 AND class=?3",
+            params![mbid, ch, class],
+        )
+        .unwrap();
+        let rep = import(&mut c, &changed, "08", &dir, true, None).unwrap();
+        assert!(rep.refused.is_empty(), "08 is accepted: {:?}", rep.refused);
+        let (v, src): (f64, String) = c
+            .query_row(
+                "SELECT value, source FROM flavor WHERE subject_id=?1 AND characteristic=?2 AND class=?3",
+                params![mbid, ch, class],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((v, src.as_str()), (kept, "manual"), "a manual value must survive fixture 08");
+    }
+
     /// `one_encoding_bundle` with a byte hash on its encoding `[SPEC-PL-087]`.
     fn with_sha256(mut d: Value, sha256: &str) -> Value {
         d["encodings"][0]["sha256"] = Value::String(sha256.into());

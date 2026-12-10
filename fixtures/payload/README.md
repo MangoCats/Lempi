@@ -24,6 +24,15 @@ tested and nothing else.
 
 ## Expected outcomes
 
+**This table is read by both test suites** — `bundle.rs`'s
+`every_committed_fixture_meets_its_readme_verdict` and `tools/test_payload.py`'s
+test of the same name. Each takes a row naming a `.json` file and checks the
+file against the verdict its last column opens with: **Accept** or **Reject**.
+Both fail if a fixture has no row or a row has no fixture. So keep the file in
+the second column in backticks, and open the third column with one of those
+two bold words. `08`'s second half, not applying the manual value, is
+`fixture_08_does_not_overwrite_a_manual_value`.
+
 Two independent axes, and conflating them is the mistake these guard against.
 **Acceptance** is per bundle and all-or-nothing. **Arrival** is per encoding and
 partial by nature — a transfer gap is not a schema disagreement.

@@ -192,6 +192,35 @@ jobs:
           cargo check --manifest-path player/Cargo.toml -p lempi-android
           --target aarch64-linux-android --locked
 
+  appliance-shell:
+    name: the appliance's shell helpers, against stubbed hardware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # One case parses the helper's JSON with `python3`
+      # (`cases-btctl.sh`). Measured 2026-12-10 in a bare ubuntu:24.04
+      # container: without it that case fails and the other 442 pass.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      # `LempiPi/tests/run` [PI3-AIM-100]: the scripts that decide which
+      # speaker plays, the Wi-Fi and health watchers, against `tests/stubs`.
+      # Run by hand only until 2026-12-10 -- this job's own comment above
+      # (executable-bits) records the day it was first run on Linux and 47
+      # cases failed there. 443 passed, 0 failed in Git Bash that day.
+      #
+      # The count guard is `[GDE-ECHO-547]`, as for the Vipunen scripts: the
+      # suite printing no total means it never reached its last line.
+      - name: LempiPi/tests/run
+        run: |
+          sh LempiPi/tests/run > /tmp/shell.log 2>&1; status=$?
+          grep -A1 '^  FAIL ' /tmp/shell.log || true
+          tail -3 /tmp/shell.log
+          grep -Eq '^[0-9]+ passed, 0 failed$' /tmp/shell.log || exit 1
+          exit $status
+
   vipunen:
     name: Vipunen's own test scripts
     runs-on: ubuntu-latest
