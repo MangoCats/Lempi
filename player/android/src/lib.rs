@@ -220,6 +220,8 @@ pub fn start(listener: String, library: String, port: u16, key: String) -> Resul
             web_loopback_only: true,
             web_secret: Some(key),
             writes_beside_audio: false,
+            // A phone shows lyrics and never edits them [REQ-AND-203].
+            edits_lyrics: false,
             backup: true,
             tag_scan: false,
             // The phone's scrub is later, and only while charging [GDE-INT-155].

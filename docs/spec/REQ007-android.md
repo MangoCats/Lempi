@@ -1,8 +1,8 @@
 # REQ007: Android
 
-**Requirements Specification — Tier 1, draft · as of 2026-12-10 every §7 item is settled and the whole-library memory was measured 2026-09-27 `[REQ-AND-910]`, the last thing `[REQ-AND-530]` named; leaving draft is the maintainer's word**
+**Requirements Specification — Tier 1 · implemented · out of draft 2026-12-10, by the maintainer's word, once every §7 item was settled and `[REQ-AND-530]`'s last condition, the whole-library memory, was measured (2026-09-27, `[REQ-AND-910]`)**
 
-What Lempi on an Android phone must do, written 2026-09-25 from the decisions in [GUIDE034](../GUIDE034-android-decisions-before-requirements.md), all answered by the maintainer that day. **Draft.** The device spike `[GDE-APP-020]`, which `[REQ-AND-530]` made the first gate on leaving draft, ran and passed on 2026-09-26 ([LOG013](../LOG013-the-android-spike.md)); what is left before this leaves draft is §7.
+What Lempi on an Android phone must do, written 2026-09-25 from the decisions in [GUIDE034](../GUIDE034-android-decisions-before-requirements.md), all answered by the maintainer that day. **Implemented; out of draft since 2026-12-10.** The device spike `[GDE-APP-020]`, which `[REQ-AND-530]` made the first gate on leaving draft, ran and passed on 2026-09-26 ([LOG013](../LOG013-the-android-spike.md)); §7 held what was left before this left draft, and is all settled.
 
 The README ranks mobile *Future / Post-V1*. Nothing here schedules the work; it makes the work specifiable.
 
@@ -60,6 +60,8 @@ Unplugged headphones pause it too; untested, because Android lets only the syste
 **`[REQ-AND-200]` Lempi's own files are private**: its databases, caches, lyrics and backups live in app-private storage. Lyrics are never written beside the audio `[GDE-APP-080]`. *Built 2026-09-25:* the host's `writes_beside_audio` switch, false on a phone, refuses the sidecar's route, hides its setting through the snapshot's capabilities, and never runs the generation.
 
 **`[REQ-AND-201]` A fresh install starts on its own.** With neither database present, the app makes both from `sql/schema.sql`, split as `tools/split_database.py` splits them, and says so in its log; with one present and not the other, it refuses by name, since that is damage rather than a new install. *Found 2026-10-17:* the first truly fresh install, on a Pixel 7a, stopped at "unable to open database file" — every earlier phone had its pair copied in before the app first ran, by the spike's `push.sh`. *Built the same day* as `create_pair_if_absent` in `lempi-core` (`db/pair.rs`), whose test holds its table split to the split tool's lists. *Measured on the Pixel:* "first start: made an empty catalogue and listener from the schema", the session open in 54 ms, and the scan of the phone's own music `[REQ-AND-260]` under way at once.
+
+**`[REQ-AND-203]` A phone shows lyrics and does not edit them** (the maintainer, 2026-12-10). The words people saved on the household's other players reach it from the hub, beside the imported ones `[REQ-AND-202]`, and are shown in the skin's own lyrics view. There is no editor on a phone: its player refuses a save and its skins show no link to the editor. Designed and built in [SPEC079](SPEC079-editing-lyrics.md) `[SPEC-LYR-215]`.
 
 **`[REQ-AND-202]` Lyrics reach the phone**, and are kept in its private database like any other catalogue fact — clarified by the maintainer 2026-09-25: private is where they are stored, not whether they arrive. They travel in the bundle on the recording they belong to `[SPEC-LYR-025]`.
 
@@ -127,7 +129,7 @@ Unplugged headphones pause it too; untested, because Android lets only the syste
 
 **`[REQ-AND-540]` The spike runs first on the oldest phone the floor admits**: a 2021 Moto G on Android 11, the `[REQ-AND-100]` floor itself. A Pixel 7a on Android 17 follows once that passes, as the current-platform data point.
 
-## 7. Open — to be settled before this leaves draft
+## 7. Settled before this left draft
 
 1. **`[REQ-AND-900]` How a backup leaves the phone** `[REQ-AND-190]`. *Decided 2026-09-25: export on request* — `[REQ-AND-195]`.
 2. **`[REQ-AND-910]` The memory and battery budgets**, as numbers, from the spike `[REQ-AND-020]`; `[GDE-AND-065]` measured a Director rebuild at about 16.5 CPU-seconds and +122.5 MB on a Pi 3 core. The spike's first numbers: 118 MB PSS, 6–7% of a core screen-off, at most 3.2–4.8% of the battery per hour `[LOG-SPK-050]`, `[LOG-SPK-060]`. *Battery judged by the maintainer 2026-09-26:* about 20 hours of play on a five-year-old phone's battery is acceptable, even good; gains are still pursued where practical, and the figure becomes the floor a later build must not fall below. *Memory, revised by the maintainer 2026-09-27:* **one cap, 500 MB PSS for a library of 10,000 recordings (20,000 passages)**, including the peak while a Director rebuild runs beside the one still answering. The 250 MB set on 2026-09-26 for a library of today's size is withdrawn; a smaller library has no budget of its own below the cap. *Measured with the whole library on the phone:* 16,628 passages on 2026-09-26, at 249 MB PSS just after naming and 220 MB after a fresh start. On 2026-09-27, 16,564 passages and 8,145 recordings, 166 MB PSS with the player running (98 MB of it native heap). That is about a third of the cap at 83% of the passages it is set for. A Director rebuild took 1.9 s alone, and 5.0 s while the start-up scan ran beside it.

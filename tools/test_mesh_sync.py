@@ -41,6 +41,12 @@ CREATE TABLE listener_occasions (characteristic TEXT, class TEXT, interp TEXT, l
 CREATE TABLE listener_play_history (play_id INTEGER PRIMARY KEY, played_at INTEGER, passage_uid TEXT,
     mbid TEXT, heard_ms INTEGER, span_ms INTEGER, selected_by TEXT);
 """
+# Words saved for a passage [SPEC-LYR-140], as sql/schema.sql makes them.
+LYRICS = """
+CREATE TABLE passage_lyrics (audio_md5 TEXT NOT NULL, kind TEXT NOT NULL, start_ms INTEGER NOT NULL,
+    end_ms INTEGER NOT NULL, mbid TEXT, text TEXT NOT NULL, no_words INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL, origin TEXT, passage_uid TEXT, PRIMARY KEY (audio_md5, kind, start_ms));
+"""
 
 
 def db(path, *sql, schema=LISTENER):
@@ -66,9 +72,13 @@ def upload_of(phone, dest):
         os.remove(dest)
     c = sqlite3.connect(dest)
     c.execute("ATTACH DATABASE ? AS src", (phone,))
-    for t in mesh.SHARED:
-        c.execute(c.execute("SELECT sql FROM src.sqlite_master WHERE name=?", (t,)).fetchone()[0])
-        c.execute(f"INSERT INTO main.{t} SELECT * FROM src.{t} WHERE subject_kind IS NOT 'passage'")
+    for t in mesh.SHARED + mesh.RECEIVED:
+        sql = c.execute("SELECT sql FROM src.sqlite_master WHERE name=?", (t,)).fetchone()
+        if sql is None:
+            continue
+        c.execute(sql[0])
+        keep = " WHERE subject_kind IS NOT 'passage'" if t in mesh.SHARED else ""
+        c.execute(f"INSERT INTO main.{t} SELECT * FROM src.{t}{keep}")
     c.commit()
     c.execute("DETACH DATABASE src")
     c.close()
@@ -84,7 +94,9 @@ def main() -> int:
        "INSERT INTO listener_flags VALUES ('recording','keep','2026-08-01 00:00:00',NULL)",
        # The hub's passage flag, by the passage's uid as Stage B keys it [IMPL-UID-060].
        "INSERT INTO listener_flags VALUES ('passage','cccccccccccccccccccccccccccccccc','2026-08-01 00:00:00',NULL)",
-       "INSERT INTO listener_occasions VALUES ('user.xmas','xmasy','linear','Christmas')")
+       "INSERT INTO listener_occasions VALUES ('user.xmas','xmasy','linear','Christmas')",
+       "INSERT INTO passage_lyrics VALUES ('md5a','radio',0,1000,NULL,'the hub''s words',0,"
+       "'2026-09-01 00:00:00','GMKtec','uidaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')", schema=LISTENER + LYRICS)
     db(hub_c, schema="CREATE TABLE files (file_id INTEGER PRIMARY KEY, audio_md5 TEXT, path TEXT);")
     mdir = mesh.mesh_dir(hub_c)
     mesh.init(mdir, "Test", "desktop")
@@ -161,6 +173,8 @@ def main() -> int:
     check(o is not None and o["run"] == os.path.basename(run), "and offered in its outbox")
     names = {e["name"] for e in o["patch"]["tables"]}
     check(names <= set(mesh.SHARED), f"the offer holds shared tables only: {names}")
+    check("passage_lyrics" not in names,
+          "a phone whose upload holds no lyrics table is sent none: it would refuse the patch whole")
     counts = sp.apply_member(phone, o["patch"], mesh.SHARED)
     check(rows(phone, "SELECT count(*) FROM listener_flags WHERE subject_id='keep'")[0][0] == 1,
           f"applied on the phone, the household's flag arrives: {counts}")
@@ -186,6 +200,28 @@ def main() -> int:
     check("cccccccccccccccccccccccccccccccc" in flags, "a passage flag the phone never holds is not read as removed by it")
     check(rows(merged, "SELECT label FROM listener_occasions") == [("Christmas",)],
           "nor are the occasions it never uploads")
+
+    # Round 3: the phone's app now has the lyrics table [SPEC-LYR-215]. Its
+    # upload carries the table as a baseline, and the hub's words reach it.
+    if (o := mesh.outbox(mdir, fp)) is not None:
+        mesh.outbox_applied(mdir, fp, o["run"], sp.apply_member(phone, o["patch"], mesh.SHARED))
+    c = sqlite3.connect(phone)
+    c.executescript(LYRICS)
+    c.commit()
+    c.close()
+    time.sleep(1.1)
+    mesh.store_upload(mdir, fp, upload_of(phone, os.path.join(tmp, "up.db")), int(time.time() * 1000))
+    stamps2 = iter(["20260927T0003Z"])
+    ss.stamp = lambda t=None: next(stamps2)
+    rc, run = round_()
+    o = mesh.outbox(mdir, fp)
+    names = {e["name"] for e in o["patch"]["tables"]} if o else set()
+    check(rc == 0 and names == {"passage_lyrics"}, f"a phone that holds the table is offered the words: {names}")
+    summary = open(os.path.join(run, "SUMMARY.md"), encoding="utf-8").read()
+    check("NOT PROVEN" not in summary, "and the offer is proven")
+    counts = sp.apply_member(phone, o["patch"], mesh.SHARED + mesh.RECEIVED)
+    check(rows(phone, "SELECT text FROM passage_lyrics") == [("the hub's words",)],
+          f"applied, the phone shows the household's words: {counts}")
 
     print()
     if FAILED:

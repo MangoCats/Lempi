@@ -143,11 +143,16 @@ def make(baseline, target, out):
     return 0
 
 
-def make_member(baseline, target, tables):
+def make_member(baseline, target, tables, received=()):
     """A member's patch [SPEC-MTR-030]: for `tables` only, every row that
     differs, with its old and new values themselves -- not digests, which the
     phone's Rust could not reproduce for every float. Rows about a passage are
-    left out both ways: a passage id is the node's own [SPEC-STAR-049]."""
+    left out both ways: a passage id is the node's own [SPEC-STAR-049].
+
+    A table in `received` [SPEC-LYR-215] goes only to a member whose upload
+    holds it with the target's own columns. The phone applies a table whose
+    columns differ from its own by refusing the whole patch, its shared edits
+    included, so a phone that cannot take the table is sent none of it."""
     b, t = open_ro(baseline), open_ro(target)
     patch = {"tables": []}
     try:
@@ -155,9 +160,12 @@ def make_member(baseline, target, tables):
             if name not in tables_of(t):
                 continue
             cols = columns(t, name)
+            if name in received and (name not in tables_of(b) or sorted(columns(b, name)) != sorted(cols)):
+                continue
             key = key_of(t, name)
             local = "subject_kind" in cols
-            base = load(b, name, cols, key) if name in tables_of(b) and columns(b, name) == cols else {}
+            # By name, not order, as the phone's apply compares them.
+            base = load(b, name, cols, key) if name in tables_of(b) and sorted(columns(b, name)) == sorted(cols) else {}
             want = load(t, name, cols, key)
             rows = []
             for k in sorted(set(base) | set(want), key=repr):

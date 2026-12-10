@@ -1818,11 +1818,14 @@ const Lempi = (() => {
       await this.startBare();
     },
     // Point a link at the lyric editor for a passage, and hide it while none
-    // is playing [SPEC-LYR-180]. Here because a skin builds no URL, and
+    // is playing [SPEC-LYR-180], or where this player does not edit lyrics --
+    // a phone [REQ-AND-203], [SPEC-LYR-215]. `caps` is the snapshot's
+    // capabilities; a server that sends none (one from before 2026-12-10) is
+    // taken to edit, as it did. Here because a skin builds no URL, and
     // written only when different, as everything a snapshot touches is.
-    lyricsLink(a, passageId) {
+    lyricsLink(a, passageId, caps) {
       if (!a) return;
-      const none = passageId == null;
+      const none = passageId == null || (caps != null && caps.edits_lyrics === false);
       if (a.hidden !== none) a.hidden = none;
       const href = none ? '' : `/lyrics/${passageId}/edit`;
       if (!none && a.getAttribute('href') !== href) a.setAttribute('href', href);

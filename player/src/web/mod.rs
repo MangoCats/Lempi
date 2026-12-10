@@ -1956,8 +1956,13 @@ mod tests {
     }
 
     /// A player serving a single-file library at `db`, and the controls it
-    /// shares, for the route tests below.
+    /// shares, for the route tests below: an appliance's, which edits lyrics.
     async fn serve_at(db: PathBuf) -> (std::net::SocketAddr, SharedControls) {
+        serve_with(db, capabilities::Capabilities { edits_lyrics: true, ..Default::default() }).await
+    }
+
+    /// [`serve_at`], with the host's capabilities given.
+    async fn serve_with(db: PathBuf, capabilities: capabilities::Capabilities) -> (std::net::SocketAddr, SharedControls) {
         let (_e, h) = crate::engine::Engine::new(crate::path::PathHandle::silent(), 1);
         let controls: SharedControls = Default::default();
         let ui = Ui {
@@ -1966,7 +1971,7 @@ mod tests {
             library: db,
             why: Default::default(),
             controls: controls.clone(),
-            capabilities: Default::default(),
+            capabilities,
             web_loopback_only: false,
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -2124,6 +2129,39 @@ mod tests {
         let after = ask(a, "GET", "/lyrics/00000000000000000000000000000001", None).await;
         assert!(after.contains(" 200 ") && after.ends_with("typed after"), "{after}");
         drop(holder);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// `[REQ-AND-203]`, `[SPEC-LYR-215]`: a phone's player shows lyrics and does
+    /// not save them. The save is refused with 403 and nothing is written; the
+    /// words, and the editor's sources, are still served.
+    #[tokio::test]
+    async fn a_player_that_does_not_edit_lyrics_refuses_a_save() {
+        let d = std::env::temp_dir().join(format!("lempi-lyrics-phone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let db = d.join("listener.db");
+        let c = rusqlite::Connection::open(&db).unwrap();
+        c.execute_batch(include_str!("../../../sql/schema.sql")).unwrap();
+        c.execute_batch(
+            "PRAGMA foreign_keys = OFF;
+             INSERT INTO files (file_id, audio_md5, path, size_bytes, mtime, format, duration_ms,
+                                first_seen, last_seen) VALUES (1, 'aaa', '/m/a.mp3', 1, 0, 'mp3', 200000, 't', 't');
+             INSERT INTO passages (passage_id, file_id, kind, start_ms, end_ms, boundary_src)
+                 VALUES (1, 1, 'radio', 0, 200000, 'test');
+             UPDATE passages SET passage_uid = printf('%032x', passage_id);",
+        )
+        .unwrap();
+        drop(c);
+        drop(crate::db::PlayerStore::open_split(&db, &db).unwrap());
+        let (a, _) = serve_with(db.clone(), Default::default()).await;
+        let uid = "00000000000000000000000000000001";
+        let saved = ask(a, "POST", &format!("/lyrics/{uid}"), Some(r#"{"text": "typed on a phone"}"#)).await;
+        assert!(saved.contains(" 403 "), "{}", saved.lines().next().unwrap_or(""));
+        let rows: i64 = rusqlite::Connection::open(&db).unwrap()
+            .query_row("SELECT count(*) FROM passage_lyrics", [], |r| r.get(0)).unwrap();
+        assert_eq!(rows, 0, "nothing was written");
+        assert!(ask(a, "GET", &format!("/lyrics/{uid}/sources"), None).await.contains(" 200 "));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -2536,7 +2574,8 @@ mod tests {
             library: lib.clone(),
             why: Default::default(),
             controls: Default::default(),
-            capabilities: Default::default(),
+            // An appliance's: it edits lyrics [SPEC-LYR-215].
+            capabilities: capabilities::Capabilities { edits_lyrics: true, ..Default::default() },
             web_loopback_only: false,
         };
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -2610,7 +2649,8 @@ mod tests {
         for name in ["lempi", "mulibplay"] {
             let skin = SKINS.iter().find(|s| s.name == name).unwrap();
             assert!(skin.html.contains(r#"id="lyricslink""#), "{name} has no lyrics link");
-            assert!(skin.js.contains("Lempi.lyricsLink($('lyricslink'), s.passage_uid)"), "{name} never points it");
+            assert!(skin.js.contains("Lempi.lyricsLink($('lyricslink'), s.passage_uid, s.capabilities)"),
+                    "{name} never points it, or not with its capabilities [SPEC-LYR-215]");
             assert!(!skin.js.contains("/lyrics/"), "{name} builds the editor's URL itself");
         }
         let winamp = SKINS.iter().find(|s| s.name == "winamp").unwrap();

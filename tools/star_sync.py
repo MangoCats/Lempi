@@ -1959,8 +1959,11 @@ def patch(plan, run):
 def member_patch(base, target, out):
     """A member's patch [SPEC-MTR-030]: the shared tables only, as values, and
     proven here -- the phone's own rule applied to a copy of what it uploaded
-    must give the merge's shared tables -- before it is offered."""
-    p = sp.make_member(base, target, meshmod.SHARED)
+    must give the merge's shared tables -- before it is offered. With them, the
+    tables a phone receives and never authors [SPEC-LYR-215], to a phone whose
+    upload says it can take them."""
+    tables = meshmod.SHARED + meshmod.RECEIVED
+    p = sp.make_member(base, target, tables, received=meshmod.RECEIVED)
     with open(out, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(p, fh, separators=(",", ":"), sort_keys=True)
     rows = {e["name"]: len(e["rows"]) for e in p["tables"]}
@@ -1970,8 +1973,8 @@ def member_patch(base, target, out):
         copy = os.path.join(t, "proof.db")
         shutil.copyfile(base, copy)
         os.chmod(copy, 0o644)
-        sp.apply_member(copy, p, meshmod.SHARED)
-        good = sp.make_member(copy, target, meshmod.SHARED)["tables"] == []
+        sp.apply_member(copy, p, tables)
+        good = sp.make_member(copy, target, tables, received=meshmod.RECEIVED)["tables"] == []
     return good, ("- shared edits: " + ", ".join(f"`{t}` {k}" for t, k in sorted(rows.items()))
                   + ("" if good else " -- **NOT PROVEN: do not commit**"))
 

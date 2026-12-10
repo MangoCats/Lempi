@@ -176,7 +176,8 @@ classes of data, and the distinction is load-bearing `[SPEC-DF-055]`:
   with music**. A node's plays never leave it `[REQ-PD-113]`; the listener's
   edits — preferences, likes, flags — are merged across the hub and the
   appliances by star sync ([SPEC046](spec/SPEC046-star-sync.md)). A phone shares
-  only preferences, characteristics and flags `[SPEC-MTR-030]`.
+  only preferences, characteristics and flags `[SPEC-MTR-030]`, and receives
+  saved lyrics without editing them `[SPEC-LYR-215]`.
 
 Identity is `audio_md5` > `recording_mbid` > `file_path` `[SPEC-DF-030]`. That
 ladder is why a lyrics import is a join rather than a matching problem, and why

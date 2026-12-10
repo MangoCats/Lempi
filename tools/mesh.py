@@ -553,6 +553,14 @@ def sessions(mdir: str) -> list[dict]:
 # its outbox until the phone fetches and applies it.
 
 SHARED = ("listener_preferences", "listener_characteristics", "listener_flags")
+# What a phone holds and never authors: the words people saved for passages
+# [SPEC-LYR-215], [REQ-AND-203]. The phone uploads its copy only as the
+# baseline its patch is made against, and receives the household's rows.
+# A phone may not save lyrics, so its copy holds nothing a merge could take
+# from it but what it was sent. Since 2026-12-10. A phone whose upload
+# does not hold the table, an app from before then, is sent none of it, and
+# so is never offered a table it would refuse whole (mesh_sync::apply).
+RECEIVED = ("passage_lyrics",)
 # Last write wins compares the phone's own `updated_at` with every other
 # node's [SPEC-PREF-105]; a phone's clock is set by its network, not by the
 # fleet's chrony. Measured at each upload, and refused past this, so a wrong
@@ -591,8 +599,9 @@ def store_upload(mdir: str, fp: str, data: bytes, clock_ms: int | None) -> dict:
             if c.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise ValueError("the upload is not an intact database")
             have = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if have - set(SHARED):
-                raise ValueError(f"the upload holds tables that are not shared: {sorted(have - set(SHARED))}")
+            if have - set(SHARED) - set(RECEIVED):
+                raise ValueError("the upload holds tables that are not shared: "
+                                 f"{sorted(have - set(SHARED) - set(RECEIVED))}")
             rows = {t: c.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in sorted(have)}
         finally:
             c.close()

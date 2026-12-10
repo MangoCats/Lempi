@@ -32,6 +32,19 @@ use serde_json::Value as Json;
 /// flags. Plays, programmes and node state are the node's own.
 pub const SHARED: [&str; 3] = ["listener_preferences", "listener_characteristics", "listener_flags"];
 
+/// What a member holds and never authors: the words people saved for passages
+/// `[SPEC-LYR-215]`, `[REQ-AND-203]`. A phone does not save lyrics, so it
+/// uploads its copy only as the baseline the hub makes its patch against, and
+/// it takes the household's rows from that patch. Since 2026-12-10. The hub
+/// sends the table only to a member whose upload holds it, so an app from
+/// before then is never offered a table [`apply`] would refuse.
+/// `tools/mesh.py`'s `SHARED` and `RECEIVED` are held to these two by a test.
+pub const RECEIVED: [&str; 1] = ["passage_lyrics"];
+
+/// [`SHARED`] and [`RECEIVED`]: every table a member's upload holds and its
+/// patch may name.
+const MEMBER_TABLES: [&str; 4] = ["listener_preferences", "listener_characteristics", "listener_flags", "passage_lyrics"];
+
 /// What [`snapshot`] wrote.
 #[derive(Debug, Default, PartialEq)]
 pub struct Snapshot {
@@ -43,7 +56,8 @@ pub struct Snapshot {
 }
 
 /// Write the shared tables of `listener` to a new database at `out`, each
-/// with the schema it has here. Read through a read-only attachment, so a
+/// with the schema it has here, and the [`RECEIVED`] ones it holds as the
+/// baseline for its next patch. Read through a read-only attachment, so a
 /// player writing meanwhile is not disturbed.
 pub fn snapshot(listener: &Path, out: &Path) -> Result<Snapshot, String> {
     let _ = std::fs::remove_file(out);
@@ -51,7 +65,7 @@ pub fn snapshot(listener: &Path, out: &Path) -> Result<Snapshot, String> {
     let uri = crate::db::read_only_uri(listener);
     c.execute("ATTACH DATABASE ?1 AS src", [&uri]).map_err(|e| format!("open {}: {e}", listener.display()))?;
     let mut rep = Snapshot::default();
-    for t in SHARED {
+    for t in MEMBER_TABLES {
         let sql: Option<String> = c
             .query_row("SELECT sql FROM src.sqlite_master WHERE type='table' AND name=?1", [t], |r| r.get(0))
             .ok();
@@ -93,10 +107,11 @@ pub struct Applied {
 /// ```
 ///
 /// `was` is the row as uploaded, `now` the merge's; `null` means absent.
-/// Only the shared tables are accepted. One transaction: all of it, or none.
+/// Only the shared and [`RECEIVED`] tables are accepted. One transaction: all
+/// of it, or none.
 pub fn apply(listener: &Path, patch: &str) -> Result<Applied, String> {
     let p: Json = serde_json::from_str(patch).map_err(|e| format!("not a patch: {e}"))?;
-    Ok(apply_with(listener, &p, Some(&SHARED), Rule::Member, true)?.counts)
+    Ok(apply_with(listener, &p, Some(&MEMBER_TABLES), Rule::Member, true)?.counts)
 }
 
 // ---------------------------------------------------------------------
@@ -1396,6 +1411,57 @@ mod tests {
         for t in MERGED {
             assert!(crate::db::LISTENER_TABLES.contains(&t), "{t} is shared but is not in the listener half");
         }
+        for t in RECEIVED {
+            assert!(MERGED.contains(&t), "{t}: a phone receives it and the merge does not share it");
+        }
+        let both: Vec<&str> = SHARED.iter().chain(RECEIVED.iter()).copied().collect();
+        assert_eq!(MEMBER_TABLES.to_vec(), both, "MEMBER_TABLES is SHARED then RECEIVED");
+    }
+
+    /// The hub's `tools/mesh.py` decides what a phone's upload may hold and
+    /// what its patch names; this decides what the phone uploads and accepts.
+    /// The two must agree, or the hub refuses an upload the phone thinks good.
+    #[test]
+    fn the_hubs_member_tables_are_these() {
+        let src = include_str!("../../../tools/mesh.py");
+        let tuple = |name: &str| -> Vec<String> {
+            let start = src.find(&format!("\n{name} = (")).unwrap_or_else(|| panic!("{name} not in mesh.py"));
+            let body = &src[start..];
+            let body = &body[body.find('(').unwrap() + 1..body.find(')').unwrap()];
+            body.split('"').skip(1).step_by(2).map(str::to_string).collect()
+        };
+        assert_eq!(tuple("SHARED"), SHARED.to_vec());
+        assert_eq!(tuple("RECEIVED"), RECEIVED.to_vec());
+    }
+
+    /// `[SPEC-LYR-215]`: a phone's upload carries its saved words as the
+    /// baseline, and its patch may bring the household's.
+    #[test]
+    fn lyrics_go_up_as_a_baseline_and_come_down_in_a_patch() {
+        let d = tmp("lyrics");
+        let db = d.join("listener.db");
+        listener(&db);
+        Connection::open(&db).unwrap().execute_batch(
+            "CREATE TABLE passage_lyrics (audio_md5 TEXT NOT NULL, kind TEXT NOT NULL, start_ms INTEGER NOT NULL,
+                 end_ms INTEGER NOT NULL, mbid TEXT, text TEXT NOT NULL, no_words INTEGER NOT NULL DEFAULT 0,
+                 updated_at TEXT NOT NULL, origin TEXT, passage_uid TEXT, PRIMARY KEY (audio_md5, kind, start_ms));
+             INSERT INTO passage_lyrics VALUES ('m1','radio',0,9,NULL,'old words',0,'t1','GMKtec','u1');",
+        ).unwrap();
+        snapshot(&db, &d.join("up.db")).unwrap();
+        let up: i64 = Connection::open(d.join("up.db")).unwrap()
+            .query_row("SELECT count(*) FROM passage_lyrics", [], |r| r.get(0)).unwrap();
+        assert_eq!(up, 1, "the phone's copy goes up as the baseline");
+        let cols = ["audio_md5", "kind", "start_ms", "end_ms", "mbid", "text", "no_words", "updated_at", "origin", "passage_uid"];
+        let patch = serde_json::json!({"tables": [{"name": "passage_lyrics", "columns": cols,
+            "key": ["audio_md5", "kind", "start_ms"],
+            "rows": [{"key": ["m1", "radio", 0],
+                      "was": ["m1", "radio", 0, 9, null, "old words", 0, "t1", "GMKtec", "u1"],
+                      "now": ["m1", "radio", 0, 9, null, "new words", 0, "t2", "bose", "u1"]}]}]});
+        let got = apply(&db, &patch.to_string()).unwrap();
+        assert_eq!(got.applied, 1);
+        let text: String = Connection::open(&db).unwrap()
+            .query_row("SELECT text FROM passage_lyrics", [], |r| r.get(0)).unwrap();
+        assert_eq!(text, "new words");
     }
 
     fn listener(path: &Path) {

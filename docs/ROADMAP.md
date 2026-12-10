@@ -65,7 +65,7 @@ folded into one spec.
 | Echo phase 4 — measured drift | [LOG012](LOG012-phase-4-drift.md) | [§4. Open](LOG012-phase-4-drift.md#4-open) |
 | Per-node presentation delay | [SPEC043](spec/SPEC043-node-delay-control.md) | [§5. Open](spec/SPEC043-node-delay-control.md#5-open) |
 | Listener preference editing | [SPEC029](spec/SPEC029-listener-preference-editing.md) | [§8. Open](spec/SPEC029-listener-preference-editing.md#8-open) |
-| Editing lyrics, and which words a passage shows (built 2026-11-12; a phone's share of the sync, and the search frame in a phone's WebView, are open) | [SPEC079](spec/SPEC079-editing-lyrics.md) | [§10. Open](spec/SPEC079-editing-lyrics.md#10-open) |
+| Editing lyrics, and which words a passage shows (built 2026-11-12; a phone receives the saved words and edits none since 2026-12-10; the search frame in a phone's WebView is open) | [SPEC079](spec/SPEC079-editing-lyrics.md) | [§10. Open](spec/SPEC079-editing-lyrics.md#10-open) |
 | Play frequency readout | [SPEC031](spec/SPEC031-play-frequency.md) | [§6. Open](spec/SPEC031-play-frequency.md#6-open) |
 | The Android device spike | [LOG013](LOG013-the-android-spike.md) | [§4. Open](LOG013-the-android-spike.md#4-open) |
 | Wi-Fi watchdog — a future feature, decided by how often a link dies (the travel access point of [SPEC061](spec/SPEC061-travel-wifi-failover.md) starts when asked for once the link is lost, and by itself only on a node with no paired speaker `[SPEC-WFO-090]`; a link that stays up while its gateway stops answering is still this row's case) | [FLEET001](../fleet/FLEET001-the-fleet.md) | [§4. Standing issues](../fleet/FLEET001-the-fleet.md#4-standing-issues) `[FLT-ISS-015]` |
@@ -87,12 +87,12 @@ folded into one spec.
 | Catalogue patch by natural key | [SPEC058](spec/SPEC058-catalogue-patch-by-natural-key.md) | [§9. Open](spec/SPEC058-catalogue-patch-by-natural-key.md#9-open) |
 | Silent tracks — built 2026-11-07; not yet used on a real add, nor heard | [SPEC076](spec/SPEC076-silent-tracks.md) | [§5. Open](spec/SPEC076-silent-tracks.md#5-open) |
 | Permanent identity, one catalogue, a movable hub (the identity built: [IMPL023](IMPL023-permanent-identity.md)'s Stages 0 to D, 2026-11-14..16, the phones excepted; one catalogue and a movable hub, SPEC075 §4–6, proposed) | [SPEC075](spec/SPEC075-permanent-identity-and-a-movable-hub.md) | [§9. Open](spec/SPEC075-permanent-identity-and-a-movable-hub.md#9-open) |
-| A profanity tolerance — built 2026-11-08, on the desktop only; not deployed, nor heard | [SPEC077](spec/SPEC077-a-profanity-tolerance.md) | [§4. Open](spec/SPEC077-a-profanity-tolerance.md#4-open) |
-| A Christmas reserve — built 2026-11-09, on the desktop only; must reach every node before 1 December 06:00 | [SPEC078](spec/SPEC078-a-christmas-reserve.md) | [§7. Open](spec/SPEC078-a-christmas-reserve.md#7-open) |
+| A profanity tolerance — built 2026-11-08 and carried by every deployed build since (FLEET001); not yet recorded as heard | [SPEC077](spec/SPEC077-a-profanity-tolerance.md) | [§4. Open](spec/SPEC077-a-profanity-tolerance.md#4-open) |
+| A Christmas reserve — built 2026-11-09; on the fleet before 1 December, as FLEET001 records | [SPEC078](spec/SPEC078-a-christmas-reserve.md) | [§7. Open](spec/SPEC078-a-christmas-reserve.md#7-open) |
 | A node's own occasion policy, beyond profanity (designed, not scheduled) | [GUIDE036](GUIDE036-node-occasion-policies.md) | [§2. The design](GUIDE036-node-occasion-policies.md#2-the-design-a-nodes-own-policy) |
 | Integrity -- every stored hash read again where the file lies, damage withheld and repaired (planned 2026-10-14; built but for the phone's scrub, the databases' weekly check -- waiting on a measurement on `lempi02w` -- and the changed-value tripwire) | [GUIDE038](GUIDE038-integrity-gap-closures.md) | [§7 Order and size](GUIDE038-integrity-gap-closures.md#7-order-and-size) |
 | Library work — the catalogue and its files changed by hand or by a repair tool, each job's backup, and what is left of it (begun 2026-11-08; the hub's retimed passage ends not yet synced) | [LOG014](LOG014-library-work.md) | [§2. Open](LOG014-library-work.md#2-open) |
-| Android requirements (draft) | [REQ007](spec/REQ007-android.md) | [§7. Open](spec/REQ007-android.md#7-open--to-be-settled-before-this-leaves-draft) |
+| Android requirements — implemented, out of draft 2026-12-10 | [REQ007](spec/REQ007-android.md) | [§7. Settled](spec/REQ007-android.md#7-settled-before-this-left-draft) |
 
 ## 2. Sendspin — a whole directory of "watch, don't build yet"
 

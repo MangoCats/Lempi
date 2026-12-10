@@ -1040,7 +1040,7 @@
       : null;
     showByline(s);
     setText($('plays'), Lempi.fmt.plays(s.plays, s.last_played));
-    Lempi.lyricsLink($('lyricslink'), s.passage_uid);
+    Lempi.lyricsLink($('lyricslink'), s.passage_uid, s.capabilities);
     Lempi.showArt($('art'), s.passage_uid);
     setText($('time'), `${clock(s.position_ms)} / ${clock(s.duration_ms)}`);
     $('fill').style.width =

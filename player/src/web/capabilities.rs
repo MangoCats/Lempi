@@ -39,6 +39,11 @@ pub struct Capabilities {
     /// music is shared and Lempi's files stay private `[REQ-AND-200]`. False
     /// here until the host says otherwise.
     pub writes_beside_audio: bool,
+    /// A person may save lyrics here `[SPEC-LYR-215]`. A host's choice, from
+    /// its configuration: a phone shows the words the household saved and
+    /// never edits them `[REQ-AND-203]`. False here until the host says
+    /// otherwise.
+    pub edits_lyrics: bool,
     /// This player sits beside Vipunen, which rips CDs `[SPEC-CDI-058]`: its
     /// Settings page offers *keep a lossless FLAC copy of CD rips*. A build
     /// fact -- `vipunen-support`, the desktop's build -- so never an appliance.
@@ -75,6 +80,7 @@ impl Capabilities {
             follow: cfg!(feature = "echo-client"),
             // Not measured here: the host's configuration says, after this.
             writes_beside_audio: false,
+            edits_lyrics: false,
             rips_cds: cfg!(feature = "vipunen-support"),
             // Measured in host.rs, beside writes_beside_audio [APP-PWR-010].
             power: false,
@@ -111,6 +117,7 @@ impl Capabilities {
             ("radios", self.radios),
             ("follow", self.follow),
             ("files beside the audio", self.writes_beside_audio),
+            ("lyrics editing", self.edits_lyrics),
             ("power watch", self.power),
         ];
         let on: Vec<&str> = all.iter().filter(|(_, v)| *v).map(|(n, _)| *n).collect();
@@ -133,7 +140,7 @@ mod tests {
         assert_eq!(
             caps.describe(" (no /usr/local/bin/lempi-btctl)"),
             "host controls: restart, power-off; not offered: wifi, bluetooth, led, radios, follow, \
-             files beside the audio, power watch (no /usr/local/bin/lempi-btctl)"
+             files beside the audio, lyrics editing, power watch (no /usr/local/bin/lempi-btctl)"
         );
         assert_eq!(
             Capabilities::default().describe(" (built without the appliance feature)"),
@@ -147,7 +154,7 @@ mod tests {
     fn every_capability_is_on_the_wire() {
         let v = serde_json::to_value(Capabilities::default()).unwrap();
         for k in ["restart", "power_off", "wifi", "bluetooth", "led", "radios", "follow",
-                  "writes_beside_audio", "rips_cds", "power"] {
+                  "writes_beside_audio", "edits_lyrics", "rips_cds", "power"] {
             assert_eq!(v[k], serde_json::json!(false), "{k}");
         }
     }

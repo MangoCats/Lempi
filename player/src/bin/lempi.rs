@@ -136,6 +136,7 @@ fn main() {
         // An appliance's library is its own to annotate `[REQ-VIS-220]`; a
         // phone's is not `[REQ-AND-200]`.
         writes_beside_audio: true,
+        edits_lyrics: true,
         backup: true,
         tag_scan: true,
         integrity_check: true,

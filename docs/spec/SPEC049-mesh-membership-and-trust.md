@@ -37,7 +37,8 @@ its name `[GDE-NDS-920]`.
 | :--- | :--- |
 | plays and rejections | **never**: each node's own `[REQ-PD-113]`, the phone's included |
 | preference edits and flags | yes, from every member, the phone included once enrolled |
-| likes, occasions, saved lyrics, settings, catalogue corrections | from an appliance, yes `[SPEC-NSH-050]`; **a phone neither sends nor receives them**. A phone's share is `SHARED` in `player/core/src/mesh_sync.rs`: preferences, occasion values and flags *(recorded 2026-12-10)* |
+| likes, occasions, settings, catalogue corrections | from an appliance, yes `[SPEC-NSH-050]`; **a phone neither sends nor receives them**. A phone's share is `SHARED` in `player/core/src/mesh_sync.rs`: preferences, occasion values and flags *(recorded 2026-12-10)* |
+| saved lyrics | to a phone, yes; from a phone, never: it does not edit them `[SPEC-LYR-215]` (`RECEIVED`, 2026-12-10) |
 | programmes | **no**: each node defines and edits its own `[SPEC-MTR-040]` |
 | catalogue | authored at the hub `[SPEC-STAR-085]`, or at a leaf Vipunen and sent to the hub `[SPEC-MTR-060]` |
 

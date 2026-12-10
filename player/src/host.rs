@@ -101,6 +101,11 @@ pub struct Config {
     /// private storage `[REQ-AND-200]`. False refuses the setting's route,
     /// hides it in the skin, and never runs the generation.
     pub writes_beside_audio: bool,
+    /// A person may save lyrics on this host `[SPEC-LYR-215]`. A phone may
+    /// not: it shows what the household saved, which the hub sends it
+    /// `[REQ-AND-203]`. False refuses the save route and hides the editor's
+    /// link in the skin.
+    pub edits_lyrics: bool,
     /// Snapshot the listener database now and hourly `[REQ-LIB-160]`.
     pub backup: bool,
     /// Read the files' own tags in the background, for browsing by album.
@@ -261,6 +266,7 @@ impl Player {
         // `[GDE-HST-360]`: which host controls the page will offer.
         let (mut capabilities, why_not) = crate::web::capabilities::Capabilities::detect();
         capabilities.writes_beside_audio = cfg.writes_beside_audio;
+        capabilities.edits_lyrics = cfg.edits_lyrics;
         capabilities.power = crate::power::available();
         tracing::info!("{}", capabilities.describe(&why_not));
         let power_off_allowed = capabilities.power_off;
@@ -1251,6 +1257,7 @@ mod tests {
             web_loopback_only: false,
             web_secret: None,
             writes_beside_audio: false,
+            edits_lyrics: false,
             backup: false,
             tag_scan: false,
             integrity_check: false,

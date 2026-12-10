@@ -59,6 +59,11 @@ pub(super) async fn save_lyrics(
     axum::Json(edit): axum::Json<LyricsEdit>,
 ) -> axum::response::Response {
     let passage_id = passage.number();
+    // A host that does not edit lyrics -- a phone [REQ-AND-203] -- refuses
+    // the save before the text is read, as the skin hides the link to it.
+    if !ui.capabilities.edits_lyrics {
+        return (StatusCode::FORBIDDEN, "lyrics are not edited on this player [SPEC-LYR-215]").into_response();
+    }
     if let Some(why) = crate::db::lyrics_refusal(&edit.text) {
         return (StatusCode::PAYLOAD_TOO_LARGE, why).into_response();
     }
