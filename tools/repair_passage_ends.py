@@ -69,6 +69,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import analyze_amplitude as amp   # noqa: E402
 import lempi_db                   # noqa: E402
+from tool_io import say  # noqa: E402
 
 SR = amp.SAMPLE_RATE
 WINDOW_MS = amp.RMS_WINDOW_MS
@@ -86,11 +87,6 @@ PASSAGES_PER_TRACK = 2      # a track is an album passage and a radio passage
 RADIO_SUFFIX = "+radio-end:quiet"
 ALBUM_SUFFIX = "+album-edge:decoded"
 SUFFIXES = re.compile(r"(?:\+radio-end:quiet|\+album-edge:decoded)+$")
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def to_db(linear: float) -> float:

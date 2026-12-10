@@ -36,7 +36,6 @@ PLAN.json, one entry per node:
   `prefix`* beside each backup. Nothing else there is ever touched.
 """
 import contextlib
-import hashlib
 import io
 import json
 import os
@@ -50,12 +49,10 @@ sys.path.insert(0, HERE)
 import star_merge  # noqa: E402  -- which listener tables are a node's own
 import star_patch  # noqa: E402
 import transfer_hold  # noqa: E402  -- a shared radio pauses for an upload [PI3-AIM-170]
+from tool_io import say  # noqa: E402
+from tool_io import sha256_file as sha256  # noqa: E402
 
 OWN = sorted(t for t, s in star_merge.TABLES.items() if s["rule"] in (star_merge.LOCAL, star_merge.HUB))
-
-
-def say(msg):
-    print(msg, flush=True)
 
 
 def ssh(host, cmd, quiet=False, timeout=None):
@@ -95,14 +92,6 @@ def must(host, cmd, what, quiet=False, timeout=None):
 
 class Failed(Exception):
     pass
-
-
-def sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def upload(host, local, remote):

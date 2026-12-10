@@ -44,11 +44,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import apply_changes as ac  # noqa: E402  -- resolve_passage, reused not reinvented
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
+from tool_io import say  # noqa: E402
 
 
 def accept_boundary(conn: sqlite3.Connection, passage_id: int, value: dict) -> None:

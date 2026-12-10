@@ -60,6 +60,7 @@ sys.path.insert(0, HERE)
 import lempi_db  # noqa: E402
 import passage_uid as pu  # noqa: E402
 import staged  # noqa: E402  -- utf8_output
+from tool_io import say  # noqa: E402
 
 COLUMNS = (("passage_uid", "TEXT"), ("birth_md5", "TEXT"), ("birth_kind", "TEXT"),
            ("birth_start_ms", "INTEGER"), ("birth_end_ms", "INTEGER"), ("birth_salt", "INTEGER"))
@@ -70,12 +71,11 @@ LEFT = "hub, the one left of its file and kind on both, its span moved"
 HERE_FILE = "born here (a file the hub lacks)"
 HERE_FOUND = "born here (the phone's own scan of a file the hub cut otherwise)"
 # listener_uid.rs's TABLES: each names a passage by `passage_id` until converted.
-LISTENER_TABLES = ("listener_play_history", "listener_rejections", "selection_decisions", "player_state",
-                   "player_queue", "id_reviews", "boundary_reviews", "artist_reviews")
-
-
-def say(*a):
-    print(*a, flush=True)
+# Not the listener half -- that is split_database.LISTENER_TABLES -- only the
+# tables in it that named a passage by number. `listener_uid.rs`'s test
+# `phone_uids_names_the_same_tables` holds this tuple to its TABLES.
+PASSAGE_ID_TABLES = ("listener_play_history", "listener_rejections", "selection_decisions", "player_state",
+                     "player_queue", "id_reviews", "boundary_reviews", "artist_reviews")
 
 
 def hub_index(hub):
@@ -166,7 +166,7 @@ def listener_report(path, with_uid):
     try:
         names = {r[0] for r in lis.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         lost_total = 0
-        for t in LISTENER_TABLES:
+        for t in PASSAGE_ID_TABLES:
             if t not in names:
                 continue
             if "passage_id" not in [r[1] for r in lis.execute(f"PRAGMA table_info({t})")]:

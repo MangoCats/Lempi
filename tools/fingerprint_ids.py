@@ -56,6 +56,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import secret  # noqa: E402
+from tool_io import say  # noqa: E402
 
 # fpcalc fingerprints the first 120 seconds and AcoustID's index is built from
 # that, so a longer fingerprint would be asking a different question.
@@ -115,13 +116,6 @@ VERDICTS = ("confirmed", "contradicted", "inconclusive", "unmatched", "unreadabl
 def sidecar_for(db: str) -> str:
     """Where the findings live until they are merged."""
     return os.path.splitext(db)[0] + ".idchecks.db"
-
-
-def say(text: str) -> None:
-    """Titles carry characters the Windows console cannot encode, and a run
-    that dies on its own progress line has thrown away two hours of work."""
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 # ---------------------------------------------------------------- fingerprints

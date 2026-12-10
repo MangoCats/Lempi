@@ -76,6 +76,7 @@ from fetch_releases import get as mb_get, CACHE_DDL  # noqa: E402
 import artist_sort  # noqa: E402  -- an artist's sort name [REQ-VIS-182]
 import ingest_cd  # noqa: E402  -- record_release(), the edition as a CD add records it
 import release_sources  # noqa: E402  -- which editions are settled [SPEC-FIN-040]
+from tool_io import say  # noqa: E402
 
 SOURCE = "review:folder_release_match"
 # `LEMPI_MUSICBRAINZ_URL` points both elsewhere -- a test's own server.
@@ -114,11 +115,6 @@ CREATE TABLE IF NOT EXISTS ingest_decisions (
     decision_id INTEGER PRIMARY KEY, audio_md5 TEXT, stage TEXT,
     outcome TEXT, confidence REAL, detail TEXT, decided_at INTEGER);
 """
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def ensure_schema(conn: sqlite3.Connection) -> None:

@@ -42,14 +42,11 @@ sys.path.insert(0, HERE)
 import lempi_db  # noqa: E402
 import row_drop  # noqa: E402  -- the backup, the record of what went, and putting it back
 import staged  # noqa: E402  -- utf8_output: a title is not always cp1252
+from tool_io import say  # noqa: E402
 
 COLS =["passage_id", "decision", "chosen_mbid", "decided_at", "chosen_release_mbid",
         "previous_mbid", "applied_at", "origin"]
 SAME = ("decision", "chosen_mbid", "chosen_release_mbid", "previous_mbid")
-
-
-def say(*a):
-    print(*a, flush=True)
 
 
 def present(conn) -> list[str]:

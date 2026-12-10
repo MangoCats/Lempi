@@ -39,6 +39,7 @@ import os
 import re
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
+from lempi_db import has_column  # noqa: E402
 
 # The payload's own version, independent of `schema_meta.schema_version` --
 # a database schema and a wire format are free to move separately, and
@@ -67,15 +68,6 @@ def has_table(conn: sqlite3.Connection, table: str) -> bool:
     that never imported any has no such table -- and no words to send."""
     return conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone() is not None
-
-
-def has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
-    """Same reasoning as `export_changes.py`'s own `has_column`: this tool opens
-    `mode=ro`, so it cannot `ALTER TABLE` a source database still short a
-    column `[SPEC-SUI-226]` added after it was created. It reads around the
-    gap instead of refusing to run against an older library.
-    """
-    return any(row[1] == column for row in conn.execute(f"PRAGMA table_info({table})"))
 
 
 def releases_for(conn: sqlite3.Connection, mbids, file_releases=None) -> list[dict]:

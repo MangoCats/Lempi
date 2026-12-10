@@ -57,13 +57,9 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
+from tool_io import say  # noqa: E402
 
 SOURCE_PREFIX = "synced"
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 # The bare, pre-`[SPEC-DF-104]`/`[SPEC-SUI-226]` shape of each review table

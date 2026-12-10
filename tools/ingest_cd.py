@@ -75,16 +75,12 @@ from byte_hash import ensure_sha256_column, sha256_file  # noqa: E402  -- [REQ-A
 import secret                 # noqa: E402
 import sidecars               # noqa: E402  -- the rip log, AccurateRip and CUE hashed [GDE-INT-175]
 import segment_dao           # noqa: E402  -- identify_recording() (AcoustID)
+from tool_io import say  # noqa: E402
 
 FFMPEG = shutil.which("ffmpeg")
 # `LEMPI_MUSICBRAINZ_URL` points the lookup elsewhere -- a test's own server,
 # answering one disc, so the page's whole path runs without the network.
 MB_DISCID_BASE = os.environ.get("LEMPI_MUSICBRAINZ_URL", "https://musicbrainz.org").rstrip("/") + "/ws/2/discid"
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 # ------------------------------------------------------------------- locate

@@ -47,9 +47,9 @@ from __future__ import annotations
 
 import argparse
 import sqlite3
-import sys
 
 import lempi_db
+from tool_io import say
 
 # `(table, column)` for every listener-side reference to `passages`.
 # Ordered as `sqlite_master` reports them, so a diff against the schema
@@ -59,11 +59,6 @@ ORPHAN_REFS = [
     ("selection_decisions", "passage_id"),
     ("player_state", "passage_id"),
 ]
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def clear(conn, dry_run: bool = False) -> dict[str, int]:

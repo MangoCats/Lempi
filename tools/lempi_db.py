@@ -305,6 +305,14 @@ def has_table(conn, name: str) -> bool:
     return name in tables(conn)
 
 
+def has_column(conn, table: str, column: str) -> bool:
+    """Whether `table` on this connection has `column`. Used to read around a
+    column a table gained later -- `origin` on the review tables
+    `[SPEC-DF-104]`, a hold on `passages` -- where a read-only connection
+    cannot add it. Five tools wrote this for themselves until 2026-12-10."""
+    return any(r[1] == column for r in conn.execute(f"PRAGMA table_info({table})"))
+
+
 def shadows(conn, peer_alias: str) -> set[str]:
     """Table names present in both halves and not meant to be.
 

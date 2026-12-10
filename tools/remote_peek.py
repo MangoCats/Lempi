@@ -52,16 +52,12 @@ import re
 import shlex
 import subprocess
 import sys
+from tool_io import say
 
 UID = re.compile(r"[0-9a-f]{32}")
 
 CONNECT_TIMEOUT = 5     # seconds given to ssh itself to establish a session
 TOTAL_TIMEOUT = 10.0    # backstop on the whole round trip, ssh included
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def literal(value) -> str:

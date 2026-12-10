@@ -30,22 +30,8 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
-
-
-def has_column(conn: sqlite3.Connection, table: str, column: str) -> bool:
-    """This tool opens `mode=ro` `[SPEC013 Stage 2]`'s own reasoning applied
-    here -- a read need not risk anything, so it cannot `ALTER TABLE` to add
-    a column a review table predating `origin` `[SPEC-DF-104]` lacks. It
-    reads around the gap instead: a `NULL` origin here means the same thing
-    it always has, "made on this machine", just from a table too old to have
-    a column that says so explicitly.
-    """
-    return any(row[1] == column for row in conn.execute(f"PRAGMA table_info({table})"))
+from tool_io import say  # noqa: E402
+from lempi_db import has_column  # noqa: E402
 
 
 def label_for_recording(conn: sqlite3.Connection, mbid: str) -> dict:

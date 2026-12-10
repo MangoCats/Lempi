@@ -40,6 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import staged  # noqa: E402  -- utf8_output
+from tool_io import say  # noqa: E402
 
 PATHS = os.path.join(ROOT, "fleet", "listener-paths.json")
 GROWING = ("listener_play_history", "listener_rejections", "selection_decisions")
@@ -117,10 +118,6 @@ if L:
                      "shown": shown}
 print(json.dumps(out))
 '''
-
-
-def say(*a):
-    print(*a, flush=True)
 
 
 def machines(only=None) -> dict:

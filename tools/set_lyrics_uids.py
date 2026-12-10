@@ -36,12 +36,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lempi_db  # noqa: E402
 import staged  # noqa: E402  -- utf8_output
+from tool_io import say  # noqa: E402
+from lempi_db import has_column  # noqa: E402
 
 COLS = ("audio_md5", "kind", "start_ms", "end_ms", "mbid", "text", "no_words", "updated_at", "origin")
-
-
-def say(*a):
-    print(*a, flush=True)
 
 
 def same_segment(a, b) -> bool:
@@ -50,10 +48,6 @@ def same_segment(a, b) -> bool:
     shared = min(a[1], b[1]) - max(a[0], b[0])
     longer = max(a[1] - a[0], b[1] - b[0])
     return shared > 0 and shared * 2 >= longer
-
-
-def has_column(conn, table, col) -> bool:
-    return any(r[1] == col for r in conn.execute(f"PRAGMA table_info({table})"))
 
 
 def aliases(conn) -> dict:

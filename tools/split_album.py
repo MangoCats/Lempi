@@ -29,11 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import suggest_release as sr  # noqa: E402  -- search_releases, fetch_release_detail
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(str(text).encode(enc, "replace").decode(enc), flush=True)
+from tool_io import say  # noqa: E402
 
 
 def the_file(conn, path: str) -> dict:

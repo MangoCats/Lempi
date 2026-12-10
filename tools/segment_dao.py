@@ -52,6 +52,7 @@ import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import passage_uid  # noqa: E402  -- the one place a passage is created [IMPL-UID-038]
 import audio_duration  # noqa: E402  -- a decoded length, not an estimate [REQ-LIB-145]
 import time
+from tool_io import say
 
 # `[AFS-SIL-020]` gives one threshold per source medium, and measurement says
 # that is not enough. These are MP3 rips: lossy encoding leaves noise where the
@@ -103,11 +104,6 @@ MAX_MERGES = 3
 # `[SPEC-SA-120]` -- how far either side of an expected boundary position the
 # RMS fallback searches for the true quiet spot.
 RMS_SEARCH_S = 5.0
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def silences(path: str, threshold_db: int, min_s: float) -> list[tuple[float, float]]:

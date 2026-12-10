@@ -28,6 +28,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import remote_peek as rp  # noqa: E402  -- run_remote_sql()/literal(), reused not reinvented
+from tool_io import say  # noqa: E402
 
 # One entry per identity-scoped table this diffs. `key` names the columns
 # that make a row the same thing on both sides `[SPEC-DF-030]`; `manual_field`
@@ -141,11 +142,6 @@ def _sql(table: str, has_column) -> str:
         return spec["sql"]
     t, column, expr = spec["optional"]
     return spec["sql"].format(col=expr if has_column(t, column) else "NULL")
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def _key_of(row: dict, key_cols) -> tuple:

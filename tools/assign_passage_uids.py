@@ -39,6 +39,7 @@ sys.path.insert(0, HERE)
 import lempi_db  # noqa: E402
 import passage_uid as pu  # noqa: E402
 import staged  # noqa: E402  -- utf8_output
+from tool_io import say  # noqa: E402
 
 COLUMNS = (("passage_uid", "TEXT"), ("birth_md5", "TEXT"), ("birth_kind", "TEXT"),
            ("birth_start_ms", "INTEGER"), ("birth_end_ms", "INTEGER"), ("birth_salt", "INTEGER"))
@@ -55,10 +56,6 @@ SCHEMA = [
     "WHEN OLD.passage_uid IS NOT NULL AND NEW.passage_uid IS NOT OLD.passage_uid "
     "BEGIN SELECT RAISE(ABORT, 'a passage_uid is never changed [IMPL-UID-036]'); END",
 ]
-
-
-def say(*a):
-    print(*a, flush=True)
 
 
 def plan(conn) -> list[tuple]:

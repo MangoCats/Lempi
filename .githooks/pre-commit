@@ -8,7 +8,9 @@
 #   (1b) an added line that looks like private fleet detail;
 #   (1c) an added Rust string holding a run of spaces where a line break was;
 #   (1d) an added line putting a local passage or file number where it leaves
-#        the machine, or where a passage's uid belongs.
+#        the machine, or where a passage's uid belongs;
+#   (1e) since 2026-12-10, two copies of one definition that disagree, checked
+#        only when one of them is staged.
 # One is slow and runs only when `player/` or `sql/` is staged:
 #   (2)  a Linux compile, and since 2026-10-17 an Android compile of the
 #        phone's crate beside it -- the same Windows-to-Linux gap as (1).
@@ -41,7 +43,7 @@
 # silent reason, which is why `--no-verify` (no trace) is the wrong tool:
 #   `LEMPI_SKIP_VERIFY=1` -- the slow Linux cross-compile only (section 2);
 #   `LEMPI_SKIP_LEAKS=1`  -- the fleet-leak scan only (section 1b).
-# The two are separate on purpose `[SecurityReview2 R5]`: skipping the slow
+# The two are separate on purpose `[SPEC-SEC-130]`: skipping the slow
 # compile must not also quietly skip the fast privacy scan. The executable-bit
 # and joined-string checks have none -- both are sub-second, and a run of
 # spaces that is meant is declared in the source itself (section 1c).
@@ -71,7 +73,7 @@ ROOT=$(git rev-parse --show-toplevel)
 # run on EVERY commit and are not skipped by `LEMPI_SKIP_VERIFY`. That
 # variable exists to commit past the slow Linux cross-compile (section 2), and
 # coupling the fast privacy scan to the slow-compile escape meant a leak could
-# slip out whenever someone skipped the compile `[SecurityReview2 R5]`. The
+# slip out whenever someone skipped the compile `[SPEC-SEC-130]`. The
 # leak scan has its own escape, said out loud: `LEMPI_SKIP_LEAKS=1`.
 
 # ---- 1. every staged script is executable: every commit -----------------
@@ -131,10 +133,10 @@ fi
 # ---- 1b. no new fleet leak in the lines this commit adds: every commit --
 #
 # Fast, like the exec-bit check, so it runs on every commit -- and, unlike the
-# slow gate below, is NOT skipped by `LEMPI_SKIP_VERIFY` `[SecurityReview2 R5]`.
+# slow gate below, is NOT skipped by `LEMPI_SKIP_VERIFY` `[SPEC-SEC-130]`.
 # It scans only the ADDED lines (`--staged`), so the private detail already in
 # the tree -- left as-is by decision, 2026-09-28 -- does not block work, while a
-# new leak is refused `[SecurityReview N1]`. Generic patterns always; the
+# new leak is refused `[SPEC-SEC-130]`. Generic patterns always; the
 # real-name denylist too when `fleet/private-tokens.txt` exists (not in CI).
 if [ "${LEMPI_SKIP_LEAKS:-0}" = "1" ]; then
     echo "pre-commit: fleet-leak scan SKIPPED by LEMPI_SKIP_LEAKS=1 -- this commit's"
@@ -191,6 +193,27 @@ write a passage through a helper that gives it its uid.
 EOF
     exit 1
 fi
+
+# ---- 1e. copies held in step: when a copy is staged ---------------------
+#
+# Some definitions have two homes on purpose, one per language. These are
+# tests that hold such a pair equal by parsing both, not by compiling, so each
+# takes well under a second. Each runs only when one of its files is staged.
+# Added 2026-12-10, when the review tables were found agreeing by maintenance
+# alone. Each also runs in CI with every other `tools/test_*.py`.
+copies() {
+    test=$1
+    shift
+    if [ -n "$(git diff --cached --name-only -- "$@" "$test")" ]; then
+        if ! fast "copies" "$ROOT/$test"; then
+            echo ""
+            echo "pre-commit: REFUSED -- $test found two copies that disagree; its lines above say where."
+            exit 1
+        fi
+    fi
+}
+copies tools/test_review_tables.py player/core/src/db/player_store.rs tools/apply_changes.py
+copies tools/test_fleet_roster.py fleet CLAUDE.md
 
 # ---- 2. the Linux gate: only when player/ or sql/ is staged -------------
 #

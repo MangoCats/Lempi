@@ -31,11 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 
 from apply_changes import resolve_passage
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
+from tool_io import say
 
 
 def ensure_flags_table(conn: sqlite3.Connection) -> None:

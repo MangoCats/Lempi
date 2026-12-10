@@ -40,6 +40,7 @@ sys.path.insert(0, HERE)
 import lempi_db         # noqa: E402
 import transfer_hold    # noqa: E402  -- a shared radio pauses for the fetch [PI3-AIM-170]
 import verify_library   # noqa: E402
+from tool_io import say  # noqa: E402
 
 # Where every node keeps its own checks: FLEET001's listener column, the same
 # on all of them.
@@ -48,11 +49,6 @@ MD5 = re.compile(r"^[0-9a-f]{32}$")
 SHA = re.compile(r"^[0-9a-f]{64}$")
 # Long enough for the largest file over Wi-Fi; a fetch past it is ended.
 FETCH_TIMEOUT = 1800
-
-
-def say(text):
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def at_root(p):

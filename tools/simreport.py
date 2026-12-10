@@ -33,6 +33,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 from lempi_db import sqlite_uri
+from lempi_db import has_column
 
 BUCKETS = [(0, 0), (1, 1), (2, 2), (3, 5), (6, 10), (11, 20), (21, 50), (51, None)]
 
@@ -69,11 +70,6 @@ def run_info(conn, run):
     r = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run,)).fetchone()
     conn.row_factory = None
     return r
-
-
-def has_column(conn, table, column):
-    """Whether a results file has a column added after its first runs."""
-    return any(r[1] == column for r in conn.execute(f"PRAGMA table_info({table})"))
 
 
 def nearest_of(r):

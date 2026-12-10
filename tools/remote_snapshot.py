@@ -36,6 +36,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import remote_peek  # noqa: E402  -- literal()/run_remote_sql(), not duplicated
 import apply_changes  # noqa: E402  -- ensure_review_tables(), the one true schema
+from tool_io import say  # noqa: E402
 
 SOURCE = "remote:snapshot"
 
@@ -55,11 +56,6 @@ CREATE TABLE artists (mbid TEXT PRIMARY KEY, name TEXT, source TEXT);
 CREATE TABLE recording_artists (mbid TEXT, artist_mbid TEXT, weight REAL, source TEXT);
 CREATE TABLE lowlevel_cache (audio_md5 TEXT, start_ms INTEGER, end_ms INTEGER);
 """
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def _passage_row_sql(anchor: dict, extra_cols: str) -> str:

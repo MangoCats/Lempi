@@ -42,6 +42,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
+from tool_io import say  # noqa: E402
 
 # The names a player takes for a folder's cover, case-insensitively: the same
 # lists as lempi_core::bundle::SIBLING_FRONT / SIBLING_BACK.
@@ -68,11 +69,6 @@ COVER_ART_DDL = """CREATE TABLE IF NOT EXISTS cover_art (
     source       TEXT NOT NULL,
     fetched_at   TEXT NOT NULL
 )"""
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(str(text).encode(enc, "replace").decode(enc), flush=True)
 
 
 def sibling(folder: str, names: list[str]) -> tuple[bytes, str] | None:

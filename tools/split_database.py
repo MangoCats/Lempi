@@ -33,6 +33,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+from tool_io import say
 
 
 def _ro(path) -> str:
@@ -106,11 +107,6 @@ LISTENER_TABLES = [
     "listener_derived_tunings",
 ]
 BOTH = ["schema_meta"]
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def table_exists(conn: sqlite3.Connection, table: str) -> bool:

@@ -37,13 +37,10 @@ sys.path.insert(0, HERE)
 import lempi_db  # noqa: E402
 import row_drop  # noqa: E402  -- the backup, the record of what went, and putting it back
 import staged  # noqa: E402  -- utf8_output: a title is not always cp1252
+from tool_io import say  # noqa: E402
 
 DANGLING = ("SELECT * FROM main.id_checks WHERE passage_id NOT IN (SELECT passage_id FROM main.passages) "
             "ORDER BY passage_id")
-
-
-def say(*a):
-    print(*a, flush=True)
 
 
 def open_lib(library, writable):

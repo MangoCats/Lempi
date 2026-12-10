@@ -1384,6 +1384,20 @@ mod tests {
     use super::*;
     use rusqlite::params;
 
+    /// A phone's share is part of an appliance's, and both are listener
+    /// tables. `MERGED` is held to `star_merge.py`'s `TABLES` by that tool's
+    /// test; this holds both lists to the listener half, which `pair.rs`
+    /// holds to `split_database.py`.
+    #[test]
+    fn the_shares_are_listener_tables_and_a_phones_is_within_an_appliances() {
+        for t in SHARED {
+            assert!(MERGED.contains(&t), "{t}: a phone shares it and an appliance does not");
+        }
+        for t in MERGED {
+            assert!(crate::db::LISTENER_TABLES.contains(&t), "{t} is shared but is not in the listener half");
+        }
+    }
+
     fn listener(path: &Path) {
         let c = Connection::open(path).unwrap();
         c.execute_batch(

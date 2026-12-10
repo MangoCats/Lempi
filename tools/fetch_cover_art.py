@@ -55,6 +55,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+from tool_io import say
 
 # The archive asks for one request a second and a User-Agent that identifies
 # the client. Both are conditions of use, not politeness.
@@ -88,11 +89,6 @@ CREATE TABLE IF NOT EXISTS cover_art (
 
 class Unavailable(Exception):
     """The archive failed to answer -- not the same as having nothing."""
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def get(url: str, want_json: bool = False) -> bytes | None:

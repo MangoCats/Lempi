@@ -33,6 +33,7 @@ import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import passage_uid  # noqa: E402  -- the one place a passage is created [IMPL-UID-038]
 import audio_duration  # noqa: E402
 from byte_hash import ensure_sha256_column, sha256_file  # noqa: E402
+from tool_io import say  # noqa: E402
 
 AUDIO = (".mp3", ".flac", ".ogg", ".m4a", ".wav", ".opus")
 
@@ -61,11 +62,6 @@ LOCAL_PREFIX = "local:audio:"
 LOCAL_SOURCE = "local:ingest"
 
 
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
-
-
 def hash_audio_binary() -> str:
     """Where Lempi's `hash_audio` is: `$LEMPI_HASH_AUDIO`, else this checkout's
     release build, else `PATH`.
@@ -91,7 +87,7 @@ def hash_audio_binary() -> str:
 
 def audio_md5(path: str) -> str | None:
     """The file's identity hash: the MD5 of its encoded packets, as Lempi's
-    player reads them `[SPEC-RLK-150]`.
+    player reads them `[SPEC-RLK-150]`, `[SPEC-RLK-152]`.
 
     Asked of `hash_audio` rather than computed here: one implementation, not
     two `[GDE-FBD-040]`. Until 2026-09-26 this ran ffmpeg, whose reading

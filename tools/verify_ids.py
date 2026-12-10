@@ -28,12 +28,10 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
-
 # Titles carry accents and dashes the Windows console cannot encode, and a
-# report that dies on the fourth line of its own findings is not a report.
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc))
+# report that dies on the fourth line of its own findings is not a report:
+# `say` encodes for the console.
+from tool_io import say  # noqa: E402
 
 
 def jaro_winkler(a: str, b: str) -> float:

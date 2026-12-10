@@ -72,6 +72,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import remote_peek as rp  # noqa: E402  -- run_remote_sql(), literal(): reused, not reinvented
 import remote_apply  # noqa: E402  -- the sudo-free-where-possible stop/patch/start [C4]
+from tool_io import say  # noqa: E402
 
 MANIFEST_SQL = (
     "SELECT subject_kind, subject_id, rotation, recovery, restraint, updated_at "
@@ -80,11 +81,6 @@ MANIFEST_SQL = (
 
 PATCH_TMP = "/tmp/lempi-preference-sync-patch.sql"
 REMOTE_TABLE = "lempi_prefs_remote"
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 Row = tuple  # (rotation, recovery, restraint, updated_at)
@@ -514,7 +510,7 @@ def apply_remote(remote: str, sql_text: str) -> bool:
         if r.returncode != 0:
             return False
         # The player is stopped around the write only where a service holds the
-        # file, and never with sudo on a node that has none `[SecurityReview C4]`.
+        # file, and never with sudo on a node that has none `[SPEC-SEC-120]`.
         r = subprocess.run(
             ["ssh", host, remote_apply.apply_patch_cmd(path, PATCH_TMP)],
             timeout=60)

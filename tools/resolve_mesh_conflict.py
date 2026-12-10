@@ -36,13 +36,9 @@ import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import mesh_diff as md  # noqa: E402  -- TABLES, fetch_local/fetch_remote
 import remote_peek as rp  # noqa: E402  -- run_remote_sql()/literal()
 import remote_apply  # noqa: E402  -- the sudo-free-where-possible stop/patch/start [C4]
+from tool_io import say  # noqa: E402
 
 PATCH_TMP = "/tmp/lempi-mesh-resolve.sql"
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def copy_columns(table: str) -> list:
@@ -123,7 +119,7 @@ def apply_remote(remote: str, table: str, key: tuple, chosen: dict) -> bool:
         if r.returncode != 0:
             return False
         # The player is stopped around the write only where a service holds the
-        # file, and never with sudo on a node that has none `[SecurityReview C4]`.
+        # file, and never with sudo on a node that has none `[SPEC-SEC-120]`.
         r = subprocess.run(
             ["ssh", host, remote_apply.apply_patch_cmd(path, PATCH_TMP)],
             timeout=60)

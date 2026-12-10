@@ -228,6 +228,31 @@ fn rebuild(conn: &QualifyingConn, table: &'static str) -> Result<Converted, DbEr
 mod tests {
     use super::*;
 
+    /// `tools/phone_uids.py` reports, for a phone, what this conversion will
+    /// make of each table `[IMPL-UID-062]`, and keeps its own tuple of them.
+    /// The two must name the same tables, or the report counts a table the
+    /// conversion leaves or misses one it converts.
+    #[test]
+    fn phone_uids_names_the_same_tables() {
+        let src = include_str!("../../../../tools/phone_uids.py");
+        let start = src.find("\nPASSAGE_ID_TABLES = (").expect("PASSAGE_ID_TABLES not found in phone_uids.py");
+        let body = &src[start..];
+        let body = &body[body.find('(').unwrap() + 1..body.find(')').unwrap()];
+        let mut theirs: Vec<&str> = body.split('"').skip(1).step_by(2).collect();
+        let mut ours: Vec<&str> = TABLES.iter().map(|(t, _)| *t).collect();
+        theirs.sort_unstable();
+        ours.sort_unstable();
+        assert_eq!(ours, theirs, "listener_uid.rs's TABLES and phone_uids.py's PASSAGE_ID_TABLES differ");
+    }
+
+    /// Every table converted here is in the listener half.
+    #[test]
+    fn every_converted_table_is_a_listener_table() {
+        for (t, _) in TABLES {
+            assert!(super::super::LISTENER_TABLES.contains(&t), "{t} is not in the listener half");
+        }
+    }
+
     fn tmpdir(name: &str) -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("lempi-listener-uid-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);

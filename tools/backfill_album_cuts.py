@@ -36,6 +36,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import passage_uid  # noqa: E402  -- the one place a passage is created [IMPL-UID-038]
+from tool_io import say  # noqa: E402
 
 # Fade gets the schema's own default (20ms/exponential) by omission, the
 # same de-click ramp every passage gets regardless of kind `[SPEC-SUI-226]`
@@ -43,11 +44,6 @@ import passage_uid  # noqa: E402  -- the one place a passage is created [IMPL-UI
 # deserves the click guard, even though it is never itself trimmed. The row
 # is made by `passage_uid.insert_passage`, which leaves out the fade columns
 # for the same reason.
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def missing_album_twins(conn: sqlite3.Connection) -> list[sqlite3.Row]:

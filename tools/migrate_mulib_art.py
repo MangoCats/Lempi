@@ -46,6 +46,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import time
+from tool_io import say
 
 SRC = "inherited:mulib"
 
@@ -61,11 +62,6 @@ CREATE TABLE IF NOT EXISTS cover_art (
     source       TEXT NOT NULL,
     fetched_at   TEXT NOT NULL);
 """
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def main() -> int:

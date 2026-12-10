@@ -50,16 +50,12 @@ from cryptography.x509.oid import NameOID
 # literal here -- `tools/cli/tests.rs` refuses a re-written default.
 from lempi_control import LEMPI_DEFAULT_PORT
 import lempi_db
+from tool_io import say
 
 ROLES = ("hub", "leaf-vipunen", "player", "phone")
 MEMBER_PORT = 5732
 # An enrolment not finished within this is dropped: the person has walked away.
 ENROL_TTL_S = 15 * 60
-
-
-def say(text) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(str(text).encode(enc, "replace").decode(enc), flush=True)
 
 
 def now() -> str:

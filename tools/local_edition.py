@@ -50,6 +50,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import release_sources  # noqa: E402  -- folder:local is settled [SPEC-FIN-040]
 from finish_folder import LOCAL_RELEASE, MBID, same_folder  # noqa: E402  -- one folder rule, one id shape
+from tool_io import say  # noqa: E402
 
 LOCAL_ARTIST = "local:artist:"
 SOURCE = "local:edition"
@@ -83,11 +84,6 @@ CREATE TABLE IF NOT EXISTS ingest_decisions (decision_id INTEGER PRIMARY KEY, au
 ADDED = (("releases", "artist_credit", "TEXT"), ("releases", "track_count", "INTEGER"),
          ("releases", "primary_type", "TEXT"), ("release_recordings", "chosen", "INTEGER DEFAULT 0"),
          ("release_recordings", "track_length_ms", "INTEGER"), ("release_recordings", "disc", "INTEGER"))
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(str(text).encode(enc, "replace").decode(enc), flush=True)
 
 
 def _hex(text: str) -> str:

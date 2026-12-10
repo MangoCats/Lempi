@@ -53,16 +53,13 @@ sys.path.insert(0, HERE)
 # guard test refused.
 from lempi_control import LEMPI_DEFAULT_PORT as PORT  # noqa: E402
 import transfer_hold  # noqa: E402  -- a shared radio frees itself for the copy [PI3-AIM-170]
+from tool_io import say  # noqa: E402
 
 # A hold's own life, renewed for as long as the copy runs [PI3-AIM-177]. It
 # bounds only how long the music stays paused if this process dies mid-copy;
 # it used to be sized from the copy at an assumed slowest rate, and an export
 # to lempi02w on 2026-10-26 ran past the player's one-hour cap anyway.
 HOLD_SECS = 600
-
-
-def say(msg: str) -> None:
-    print(msg, flush=True)
 
 
 class Failed(Exception):

@@ -26,13 +26,9 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 from byte_hash import ensure_sha256_column, sha256_file  # noqa: E402
+from tool_io import say  # noqa: E402
 
 BATCH = 50
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def main(argv: list[str]) -> int:

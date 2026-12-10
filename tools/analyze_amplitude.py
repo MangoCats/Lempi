@@ -63,6 +63,7 @@ import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import time
 
 import numpy as np
+from tool_io import say
 
 FFMPEG = shutil.which("ffmpeg")
 
@@ -98,11 +99,6 @@ def db_to_linear(db_below_full_scale: float) -> float:
 
 THRESHOLD_LEAD_IN = db_to_linear(LEAD_IN_THRESHOLD_DB)
 THRESHOLD_LEAD_OUT = db_to_linear(LEAD_OUT_THRESHOLD_DB)
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 # --------------------------------------------------------------- the math ---

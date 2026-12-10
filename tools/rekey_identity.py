@@ -41,6 +41,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 from ingest_folder import hash_audio_binary, md5_generator  # noqa: E402
+from tool_io import say  # noqa: E402
 
 ALIASES = """CREATE TABLE IF NOT EXISTS audio_md5_aliases (
     old_md5    TEXT PRIMARY KEY,
@@ -48,11 +49,6 @@ ALIASES = """CREATE TABLE IF NOT EXISTS audio_md5_aliases (
     generator  TEXT NOT NULL,
     rekeyed_at TEXT NOT NULL
 )"""
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(str(text).encode(enc, "replace").decode(enc), flush=True)
 
 
 def keyed_tables(conn) -> list[tuple[str, str]]:

@@ -63,16 +63,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import remote_peek  # noqa: E402 -- literal()/run_remote_sql(), not duplicated
+from tool_io import say  # noqa: E402
 
 BATCH = 200  # audio_md5 values per local lookup -- generous, and the common
              # case (a real gap, by construction rare) fits in one.
 WRITE_KEYWORDS = ("INSERT", "UPDATE", "DELETE", "CREATE", "ALTER", "REPLACE")
 TAG_FIELDS = ("title", "artist", "album", "track_no", "disc_no")
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def sync_remote_from_sidecar(db_path: str) -> str | None:

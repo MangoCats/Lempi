@@ -52,17 +52,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lempi_db         # noqa: E402
 import star_patch       # noqa: E402
+from tool_io import say  # noqa: E402
 
 WAL = "wal"
 
 
 class Refused(Exception):
     """It could not run: exit 2, never the 1 that means *not WAL*."""
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def read_only(path: str, timeout: float) -> sqlite3.Connection:

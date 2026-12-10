@@ -86,15 +86,12 @@ import bundle_ledger  # noqa: E402  -- what a bundle send touched on a node [SPE
 import retired  # noqa: E402  -- what the hub retired, and what each node did with it [SPEC-RTF-020]
 import catalogue_integrity as ci  # noqa: E402  -- links to nothing [SPEC070]
 import transfer_hold  # noqa: E402  -- a shared radio pauses for a transfer [PI3-AIM-170]
+from tool_io import say  # noqa: E402
+from tool_io import sha256_file as sha256  # noqa: E402
 
 
 SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=5",
        "-o", "ServerAliveCountMax=6"]
-
-
-def say(msg):
-    enc = sys.stdout.encoding or "utf-8"
-    print(str(msg).encode(enc, "replace").decode(enc), flush=True)
 
 
 def at_root(p):
@@ -107,14 +104,6 @@ def now():
 
 def stamp(t=None):
     return (t or now()).strftime("%Y%m%dT%H%MZ")
-
-
-def sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def seal(path):

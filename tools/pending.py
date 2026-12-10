@@ -43,6 +43,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lempi_db  # noqa: E402
 import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace [SPEC-MBP-010]
+from tool_io import say  # noqa: E402
 
 AGENT = "Lempi/0.1 (+https://github.com/MangoCats/Lempi)"
 MB = "https://musicbrainz.org/ws/2/recording"
@@ -52,11 +53,6 @@ BLOCK = 4096
 DAMAGED_SHARE = 0.05
 NEAR_MS = 3000
 DONE = ("inducted", "rejected", "repaired")
-
-
-def say(text) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(str(text).encode(enc, "replace").decode(enc), flush=True)
 
 
 def now() -> str:

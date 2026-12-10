@@ -31,6 +31,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 from pathlib import Path
+from tool_io import say
 
 COLUMNS = [
     ("fade_in_ms", "INTEGER NOT NULL DEFAULT 20"),
@@ -38,11 +39,6 @@ COLUMNS = [
     ("fade_in_curve", "TEXT NOT NULL DEFAULT 'exponential'"),
     ("fade_out_curve", "TEXT NOT NULL DEFAULT 'exponential'"),
 ]
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def main() -> int:

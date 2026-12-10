@@ -32,6 +32,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import remote_peek as rp  # noqa: E402  -- run_remote_sql(), reused not reinvented
+from tool_io import say  # noqa: E402
 
 # One query for everything `export_flags.py` needed a full copy and a JOIN
 # per passage-kind row to compute. `CAST(f.subject_id AS INTEGER)` is safe
@@ -54,11 +55,6 @@ FLAGS_SQL = (
 # assumed so and simply failed on an old one would be exactly the silent
 # gap `[REQ-LIB-165]` was written against.
 FLAGS_SQL_NO_ORIGIN = FLAGS_SQL.replace("f.origin AS origin", "NULL AS origin")
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
 
 
 def attached(sql: str, listener: str | None) -> str:

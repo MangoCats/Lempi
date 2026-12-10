@@ -56,11 +56,7 @@ BAD = ("damaged", "missing", "unreadable")
 AUDIO = (".mp3", ".flac", ".wav", ".aif", ".aiff", ".m4a", ".ogg", ".opus", ".wma", ".ape", ".wv")
 INBOX = "_Rips"
 from ingest_folder import RETIRED  # noqa: E402  -- one name for it [SPEC-RTF-040]
-
-
-def say(text: str) -> None:
-    enc = sys.stdout.encoding or "utf-8"
-    print(text.encode(enc, "replace").decode(enc), flush=True)
+from tool_io import say  # noqa: E402
 
 
 def verify_dir(library: str) -> str:
