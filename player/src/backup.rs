@@ -27,9 +27,7 @@ use rusqlite::Connection;
 
 use crate::db::DbError;
 
-/// Everything a listener created, and nothing a machine can recreate. That
-/// includes `selection_decisions`: the Director wrote it rather than the
-/// listener, but `[REQ-PD-113]` makes it part of what a node's backups keep.
+/// Everything a listener created, and nothing a machine can recreate.
 /// [`NOT_BACKED_UP`] lists the rest of the listener half, with reasons.
 ///
 /// `player_state` is included though it is only the resume point: it is one row
@@ -50,17 +48,6 @@ pub const LISTENER_TABLES: &[&str] = &[
     // What the programme those time slots make is called, and where it came
     // from [SPEC-PGM-200]: nothing recreates a name a person gave it.
     "listener_programme",
-    // After `listener_programs`: a decision names the slot it was chosen for,
-    // and a restore deletes and refills in this order.
-    //
-    // Why each pick was made `[REQ-VIS-100]`, and with the plays the basis of
-    // this node's own selections `[REQ-PD-113]`, which says a node's backups
-    // preserve it. Not created by the listener, but nothing recreates it: the
-    // weights it records were the Director's state at the moment of the pick.
-    // Keyed by `passage_uid`, so a renumbered catalogue does not misattribute
-    // it. The largest table here, by far: 10.6 MB of 6,002 rows on the hub on
-    // 2026-12-10, against a 4.9 MB snapshot of everything else. Added that day.
-    "selection_decisions",
     "listener_occasions",
     "listener_occasion_points",
     // A listener's own marker on a song or passage `[REQ-VIS-265]`, keyed by
@@ -88,16 +75,22 @@ pub const LISTENER_TABLES: &[&str] = &[
 /// test holds the three in step. So a table added to the listener half fails
 /// that test until someone decides which list it goes on.
 ///
-/// "Undecided" means the table was left out before 2026-12-10 with no recorded
-/// reason. It is written down here so the gap is visible, not settled.
+/// Every entry is decided: the maintainer, 2026-12-10, for the five that were
+/// left out earlier with no recorded reason and for `selection_decisions`.
 pub const NOT_BACKED_UP: &[(&str, &str)] = &[
+    // For a few hours on 2026-12-10 this was backed up, on a reading of
+    // `[REQ-PD-113]` that the maintainer then ruled wrong: it is the
+    // Director's working record of why each pick was made `[REQ-VIS-100]`,
+    // for this node only. It was the largest thing a backup would have
+    // held: 10.6 MB of 6,002 rows on the hub, against 4.9 MB of all else.
+    ("selection_decisions", "decided: this node's own record of its picks, never shared, never backed up [SPEC-SC-100]"),
     ("listener_derived_tunings", "derived: each node recomputes it from what it holds [SPEC-SSD-030]"),
     ("file_checks", "this machine's disk, re-made by reading the files again [GDE-INT-130]"),
-    ("listener_programme_pending", "undecided: a hub's programme not yet answered [SPEC-PGM-200]"),
-    ("player_settings", "undecided: this node's own settings, one row each [SPEC-SC-099]"),
-    ("id_reviews", "undecided: merged by star sync, so the hub's dated snapshots hold it [SPEC-STAR-075]"),
-    ("boundary_reviews", "undecided: merged by star sync, so the hub's dated snapshots hold it [SPEC-STAR-075]"),
-    ("artist_reviews", "undecided: merged by star sync, so the hub's dated snapshots hold it [SPEC-STAR-075]"),
+    ("listener_programme_pending", "decided: a hub's programme not yet answered; the hub still holds it [SPEC-PGM-200]"),
+    ("player_settings", "decided: this node's own settings, one row each, set again by hand [SPEC-SC-099]"),
+    ("id_reviews", "decided: merged by star sync, so the hub and its dated snapshots hold it [SPEC-STAR-075]"),
+    ("boundary_reviews", "decided: merged by star sync, so the hub and its dated snapshots hold it [SPEC-STAR-075]"),
+    ("artist_reviews", "decided: merged by star sync, so the hub and its dated snapshots hold it [SPEC-STAR-075]"),
 ];
 
 /// How far back each tier reaches `[REQ-LIB-160]`.
@@ -108,10 +101,8 @@ pub const NOT_BACKED_UP: &[(&str, &str)] = &[
 /// preference quietly corrupted two years ago needs a copy from before it.
 ///
 /// At 2.4 MB apiece the whole ladder is a few hundred megabytes after a
-/// decade, which is less than the library it protects. *That figure predates
-/// `selection_decisions` joining [`LISTENER_TABLES`] on 2026-12-10. That table
-/// was then 10.6 MB on the hub and nothing prunes it, so a hub snapshot is now
-/// around 16 MB and grows with every pick.*
+/// decade, which is less than the library it protects. A hub snapshot was
+/// 4.9 MB on 2026-12-10.
 pub const KEEP_DAYS: usize = 7;
 pub const KEEP_MONTHS: usize = 12;
 
@@ -792,8 +783,9 @@ mod tests {
     /// Each listener-half table is either backed up or listed with its reason
     /// for not being, never both and never neither. The listener half is
     /// `split_database.py`'s list, held to `crate::db::LISTENER_TABLES` by
-    /// `pair.rs`'s own test. `selection_decisions` and `listener_flags` were
-    /// left out of backups, unnoticed, until 2026-12-10 `[REQ-PD-113]`.
+    /// `pair.rs`'s own test. `listener_flags` was left out of backups,
+    /// unnoticed, until 2026-12-10; `selection_decisions` is left out by
+    /// decision, the same day.
     #[test]
     fn every_listener_table_is_backed_up_or_says_why_not() {
         let mut half: Vec<&str> = crate::db::LISTENER_TABLES.to_vec();
@@ -805,8 +797,10 @@ mod tests {
         deduped.dedup();
         assert_eq!(ours, deduped, "a table is both backed up and listed as not");
         assert_eq!(ours, half, "LISTENER_TABLES + NOT_BACKED_UP must be the listener half exactly");
-        for t in ["selection_decisions", "listener_flags"] {
-            assert!(LISTENER_TABLES.contains(&t), "{t} is preserved by a node's backups [REQ-PD-113]");
+        assert!(LISTENER_TABLES.contains(&"listener_flags"), "a listener's own marker is backed up [REQ-VIS-265]");
+        assert!(!LISTENER_TABLES.contains(&"selection_decisions"), "this node's record of its picks is not");
+        for (t, why) in NOT_BACKED_UP {
+            assert!(!why.starts_with("undecided"), "{t}: every exclusion is decided as of 2026-12-10");
         }
     }
 
@@ -951,12 +945,12 @@ mod tests {
         std::fs::remove_dir_all(&tmp).ok();
     }
 
-    /// `selection_decisions` and `listener_flags` come back from a snapshot
-    /// `[REQ-PD-113]`, with schema.sql's own shapes. `foreign_keys` is on here,
-    /// as it is by default in the bundled SQLite. So a decision naming a slot
-    /// restores only because `listener_programs` is put back before it.
+    /// `listener_flags` comes back from a snapshot; `selection_decisions` is
+    /// neither taken nor put back. A restore leaves the node's own record of
+    /// its picks as it is (decided 2026-12-10). schema.sql's own shapes, with
+    /// `foreign_keys` on, as the bundled SQLite has it.
     #[test]
-    fn decisions_and_flags_survive_a_snapshot_and_restore() {
+    fn flags_come_back_and_decisions_are_left_alone() {
         let tmp = scratch("rs-dec");
         let listener = tmp.join("listener.db");
         let library = tmp.join("library.db");
@@ -985,12 +979,18 @@ mod tests {
         )
         .unwrap();
 
-        let done = restore(&snap, &listener, &library, true).expect("restore");
-        assert_eq!(done.tables, 3);
-        let dec: (String, i64) = l
-            .query_row("SELECT passage_uid, program_id FROM selection_decisions", [], |r| Ok((r.get(0)?, r.get(1)?)))
+        let held: i64 = Connection::open(&snap).unwrap()
+            .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name='selection_decisions'", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(dec, ("uid-a".to_string(), 5), "the decision and the slot it was chosen for");
+        assert_eq!(held, 0, "the snapshot does not take the decisions");
+        l.execute_batch("INSERT INTO selection_decisions VALUES (2, 200, 'uid-b', NULL, x'7b7d');").unwrap();
+
+        let done = restore(&snap, &listener, &library, true).expect("restore");
+        assert_eq!(done.tables, 2, "listener_programs and listener_flags");
+        let dec: Vec<String> = l
+            .prepare("SELECT passage_uid FROM selection_decisions").unwrap()
+            .query_map([], |r| r.get(0)).unwrap().filter_map(Result::ok).collect();
+        assert_eq!(dec, ["uid-b"], "the node's decisions since are left as they are");
         let flags: i64 = l.query_row("SELECT COUNT(*) FROM listener_flags", [], |r| r.get(0)).unwrap();
         assert_eq!(flags, 1);
         drop(l);

@@ -172,7 +172,11 @@ TABLES = {
     "player_queue": dict(rule=HUB),
     "player_settings": dict(rule=HUB),
     "player_state": dict(rule=HUB),
-    "selection_decisions": dict(rule=HUB),
+    # Each node's own record of why it chose what it chose [REQ-VIS-100]:
+    # never merged, shared or backed up (the maintainer, 2026-12-10). LOCAL,
+    # not HUB: it is no more the hub's than a node's plays are. Both rules
+    # keep each copy's own rows, so the label changes no output.
+    "selection_decisions": dict(rule=LOCAL),
     "schema_meta": dict(rule=HUB),
 }
 

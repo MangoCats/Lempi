@@ -201,7 +201,7 @@ A lead longer than the fade is legal and leaves silence between the two; the UI 
 
 Only the second is copied, and that choice is what makes the scheme work: **2.4 MB against a 553 MB library, 0.4%**. A backup small enough to take hourly is a backup that gets taken.
 
-Which tables count as the listening is set by `LISTENER_TABLES` in `player/src/backup.rs`. Every other table in the listener half is in its `NOT_BACKED_UP`, each with a reason, and a test holds the two lists against the half. `selection_decisions` and `listener_flags` were added on 2026-12-10, since `[REQ-PD-113]` says a node's backups keep them. On the hub `selection_decisions` alone was 10.6 MB that day, against a 4.9 MB snapshot of everything else. Nothing prunes it, so a hub snapshot is now about 16 MB and grows.
+Which tables count as the listening is set by `LISTENER_TABLES` in `player/src/backup.rs`. Every other table in the listener half is in its `NOT_BACKED_UP`, each with a reason, and a test holds the two lists against the half. `listener_flags` was added on 2026-12-10; it had been left out unnoticed. Every exclusion is decided (the maintainer, 2026-12-10). Among them is `selection_decisions`, each node's own record of why it chose each pick: never shared and never backed up. It was briefly added that day, on a reading of `[REQ-PD-113]` the maintainer ruled wrong; on the hub it was 10.6 MB, against a 4.9 MB snapshot of everything else.
 
 > **A copy, not a dump.** The output is a real SQLite file — openable, queryable, restorable by attaching it. A schema-and-INSERTs text dump needs a working player to be useful, and the moment a backup matters is the moment there isn't one.
 >

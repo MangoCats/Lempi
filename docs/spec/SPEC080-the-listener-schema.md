@@ -78,7 +78,7 @@ Three more operational tables live in `listener.db` beside `player_state`, creat
 
 ## 4. Visibility
 
-**`[SPEC-SC-100]`** `ingest_decisions` records what each Vipunen stage decided, at what confidence, and what it rejected — a durable record, not a log line `[SPEC-SA-085]`. `selection_decisions` records the Program Director's weight decomposition per choice, naming the passage chosen by its uid, which is what the "Why this passage?" panel reads `[GDE-CHT-030]`.
+**`[SPEC-SC-100]`** `ingest_decisions` records what each Vipunen stage decided, at what confidence, and what it rejected — a durable record, not a log line `[SPEC-SA-085]`. `selection_decisions` records the Program Director's weight decomposition per choice, naming the passage chosen by its uid, which is what the "Why this passage?" panel reads `[GDE-CHT-030]`. It is **this node's own, for local use only**: never merged or sent by star sync, and never in a listener backup (the maintainer, 2026-12-10; `NOT_BACKED_UP` in `player/src/backup.rs`). Nothing yet bounds its size, about 1.8 KB a pick.
 
 Both are append-only, intended to be bounded by retention (policy still open, [SPEC008](SPEC008-database-schema.md) `[SPEC-SC-120]` — no pruning exists yet, so both currently grow unbounded), and are **Lempi-local**: they describe process, not music, so they never travel `[SPEC-DF-050]`.
 
