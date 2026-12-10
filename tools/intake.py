@@ -73,8 +73,18 @@ NEAR_MS = 3000
 SHA = re.compile(r"^[0-9a-f]{64}$")
 
 
+# Set once the intake serves: each line it writes from then on begins with
+# when, local time with its offset [SPEC-WLM-085]. The log had no times until
+# 2026-12-10, when a night with no bundle sent from 22:56 to 07:12 could not
+# be put down to the hub or to the tablet. A `--from-folder` report, read by
+# the person who ran it, stays as it was.
+_stamped = False
+
+
 def say(msg: str) -> None:
     enc = sys.stdout.encoding or "utf-8"
+    if _stamped:
+        msg = f"{dt.datetime.now().astimezone().isoformat(timespec='seconds')} {msg}"
     print(str(msg).encode(enc, "replace").decode(enc), flush=True)
 
 
@@ -708,6 +718,8 @@ def main(argv: list[str]) -> int:
             say(f"  MISSING     {name}: offered, but not in the folder")
         say(f"intake: {len(out['kept'])} kept in {pending}")
         return 1 if out["damaged"] or out["missing"] else 0
+    global _stamped
+    _stamped = True
     # Say what this is and where it listens [GDE-DEP-060]: a network-facing
     # listener should never be a surprise.
     say(f"intake: library {os.path.abspath(args.db)} (read-only)")
