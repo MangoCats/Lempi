@@ -98,14 +98,14 @@ Beside each backup, `pre-star-2026-09-26-tools/` holds the tool and the two patc
 
 | node | output | MPD |
 | :--- | :--- | :--- |
-| `lempi02w` | PipeWire → a Bluetooth speaker | guest backend, idle until switched to |
-| `bose` | ALSA → the HiFiBerry DAC, directly — the one difference kept for what it gives | guest backend |
-| `lp3-wifi` | PipeWire → the jack, or the paired soundcore Boom 2 | none, by decision |
-| `smartboardpc` | PulseAudio's default device | not installed |
-| `teacherslounge` | by hand | not installed |
-| `lrhtpc` | PulseAudio's default sink, HDMI, shared with Kodi `[LRH-AUD-010]` | not installed |
+| `lempi02w` | PipeWire → a Bluetooth speaker | not in the player's build; its unit still passes `--mpd` (`LempiPi/setup-appliance.sh`), which that build ignores |
+| `bose` | ALSA → the HiFiBerry DAC, directly — the one difference kept for what it gives | not in the player's build; the `mpd` daemon is installed and running, and the unit's `--mpd 127.0.0.1:6600` is ignored |
+| `lp3-wifi` | PipeWire → the jack, or the paired soundcore Boom 2 | none, by decision; not in the player's build |
+| `smartboardpc` | PulseAudio's default device | not installed; not in the player's build |
+| `teacherslounge` | by hand | not installed; not in the player's build |
+| `lrhtpc` | PulseAudio's default sink, HDMI, shared with Kodi `[LRH-AUD-010]` | not installed; not in the player's build |
 
-MPD stays on lempi02w and bose for now, by the maintainer's decision of 2026-10-02; if the difference from lp3-wifi causes friction, the answer is to add it there rather than remove it.
+**`[FLT-RUN-025]` No node's player is built with the `mpd` feature — checked 2026-12-10.** So the MPD guest backend that the maintainer's decision of 2026-10-02 kept on lempi02w and bose is compiled out there: a build without the feature reads `--mpd` and does nothing with it, silently. The prototype's own binaries are on hiatus `[IMPL-MPD-080]`. How it was checked: `src/mpd.rs` alone holds the literal `not an MPD greeting`, compiled only with the feature, so `grep -c -a 'not an MPD greeting'` on a binary answers the question. Calibrated on the desktop: 1 in an `mpd_session` build, 0 in three builds without the feature. Read on the node: `bose` (`7f6869e`, both layers and the running process), `smartboardpc` (`7f6869e`, the running binary) and `lrhtpc` (`30c21a2`) all 0. `lempi02w`, `lp3-wifi` and `teacherslounge` did not answer ssh that day; each was last built by a command that names no feature — `build/deploy-appliance.sh` for the first two, which adds features only through `LEMPI_FEATURES` (unset on the desktop that day, in the shell and in Windows' user and machine environments), and `build/update-source-host.sh` for teacherslounge, which names none. The phones' crate takes the player with `default-features = false` and names none. Nothing in the tree builds a node's player with `mpd`; read those three directly when they are next reachable.
 
 ## 4. Standing issues
 

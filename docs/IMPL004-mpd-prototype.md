@@ -6,7 +6,7 @@
 
 Six stages on `feat/mpd-director`. Each ends in a **measurable claim**, and the order is chosen so that the assumption most likely to be wrong is tested before anything is built on it.
 
-**`[IMPL-MPD-080]` On hiatus since 2026-12-10.** The maintainer's decision: the five binaries these stages built -- `mpd_map`, `mpd_watch`, `mpd_fill`, `mpd_direct`, `mpd_session` -- are not under active development, and may return. They are kept, not deleted, and they stay in `build/verify-targets.sh`'s every-feature clippy, so a return starts from code that builds. Until then they are changed only to keep them compiling. Each binary's header and `player/Cargo.toml` say so. *Not* on hiatus: the guest backend these stages led to, inside `lempi` behind the same `mpd` feature (`mpd.rs`, `mpd_backend.rs`, [SPEC018](spec/SPEC018-switching-backends.md)); where it runs is [FLEET001](../fleet/FLEET001-the-fleet.md)'s to say `[FLT-RUN-020]`.
+**`[IMPL-MPD-080]` On hiatus since 2026-12-10.** The maintainer's decision: the five binaries these stages built -- `mpd_map`, `mpd_watch`, `mpd_fill`, `mpd_direct`, `mpd_session` -- are not under active development, and may return. They are kept, not deleted, and they stay in `build/verify-targets.sh`'s every-feature clippy, so a return starts from code that builds. Until then they are changed only to keep them compiling. Each binary's header and `player/Cargo.toml` say so. *Not* on hiatus: the guest backend these stages led to, inside `lempi` behind the same `mpd` feature (`mpd.rs`, `mpd_backend.rs`, [SPEC018](spec/SPEC018-switching-backends.md)); where it runs is [FLEET001](../fleet/FLEET001-the-fleet.md)'s to say `[FLT-RUN-020]`, and on 2026-12-10 no node's build included it `[FLT-RUN-025]`.
 
 ---
 
