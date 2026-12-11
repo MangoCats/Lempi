@@ -52,12 +52,11 @@ import json
 import os
 import sqlite3
 import sys
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cd_toc           # noqa: E402
-import fetch_releases   # noqa: E402
+import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace and fetch [SPEC-MBP-010], [SPEC-MBP-050]
 import ingest_cd        # noqa: E402
 import lempi_db         # noqa: E402
 
@@ -69,22 +68,18 @@ def say(text: str) -> None:
     ingest_cd.say(text)
 
 
-def paced_get(cache: str | None):
-    """`fetch_releases.get` at one request a second, every answer kept in
-    `cache` when given. The lookups' own pauses are turned off while it is in
-    place, so a cached answer costs no wait."""
-    real, gap, last = fetch_releases.get, fetch_releases.RATE_S, [0.0]
+def cached_get(cache: str | None):
+    """`mb_pace.get`, every answer kept in `cache` when given, so a re-run asks
+    nothing it has asked before. The pace is `mb_pace`'s alone: a cached
+    answer is no request and costs no wait [SPEC-MBP-010]."""
+    real = mb_pace.get
 
-    def get(url: str, tries: int = 4):
+    def get(url: str, *args, **kwargs):
         path = os.path.join(cache, hashlib.sha1(url.encode()).hexdigest() + ".json") if cache else None
         if path and os.path.isfile(path):
             with open(path, encoding="utf-8") as f:
                 return json.load(f)["doc"]
-        wait = gap - (time.monotonic() - last[0])
-        if wait > 0:
-            time.sleep(wait)
-        doc = real(url, tries)
-        last[0] = time.monotonic()
+        doc = real(url, *args, **kwargs)
         if path:
             with open(path, "w", encoding="utf-8") as f:
                 json.dump({"url": url, "doc": doc}, f)
@@ -381,7 +376,7 @@ def audit(args) -> int:
         by_isrc = {t.number: t.isrc for t in toc.tracks}
         disc_rels = []
         if rip["decision"].get("disc_id"):
-            doc = fetch_releases.get(ingest_cd._discid_url(rip["decision"]["disc_id"], None))
+            doc = mb_pace.get(ingest_cd._discid_url(rip["decision"]["disc_id"], None))
             disc_rels = ingest_cd.for_this_disc((doc or {}).get("releases") or [], rip["decision"]["disc_id"],
                                                 rip["log_toc"] or toc)
         for n, have in sorted(named.items()):
@@ -426,8 +421,7 @@ def main() -> int:
         ap.error("--audit writes nothing: not with --commit or --release")
     if args.cache:
         os.makedirs(args.cache, exist_ok=True)
-    fetch_releases.get = paced_get(args.cache)
-    fetch_releases.RATE_S = 0
+    mb_pace.get = cached_get(args.cache)
     return audit(args) if args.audit else fix(args)
 
 

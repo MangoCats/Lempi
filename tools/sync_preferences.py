@@ -43,9 +43,10 @@ while nothing syncs `[SPEC-PREF-155]`.
 
 Rehearse by default: without `--commit`, nothing is written on either
 side -- only counts are reported. The remote write, when there is one,
-follows the identical `[PI5-LIB-010]` recipe `jobs.py::_remote_push` and
-`push_file_tags.py` already use: stop the service, apply the patch,
-restart it -- issued only when there is actually something to write.
+goes through the one remote patch shell every tool uses, `remote_apply.py`
+`[SPEC-DF-131]`: stop the player where a unit holds the file, apply the
+patch, start it again `[PI5-LIB-010]` -- issued only when there is actually
+something to write.
 The local write is advisory-only about the player, the same posture
 `apply_changes.py` already takes for a local db; a best-effort
 `POST /library/reload` afterward lets an already-running local Lempi pick
@@ -58,7 +59,6 @@ import argparse
 import json
 import os
 import sqlite3
-import subprocess
 import sys
 import time
 
@@ -71,7 +71,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import remote_peek as rp  # noqa: E402  -- run_remote_sql(), literal(): reused, not reinvented
-import remote_apply  # noqa: E402  -- the sudo-free-where-possible stop/patch/start [C4]
+import remote_apply  # noqa: E402  -- the one remote patch shell [SPEC-DF-131]
 from tool_io import say  # noqa: E402
 
 MANIFEST_SQL = (
@@ -79,7 +79,6 @@ MANIFEST_SQL = (
     "FROM listener_preferences"
 )
 
-PATCH_TMP = "/tmp/lempi-preference-sync-patch.sql"
 REMOTE_TABLE = "lempi_prefs_remote"
 
 
@@ -488,10 +487,11 @@ def combined_patch(*statement_lists: list[str]) -> str:
 
 
 def apply_remote(remote: str, sql_text: str) -> bool:
-    """Ships and applies an already-rendered patch, stopping/restarting the
-    service the same `[PI5-LIB-010]` recipe `_remote_push`/`push_file_tags.py`
-    already use -- only called when `sql_text` is non-empty; the caller never
-    invokes this for an empty push.
+    """Ships and applies an already-rendered patch through the one remote
+    patch shell `[SPEC-DF-131]` -- the player stopped around the write only
+    where a service holds the file, and never with sudo on a node that has
+    none `[SPEC-SEC-120]`. Only called when `sql_text` is non-empty; the
+    caller never invokes this for an empty push.
 
     Takes the SQL rather than building it, so that a push moving preferences
     **and** specials **and** a newly-defined occasion is still one stop and
@@ -499,27 +499,10 @@ def apply_remote(remote: str, sql_text: str) -> bool:
     in the music, to sync three tables nobody edited separately in the first
     place.
     """
-    host, sep, path = remote.partition(":")
-    if not sep or not path:
-        raise ValueError(f"remote must be user@host:/path, got {remote!r}")
-    local_tmp = PATCH_TMP.rsplit("/", 1)[-1]
-    with open(local_tmp, "w", encoding="utf-8") as f:
-        f.write(sql_text)
-    try:
-        r = subprocess.run(["scp", "-q", local_tmp, f"{host}:{PATCH_TMP}"], timeout=30)
-        if r.returncode != 0:
-            return False
-        # The player is stopped around the write only where a service holds the
-        # file, and never with sudo on a node that has none `[SPEC-SEC-120]`.
-        r = subprocess.run(
-            ["ssh", host, remote_apply.apply_patch_cmd(path, PATCH_TMP)],
-            timeout=60)
-        return r.returncode == 0
-    finally:
-        try:
-            os.remove(local_tmp)
-        except OSError:
-            pass
+    ok, out = remote_apply.push_patch(remote, sql_text, name="lempi-preference-sync-patch")
+    if out:
+        print(out, file=sys.stderr)
+    return ok
 
 
 def reload_local(port: int) -> None:

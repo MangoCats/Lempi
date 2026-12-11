@@ -28,17 +28,14 @@ import argparse
 import json
 import os
 import sqlite3
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import mesh_diff as md  # noqa: E402  -- TABLES, fetch_local/fetch_remote
 import remote_peek as rp  # noqa: E402  -- run_remote_sql()/literal()
-import remote_apply  # noqa: E402  -- the sudo-free-where-possible stop/patch/start [C4]
+import remote_apply  # noqa: E402  -- the one remote patch shell [SPEC-DF-131]
 from tool_io import say  # noqa: E402
-
-PATCH_TMP = "/tmp/lempi-mesh-resolve.sql"
 
 
 def copy_columns(table: str) -> list:
@@ -103,32 +100,13 @@ def apply_local(db_path: str, table: str, key: tuple, chosen: dict) -> None:
 
 
 def apply_remote(remote: str, table: str, key: tuple, chosen: dict) -> bool:
-    """The identical stop/patch/restart recipe `sync_preferences.py`'s own
-    `apply_remote()` and `push_file_tags.py` already use -- reused in shape,
-    not copied in code, since each patches a different table.
-    """
-    host, sep, path = remote.partition(":")
-    if not sep or not path:
-        raise ValueError(f"remote must be user@host:/path, got {remote!r}")
+    """The decision written to the peer, through the one remote patch shell
+    `sync_preferences.py` and the console's push also use `[SPEC-DF-131]`."""
     sql_text = "BEGIN IMMEDIATE;\n" + build_update_literal(table, key, chosen) + "\nCOMMIT;\n"
-    local_tmp = PATCH_TMP.rsplit("/", 1)[-1]
-    with open(local_tmp, "w", encoding="utf-8") as f:
-        f.write(sql_text)
-    try:
-        r = subprocess.run(["scp", "-q", local_tmp, f"{host}:{PATCH_TMP}"], timeout=30)
-        if r.returncode != 0:
-            return False
-        # The player is stopped around the write only where a service holds the
-        # file, and never with sudo on a node that has none `[SPEC-SEC-120]`.
-        r = subprocess.run(
-            ["ssh", host, remote_apply.apply_patch_cmd(path, PATCH_TMP)],
-            timeout=60)
-        return r.returncode == 0
-    finally:
-        try:
-            os.remove(local_tmp)
-        except OSError:
-            pass
+    ok, out = remote_apply.push_patch(remote, sql_text, name="lempi-mesh-resolve")
+    if out:
+        print(out, file=sys.stderr)
+    return ok
 
 
 def resolve(local_db: str, remote: str, table: str, key: tuple, chosen: dict, commit: bool) -> dict:

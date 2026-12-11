@@ -248,6 +248,13 @@ path = "src/bin/lempi.rs"
 # Declared rather than auto-discovered, which is the only way to attach
 # `required-features`: without these entries cargo compiles every `src/bin/*.rs`
 # unconditionally, and the gate would be decorative.
+#
+# The five `mpd_*` binaries below are the MPD prototype's stages, **on hiatus
+# since 2026-12-10** `[IMPL-MPD-080]`: not under development, and may return.
+# They stay declared and stay in `build/verify-targets.sh`'s every-feature
+# clippy, so a return starts from code that builds -- the cheapest way to keep
+# them returnable, since the `mpd` feature compiles the guest backend they
+# share either way.
 [[bin]]
 name = "mpd_map"
 path = "src/bin/mpd_map.rs"

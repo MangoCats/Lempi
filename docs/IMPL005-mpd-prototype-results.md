@@ -3,6 +3,8 @@
 **Implementation Record — the measured outcome of [IMPL004](IMPL004-mpd-prototype.md)**
 
 > **Related:** [IMPL004](IMPL004-mpd-prototype.md) is the plan · [SPEC015](spec/SPEC015-mpd-director.md) is the design · [SPEC016](spec/SPEC016-mpd-protocol-findings.md) is what MPD itself turned out to do
+>
+> **The prototype's binaries are on hiatus since 2026-12-10** `[IMPL-MPD-080]`: kept compiling, not developed. What they measured stands.
 
 Six stages, each ending in a claim that could fail. Split out of IMPL004 under
 `[GOV-DOC-010]` once the results outgrew the plan they belonged to — and they

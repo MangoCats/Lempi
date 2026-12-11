@@ -23,7 +23,6 @@ import argparse
 import json
 import os
 import sys
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -67,9 +66,7 @@ def candidates(conn, f: dict, query: str, limit: int = sr.MAX_CANDIDATES) -> lis
     total length is from the file's. A disc with a track of unknown length is
     listed last: its lengths cannot drive a split."""
     out = []
-    for i, hit in enumerate(sr.search_releases(query)[:limit]):
-        if i:
-            time.sleep(sr.RATE_S)
+    for hit in sr.search_releases(query)[:limit]:
         detail = sr.fetch_release_detail(conn, hit["id"])
         if not detail:
             continue

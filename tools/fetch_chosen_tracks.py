@@ -26,36 +26,11 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
-import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace [SPEC-MBP-010]
+import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace and fetch [SPEC-MBP-010], [SPEC-MBP-050]
 import time
-import urllib.error
-import urllib.request
 
-UA = "Lempi-Vipunen/0.1 ( https://github.com/MangoCats/Lempi )"
 BASE = "https://musicbrainz.org/ws/2/release/"
 RATE_S = mb_pace.MIN_INTERVAL_S
-
-
-def get(url: str, tries: int = 4) -> dict | None:
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    for attempt in range(tries):
-        try:
-            mb_pace.wait(url)       # every attempt is a request [SPEC-MBP-010]
-            with urllib.request.urlopen(req, timeout=30) as r:
-                return json.loads(r.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                return None
-            if e.code in (429, 503) and attempt < tries - 1:
-                time.sleep(2 ** attempt * 2)
-                continue
-            raise
-        except (urllib.error.URLError, TimeoutError):
-            if attempt < tries - 1:
-                time.sleep(2 ** attempt * 2)
-                continue
-            raise
-    return None
 
 
 def main() -> int:
@@ -102,12 +77,12 @@ def main() -> int:
             doc = json.loads(row[0])
         else:
             try:
-                doc = get(f"{BASE}{rid}?inc=recordings&fmt=json")
+                doc = mb_pace.get(f"{BASE}{rid}?inc=recordings&fmt=json")
             except Exception as e:                      # noqa: BLE001
                 failed += 1
                 print(f"  {rid}: {e}", file=sys.stderr)
                 continue
-            # No sleep after it: `get` waits its turn [SPEC-MBP-010].
+            # No sleep after it: `mb_pace.get` waits its turn [SPEC-MBP-010].
             conn.execute(
                 "INSERT OR REPLACE INTO musicbrainz_cache (mbid, kind, response, fetched_at)"
                 " VALUES (?1, 'release+recordings', ?2, ?3)",

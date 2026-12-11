@@ -1,5 +1,9 @@
 //! The whole of `[SPEC018]` in one program: Lempi's own session, playing MPD.
 //!
+//! **On hiatus since 2026-12-10** `[IMPL-MPD-080]`: kept compiling, so it
+//! can return, but not under development. The guest backend in `lempi`
+//! (`mpd_backend.rs`) is not on hiatus.
+//!
 //! The command line is `cli::specs::mpd_session`; `mpd_session --help`
 //! prints it.
 //!

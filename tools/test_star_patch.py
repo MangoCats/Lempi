@@ -116,8 +116,31 @@ def test_indexes(tmp):
     check([e for e in p["tables"] if "add_indexes" not in e] == old["tables"], "the rest of the patch is the same")
 
 
+def test_three_way() -> None:
+    print("three_way: the rule's one statement in Python, target asked before baseline [SPEC-DF-101]")
+    check(sp.three_way("x", "x", "x") == sp.ALREADY, "a row the patch does not move is already there")
+    check(sp.three_way("y", "x", "y") == sp.ALREADY, "held == target: already")
+    check(sp.three_way("x", "x", "y") == sp.APPLY, "held == baseline: apply")
+    check(sp.three_way("z", "x", "y") == sp.CONFLICT, "neither: a conflict")
+    check(sp.three_way(None, None, "y") == sp.APPLY and sp.three_way(None, "x", None) == sp.ALREADY,
+          "a missing row is a value like any other: an insert applies, a delete already done is done")
+    near = lambda a, b: abs(a - b) < 0.5  # noqa: E731
+    check(sp.three_way(1.1, 1.0, 5.0, near) == sp.APPLY, "with the caller's own idea of equal")
+    import apply_changes
+    check(apply_changes.classify({"m": "b"}, {"m": "a"}, {"m": "b"}, ["m"]) == "noop"
+          and apply_changes.classify({"m": "a"}, {"m": "a"}, {"m": "b"}, ["m"]) == "fastforward"
+          and apply_changes.classify({"m": "c"}, {"m": "a"}, {"m": "b"}, ["m"]) == "conflict"
+          and apply_changes.classify({"g": -2.92000007629395}, {"g": 0.0}, {"g": -2.9200000762939453}, ["g"]) == "noop",
+          "apply_changes.classify is the same rule, with its float tolerance")
+    imports = {line.split()[1].split(".")[0] for line in open(sp.__file__, encoding="utf-8")
+               if line.startswith(("import ", "from "))}
+    check(imports <= set(sys.stdlib_module_names),
+          f"star_patch.py stays standard library only, as it is uploaded alone: {sorted(imports)}")
+
+
 def main() -> int:
     tmp = tempfile.mkdtemp()
+    test_three_way()
     test_values(tmp)
     test_indexes(tmp)
     base, target = os.path.join(tmp, "base.db"), os.path.join(tmp, "target.db")

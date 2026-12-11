@@ -34,13 +34,12 @@ import json
 import os
 import sqlite3
 import sys
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import artist_sort      # noqa: E402
 import cd_toc           # noqa: E402
-import fetch_releases   # noqa: E402
+import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace and fetch [SPEC-MBP-010], [SPEC-MBP-050]
 import ingest_cd        # noqa: E402
 import lempi_db         # noqa: E402
 
@@ -159,15 +158,14 @@ def apply(conn, listener, release: dict, medium: dict, fixes: list[dict]) -> int
 def fetch_release(rid: str) -> dict:
     """The release with every disc, its tracks and the Disc IDs each is known
     by. A connection that drops is tried again; one that never answers is
-    said and left out, never taken for a release with no discs."""
+    said and left out, never taken for a release with no discs. The retries
+    are `mb_pace.get`'s own; a second loop here made sixteen attempts of four."""
     url = f"{ingest_cd.MB_WS}/release/{rid}?fmt=json&inc=recordings+artist-credits+discids+release-groups"
-    for attempt in range(4):
-        try:
-            return fetch_releases.get(url) or {}
-        except OSError as e:
-            print(f"  MusicBrainz did not answer for {rid} ({e}); trying again", file=sys.stderr)
-            time.sleep(5 * (attempt + 1))
-    return {"_unreachable": True}
+    try:
+        return mb_pace.get(url) or {}
+    except OSError as e:
+        print(f"  MusicBrainz did not answer for {rid} ({e})", file=sys.stderr)
+        return {"_unreachable": True}
 
 
 def main() -> int:
@@ -187,8 +185,6 @@ def main() -> int:
     for rip in found:
         rid = rip["release"]
         if rid not in by_release:
-            if by_release:
-                time.sleep(fetch_releases.RATE_S)
             by_release[rid] = fetch_release(rid)
         release = by_release[rid]
         if not release.get("media"):

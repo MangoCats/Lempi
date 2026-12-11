@@ -3,9 +3,9 @@
 """Tests for `tools/push_file_tags.py` `[SPEC-DF-122]`.
 
 `remote_peek.run_remote_sql` is faked, the same technique `test_remote_flags
-.py` already uses -- no real `ssh` in any test here. `_scp`/`_ssh_apply` are
-faked separately for the `--commit` wiring, so a test never actually shells
-out to `scp`/`ssh` either.
+.py` already uses -- no real `ssh` in any test here. `_push` is faked for the
+`--commit` wiring, so a test never actually shells out to `scp`/`ssh` either;
+the shell it would run is `remote_apply.py`'s, run for real in its own test.
 
     python tools/test_push_file_tags.py
 """
@@ -135,84 +135,93 @@ def run_main(argv):
 
 
 def test_dry_run_reports_without_touching_remote() -> None:
-    print("main(): dry run reports what it would fix, and never calls _scp/_ssh_apply")
+    print("main(): dry run reports what it would fix, and never calls _push")
     db = fixture_db()
     real_rrs = rp.run_remote_sql
-    real_scp, real_apply = pft._scp, pft._ssh_apply
+    real_push = pft._push
     rp.run_remote_sql = fake_run_remote_sql([MD5_FIXABLE, MD5_ALSO_EMPTY_HERE])
     called = []
-    pft._scp = lambda *a, **kw: called.append("scp")
-    pft._ssh_apply = lambda *a, **kw: called.append("ssh_apply")
+    pft._push = lambda *a, **kw: called.append("push") or (True, "")
     try:
         rc = run_main([db, "--target", "pi@lempi02w:/srv/library/library.db", "--json"])
     finally:
         rp.run_remote_sql = real_rrs
-        pft._scp, pft._ssh_apply = real_scp, real_apply
+        pft._push = real_push
         os.remove(db)
     check(rc == 0, f"expected 0, got {rc}")
     check(called == [], f"a dry run must never touch the remote, got {called}")
 
 
 def test_commit_builds_and_applies_the_patch() -> None:
-    print("main() --commit: the fixable gap is pushed, sudo systemctl by default")
+    print("main() --commit: the fixable gap is pushed")
     db = fixture_db()
     real_rrs = rp.run_remote_sql
-    real_scp, real_apply = pft._scp, pft._ssh_apply
+    real_push = pft._push
     rp.run_remote_sql = fake_run_remote_sql([MD5_FIXABLE, MD5_ALSO_EMPTY_HERE])
     calls = {}
 
-    def fake_scp(local_path, host, timeout):
-        calls["scp"] = (local_path, host)
-        check(os.path.exists(local_path), "the patch file must exist when scp is called")
+    def fake_push(target, sql_text, timeout):
+        calls["push"] = (target, sql_text)
+        return True, ""
 
-    def fake_apply(host, remote_path, sudo, timeout):
-        calls["apply"] = (host, remote_path, sudo)
-
-    pft._scp, pft._ssh_apply = fake_scp, fake_apply
+    pft._push = fake_push
     try:
-        rc = run_main([db, "--target", "pi@lempi02w:/srv/library/library.db", "--commit"])
+        rc = run_main([db, "--target", "pi@speaker-a:/srv/library/library.db", "--commit"])
     finally:
         rp.run_remote_sql = real_rrs
-        pft._scp, pft._ssh_apply = real_scp, real_apply
+        pft._push = real_push
         os.remove(db)
     check(rc == 0, f"expected 0, got {rc}")
-    check(calls.get("scp") is not None, "scp must run when there is something fixable")
-    check(calls.get("apply") == ("pi@lempi02w", "/srv/library/library.db", True),
-          f"sudo must default on, got {calls.get('apply')}")
+    target, sql_text = calls.get("push") or (None, "")
+    check(target == "pi@speaker-a:/srv/library/library.db",
+          f"the patch must go to the named target, got {target!r}")
+    check(sql_text.startswith("BEGIN IMMEDIATE;") and "UPDATE file_tags" in sql_text,
+          f"and be the built patch, got {sql_text!r}")
 
 
-def test_no_sudo_flag_is_honoured() -> None:
-    print("main() --commit --no-sudo: the sudo prefix is dropped")
+def test_a_failed_apply_fails_the_run() -> None:
+    print("main() --commit: a patch the remote refuses fails the run, and says why")
     db = fixture_db()
     real_rrs = rp.run_remote_sql
-    real_scp, real_apply = pft._scp, pft._ssh_apply
+    real_push = pft._push
     rp.run_remote_sql = fake_run_remote_sql([MD5_FIXABLE])
-    calls = {}
-    pft._scp = lambda *a, **kw: None
-    pft._ssh_apply = lambda host, remote_path, sudo, timeout: calls.__setitem__("sudo", sudo)
+    pft._push = lambda target, sql_text, timeout: (False, "refused: a write to an overlay vanishes at reboot")
     try:
-        run_main([db, "--target", "pi@lempi02w:/srv/library/library.db", "--commit", "--no-sudo"])
+        rc = run_main([db, "--target", "pi@speaker-a:/srv/library/library.db", "--commit"])
     finally:
         rp.run_remote_sql = real_rrs
-        pft._scp, pft._ssh_apply = real_scp, real_apply
+        pft._push = real_push
         os.remove(db)
-    check(calls.get("sudo") is False, f"expected sudo=False, got {calls.get('sudo')}")
+    check(rc == 1, f"expected 1, got {rc}")
+
+
+def test_no_sudo_flag_is_gone() -> None:
+    print("--no-sudo is gone: sudo is used only where the node has a system unit [SPEC-DF-131]")
+    db = fixture_db()
+    try:
+        try:
+            run_main([db, "--target", "pi@speaker-a:/srv/library/library.db", "--no-sudo"])
+            refused = False
+        except SystemExit as e:
+            refused = e.code == 2
+    finally:
+        os.remove(db)
+    check(refused, "argparse must refuse --no-sudo")
 
 
 def test_nothing_to_fix_leaves_remote_untouched() -> None:
     print("main(): the remote reporting no gaps at all is a clean, quiet no-op")
     db = fixture_db()
     real_rrs = rp.run_remote_sql
-    real_scp, real_apply = pft._scp, pft._ssh_apply
+    real_push = pft._push
     rp.run_remote_sql = fake_run_remote_sql([])
     called = []
-    pft._scp = lambda *a, **kw: called.append("scp")
-    pft._ssh_apply = lambda *a, **kw: called.append("ssh_apply")
+    pft._push = lambda *a, **kw: called.append("push") or (True, "")
     try:
         rc = run_main([db, "--target", "pi@lempi02w:/srv/library/library.db", "--commit", "--json"])
     finally:
         rp.run_remote_sql = real_rrs
-        pft._scp, pft._ssh_apply = real_scp, real_apply
+        pft._push = real_push
         os.remove(db)
     check(rc == 0, f"expected 0, got {rc}")
     check(called == [], f"nothing to fix must never touch the remote, got {called}")
@@ -245,7 +254,8 @@ def main() -> int:
     test_build_patch_shape_and_quoting()
     test_dry_run_reports_without_touching_remote()
     test_commit_builds_and_applies_the_patch()
-    test_no_sudo_flag_is_honoured()
+    test_a_failed_apply_fails_the_run()
+    test_no_sudo_flag_is_gone()
     test_nothing_to_fix_leaves_remote_untouched()
     test_sync_remote_from_sidecar()
 

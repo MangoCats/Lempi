@@ -77,6 +77,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+import fleet_ssh  # noqa: E402  -- every ssh/scp command line [SPEC-SEC-125]
 import lempi_db  # noqa: E402  -- the one place an address is written
 import star_distribute as sd  # noqa: E402  -- ssh, for a player's start and stop and the mirror
 import star_merge as sm  # noqa: E402
@@ -88,10 +89,6 @@ import catalogue_integrity as ci  # noqa: E402  -- links to nothing [SPEC070]
 import transfer_hold  # noqa: E402  -- a shared radio pauses for a transfer [PI3-AIM-170]
 from tool_io import say  # noqa: E402
 from tool_io import sha256_file as sha256  # noqa: E402
-
-
-SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=5",
-       "-o", "ServerAliveCountMax=6"]
 
 
 def at_root(p):
@@ -1580,7 +1577,7 @@ def fetch_links(plan, run):
         part = dest + ".part"
         say(f"  {x['node']}:{x['src']} -> {dest} [SPEC-LNK-052]")
         with open(part, "wb") as fh:
-            r = subprocess.run(["ssh", *SSH, host, f"cat -- {shq(x['src'])}"], stdout=fh,
+            r = subprocess.run(fleet_ssh.ssh(host, f"cat -- {shq(x['src'])}"), stdout=fh,
                                stderr=subprocess.PIPE, timeout=3600)
         got = os.path.getsize(part)
         bad = (f"ssh exited {r.returncode}: {r.stderr.decode(errors='replace').strip()[:200]}" if r.returncode
@@ -2557,7 +2554,7 @@ def mirror_copy(src, dest, nbytes):
     as `star_distribute.ssh` has, for the same reason. Raises sd.Failed."""
     limit = mirror_limit(nbytes, MIRROR_COPY_BPS)
     try:
-        r = subprocess.run(["scp", "-q", *SSH, src, dest], capture_output=True, text=True,
+        r = subprocess.run(fleet_ssh.scp(src, dest), capture_output=True, text=True,
                            stdin=subprocess.DEVNULL, timeout=limit)
     except subprocess.TimeoutExpired:
         raise sd.Failed(f"copying {os.path.basename(src)} took longer than {limit:.0f} s")
@@ -2907,7 +2904,7 @@ def adopt(plan, name, library, force=False, tmp="/var/tmp"):
     remote = f"{tmp}/lempi-adopt-{t}.db"
     say(f"{name}: adopting its catalogue {library} as the copy last sent [SPEC-STAR-946]")
     # [GDE-DEP-060]: what is assumed of the node, said before acting on it.
-    size = subprocess.run(["ssh", *SSH, host, f"stat -c %s {shq(library)} && df -P -B1 {shq(tmp)} | tail -1"],
+    size = subprocess.run(fleet_ssh.ssh(host, f"stat -c %s {shq(library)} && df -P -B1 {shq(tmp)} | tail -1"),
                           capture_output=True, text=True)
     if size.returncode != 0:
         raise SystemExit(f"cannot read {library} or {tmp} on {host}: {size.stderr.strip() or size.stdout.strip()}")
@@ -2918,7 +2915,7 @@ def adopt(plan, name, library, force=False, tmp="/var/tmp"):
                          "name another folder with --tmp")
     say(f"  {host}: catalogue {need >> 20} MB; copied through the backup API into {tmp}, {free >> 20} MB free")
     try:
-        r = subprocess.run(["ssh", *SSH, host, f"python3 - {shq(library)} {shq(remote)}"],
+        r = subprocess.run(fleet_ssh.ssh(host, f"python3 - {shq(library)} {shq(remote)}"),
                            input=ADOPT_SCRIPT, capture_output=True, text=True, timeout=1800)
         if r.returncode != 0:
             raise SystemExit(f"the copy on {host} failed: {r.stderr.strip()}")
@@ -2929,14 +2926,14 @@ def adopt(plan, name, library, force=False, tmp="/var/tmp"):
         os.makedirs(folder)
         here = os.path.join(folder, "library.db")
         say(f"  integrity_check ok on {host}; fetching it (sha256 {want[:12]})")
-        got = subprocess.run(["scp", "-q", *SSH, f"{host}:{remote}", here], capture_output=True, text=True)
+        got = subprocess.run(fleet_ssh.scp(f"{host}:{remote}", here), capture_output=True, text=True)
         if got.returncode != 0:
             raise SystemExit(f"fetching the copy failed: {got.stderr.strip()}")
         if sha256(here) != want:
             raise SystemExit(f"the copy fetched is not the one made on {host}: its hash differs. Nothing recorded")
         seal(here)
     finally:
-        subprocess.run(["ssh", *SSH, host, f"rm -f {shq(remote)}"], capture_output=True)
+        subprocess.run(fleet_ssh.ssh(host, f"rm -f {shq(remote)}"), capture_output=True)
     # `at` is kept where there is one: a bundle sent since it is then asked about as
     # well, which costs a question and can never miss a row [SPEC-STAR-945].
     state["nodes"][name] = {**old, "library_sent": os.path.relpath(here, ROOT), "adopted": t,

@@ -1,6 +1,10 @@
 //! The Program Director driving MPD from a process of its own, beside the
 //! player `[SPEC-DIR-109]`, `[IMPL-MPD-050]`.
 //!
+//! **On hiatus since 2026-12-10** `[IMPL-MPD-080]`: kept compiling, so it
+//! can return, but not under development. The guest backend in `lempi`
+//! (`mpd_backend.rs`) is not on hiatus.
+//!
 //! The command line is `cli::specs::mpd_direct`; `mpd_direct --help`
 //! prints it.
 //!

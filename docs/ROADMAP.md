@@ -35,7 +35,7 @@ folded into one spec.
 | Vipunen console | [SPEC013](spec/SPEC013-vipunen-console.md) | [§6 Open](spec/SPEC013-vipunen-console.md#6-open) |
 | Payload schema | [SPEC014](spec/SPEC014-payload-schema.md) | [§6 Open](spec/SPEC014-payload-schema.md#6-open) |
 | Mesh library sync — N Vipunen-capable peers (partly built: the diff, its review and conflict resolution, the peer registry and the console's `/mesh` page; whether the rest is superseded by star sync is open question 5 below) | [SPEC035](spec/SPEC035-mesh-library-sync.md) | [§8 Open](spec/SPEC035-mesh-library-sync.md#8-what-remains-open-after-this-document) |
-| MPD Director | [SPEC015](spec/SPEC015-mpd-director.md) | [§8 Open](spec/SPEC015-mpd-director.md#8-open) |
+| MPD Director (the prototype's five binaries on hiatus since 2026-12-10, [IMPL004](IMPL004-mpd-prototype.md) `[IMPL-MPD-080]`; the guest backend in `lempi` is not) | [SPEC015](spec/SPEC015-mpd-director.md) | [§8 Open](spec/SPEC015-mpd-director.md#8-open) |
 | Waveform boundary editor | [SPEC021](spec/SPEC021-waveform-boundary-editor.md) | [§6 Not yet measured](spec/SPEC021-waveform-boundary-editor.md#6-not-yet-measured) |
 | Phone ports | [GUIDE004](GUIDE004-phone-port-strategy.md) | [§7 Open](GUIDE004-phone-port-strategy.md#7-open) |
 | Player without an appliance (phone groundwork, logging) | [GUIDE033](GUIDE033-the-player-without-an-appliance.md) | [§5 Open](GUIDE033-the-player-without-an-appliance.md#5-open) |

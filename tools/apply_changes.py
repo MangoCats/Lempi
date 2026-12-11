@@ -57,6 +57,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
+import star_patch  # noqa: E402  -- the three-way rule [SPEC-DF-101]
 from tool_io import say  # noqa: E402
 
 SOURCE_PREFIX = "synced"
@@ -243,16 +244,18 @@ def _same(a, b) -> bool:
     return a == b
 
 
+# `star_patch.three_way`'s verdicts, in this file's words.
+VERDICT = {star_patch.ALREADY: "noop", star_patch.APPLY: "fastforward", star_patch.CONFLICT: "conflict"}
+
+
 def classify(current, baseline: dict, target: dict, keys: list) -> str:
-    """`[SPEC-DF-101]`'s three-way merge, generic over which fields matter."""
+    """`[SPEC-DF-101]`'s three-way merge -- `star_patch.three_way`, the rule's
+    one statement -- over the fields that matter, with `_same`'s tolerance.
+    `missing` first: a subject not here has nothing to merge against."""
     if current is None:
         return "missing"
-    matches = lambda other: all(_same(current.get(k), other.get(k)) for k in keys)  # noqa: E731
-    if matches(target):
-        return "noop"
-    if matches(baseline):
-        return "fastforward"
-    return "conflict"
+    same = lambda held, other: all(_same(held.get(k), other.get(k)) for k in keys)  # noqa: E731
+    return VERDICT[star_patch.three_way(current, baseline, target, same)]
 
 
 def history_for(conn: sqlite3.Connection, table: str, where: str, params: tuple):

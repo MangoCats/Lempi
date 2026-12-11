@@ -53,6 +53,7 @@ import shlex
 import subprocess
 import sys
 from tool_io import say
+import fleet_ssh  # every ssh/scp command line [SPEC-SEC-125]
 
 UID = re.compile(r"[0-9a-f]{32}")
 
@@ -235,8 +236,7 @@ def run_remote_sql(remote: str, sql: str, timeout: float = TOTAL_TIMEOUT) -> dic
     if not sep or not path:
         return {"ok": False, "error": f"remote must be user@host:/path, got {remote!r}"}
     remote_cmd = f"sqlite3 -json {shlex.quote(path)} {shlex.quote(sql)}"
-    argv = ["ssh", "-o", f"ConnectTimeout={CONNECT_TIMEOUT}", "-o", "BatchMode=yes",
-            host, remote_cmd]
+    argv = fleet_ssh.ssh(host, remote_cmd, connect_timeout=CONNECT_TIMEOUT)
     try:
         r = _ssh(argv, timeout)
     except subprocess.TimeoutExpired:
@@ -246,8 +246,7 @@ def run_remote_sql(remote: str, sql: str, timeout: float = TOTAL_TIMEOUT) -> dic
     if r.returncode != 0:
         err = (r.stderr or r.stdout or f"ssh exited {r.returncode}").strip()
         if "sqlite3: command not found" in err or "sqlite3: not found" in err:
-            argv_py = ["ssh", "-o", f"ConnectTimeout={CONNECT_TIMEOUT}", "-o", "BatchMode=yes",
-                       host, _python_cmd(path, sql)]
+            argv_py = fleet_ssh.ssh(host, _python_cmd(path, sql), connect_timeout=CONNECT_TIMEOUT)
             try:
                 r = _ssh(argv_py, timeout)
             except subprocess.TimeoutExpired:

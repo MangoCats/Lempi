@@ -31,20 +31,16 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
-import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace [SPEC-MBP-010]
-import time
-import urllib.error
-import urllib.request
+import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace and fetch [SPEC-MBP-010], [SPEC-MBP-050]
 
-# They ask for a contact address and will rate-limit or block a generic agent.
-UA = "Lempi-Vipunen/0.1 ( https://github.com/MangoCats/Lempi )"
 BASE = "https://musicbrainz.org/ws/2/release"
 
 # MusicBrainz asks for at most one request per second averaged over time. This
 # is the whole reason the run takes hours; going faster gets an IP blocked, and
-# a blocked IP is a worse outcome than a slow scan. `get` waits on the
-# machine's one pace, 1.2 s apart whoever asks [SPEC-MBP-010]; this is that
-# interval, for the estimates and the sleeps its callers still make.
+# a blocked IP is a worse outcome than a slow scan. `mb_pace.get` waits on
+# the machine's one pace, 1.2 s apart whoever asks [SPEC-MBP-010]; this is
+# that interval, for the time estimates. Nothing sleeps it: the pace is the
+# only wait.
 RATE_S = mb_pace.MIN_INTERVAL_S
 
 # Browse pages at 100; a recording on more than that is rare but real.
@@ -87,32 +83,6 @@ CREATE TABLE IF NOT EXISTS musicbrainz_cache (
 """
 
 
-def get(url: str, tries: int = 4) -> dict | None:
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    for attempt in range(tries):
-        try:
-            mb_pace.wait(url)       # every attempt is a request [SPEC-MBP-010]
-            with urllib.request.urlopen(req, timeout=30) as r:
-                return json.loads(r.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                return None        # the MBID is gone or was merged away
-            # 503 is their documented "slow down", and over a run this long it
-            # is routine rather than exceptional -- one in five on the first
-            # trial. Backing off is the difference between a complete scan and
-            # one with holes that look exactly like missing data.
-            if e.code in (429, 503) and attempt < tries - 1:
-                time.sleep(2 ** attempt * 2)
-                continue
-            raise
-        except (urllib.error.URLError, TimeoutError):
-            if attempt < tries - 1:
-                time.sleep(2 ** attempt * 2)
-                continue
-            raise
-    return None
-
-
 def fetch(mbid: str) -> dict | None:
     """Every release carrying this recording, complete.
 
@@ -131,7 +101,7 @@ def fetch(mbid: str) -> dict | None:
     while True:
         url = (f"{BASE}?recording={mbid}&inc=release-groups+media+artist-credits"
                f"&fmt=json&limit={PAGE}&offset={offset}")
-        doc = get(url)
+        doc = mb_pace.get(url)
         if doc is None:
             return None if offset == 0 else {"releases": out}
         page = doc.get("releases", []) or []

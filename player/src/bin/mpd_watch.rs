@@ -1,5 +1,9 @@
 //! Stage 1: watch MPD and judge what played `[IMPL-MPD-020]`.
 //!
+//! **On hiatus since 2026-12-10** `[IMPL-MPD-080]`: kept compiling, so it
+//! can return, but not under development. The guest backend in `lempi`
+//! (`mpd_backend.rs`) is not on hiatus.
+//!
 //! The command line is `cli::specs::mpd_watch`; `mpd_watch --help` prints it.
 //!
 //! **Writes to nothing** — not `listener_play_history`, not the queue, not a

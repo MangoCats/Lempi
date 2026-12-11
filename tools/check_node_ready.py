@@ -27,6 +27,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import fleet_ssh  # noqa: E402  -- every ssh/scp command line [SPEC-SEC-125]
 import lempi_db  # noqa: E402
 import mesh as meshmod  # noqa: E402
 import split_database  # noqa: E402  -- the listener half's tables
@@ -52,7 +53,7 @@ def missing(what, remedy):
 
 
 def on(host, cmd, stdin=None):
-    r = subprocess.run(["ssh", *ss.SSH, host, cmd], input=stdin, capture_output=True, text=True, timeout=120)
+    r = subprocess.run(fleet_ssh.ssh(host, cmd), input=stdin, capture_output=True, text=True, timeout=120)
     return r.returncode, r.stdout.strip()
 
 

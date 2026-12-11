@@ -30,10 +30,9 @@ import argparse
 import json
 import os
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import fetch_releases  # noqa: E402  -- get(), RATE_S
+import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace and fetch [SPEC-MBP-010], [SPEC-MBP-050]
 import ingest_cd  # noqa: E402  -- record_release(), MB_WS
 import lempi_db  # noqa: E402
 
@@ -90,10 +89,8 @@ def main() -> int:
         print("every CD rip's recordings are linked to their release already, and each has its group")
         return 0
     total = failed = groups = 0
-    for i, (rid, mbids) in enumerate(sorted(todo.items())):
-        if i:
-            time.sleep(fetch_releases.RATE_S)
-        release = fetch_releases.get(f"{ingest_cd.MB_WS}/release/{rid}?fmt=json&inc=recordings+release-groups")
+    for rid, mbids in sorted(todo.items()):
+        release = mb_pace.get(f"{ingest_cd.MB_WS}/release/{rid}?fmt=json&inc=recordings+release-groups")
         if not release:
             print(f"  NOT FOUND  {rid} -- MusicBrainz has no such release now; {len(mbids)} recording(s) left unlinked")
             failed += 1

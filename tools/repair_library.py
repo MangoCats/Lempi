@@ -37,6 +37,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+import fleet_ssh  # noqa: E402  -- every ssh/scp command line [SPEC-SEC-125]
 import lempi_db         # noqa: E402
 import transfer_hold    # noqa: E402  -- a shared radio pauses for the fetch [PI3-AIM-170]
 import verify_library   # noqa: E402
@@ -58,7 +59,7 @@ def at_root(p):
 def ssh(host, cmd, stdout=None, timeout=60):
     """`cmd` on `host`: (exit code, output). With `stdout`, the output goes to
     that file instead, as bytes. Empty standard input, as star_distribute's."""
-    argv = ["ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, cmd]
+    argv = fleet_ssh.ssh(host, cmd, connect_timeout=10, no_stdin=True)
     try:
         if stdout is not None:
             r = subprocess.run(argv, stdout=stdout, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,

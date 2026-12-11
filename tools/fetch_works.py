@@ -39,15 +39,11 @@ import os
 import sqlite3
 import sys
 import time
-import urllib.error
-import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
-import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace [SPEC-MBP-010]
+import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace and fetch [SPEC-MBP-010], [SPEC-MBP-050]
 
-# They ask for a contact address and will rate-limit or block a generic agent.
-UA = "Lempi-Vipunen/0.1 ( https://github.com/MangoCats/Lempi )"
 BASE = "https://musicbrainz.org/ws/2/recording/"
 INC = "work-rels+artist-credits"
 RATE_S = mb_pace.MIN_INTERVAL_S
@@ -111,19 +107,11 @@ def fetch(mbid: str) -> str | None:
     marked every recording it tried as done, and nothing asked again without
     `--refresh`. Unattended in `induct`, that would have been permanent.
     """
-    url = f"{BASE}{mbid}?inc={INC}&fmt=json"
-    for attempt in range(4):
-        try:
-            mb_pace.wait(url)       # every attempt is a request [SPEC-MBP-010]
-            req = urllib.request.Request(url, headers={"User-Agent": UA})
-            return urllib.request.urlopen(req, timeout=40).read().decode()
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                return json.dumps({"error": "404"})
-            time.sleep(2 ** attempt * 2)
-        except Exception:
-            time.sleep(2 ** attempt * 2)
-    return None
+    try:
+        body = mb_pace.get_text(f"{BASE}{mbid}?inc={INC}&fmt=json", timeout=40)
+    except Exception:       # noqa: BLE001 -- no answer, after mb_pace's own retries
+        return None
+    return json.dumps({"error": "404"}) if body is None else body
 
 
 def main() -> int:

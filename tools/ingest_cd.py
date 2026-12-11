@@ -65,7 +65,7 @@ import audio_duration        # noqa: E402
 import cd_toc                 # noqa: E402
 import artist_sort            # noqa: E402  -- an artist's sort name [REQ-VIS-182]
 import fetch_cover_art        # noqa: E402  -- the disc's cover [SPEC-COV-060]
-import fetch_releases         # noqa: E402  -- get(), UA, rate-limit/backoff
+import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace and fetch [SPEC-MBP-010], [SPEC-MBP-050]
 from choose_release import name_match  # noqa: E402  -- one title comparison, not two
 import ingest_folder          # noqa: E402  -- audio_md5(), LOCAL_PREFIX
 import passage_hold           # noqa: E402  -- a damaged track held back [SPEC-HOLD-010]
@@ -489,12 +489,12 @@ def lookup_disc_id(toc: cd_toc.DiscToc) -> tuple[str, list[dict]]:
     disc_id = cd_toc.musicbrainz_disc_id(toc)
     toc_param = cd_toc.musicbrainz_toc_param(toc)
 
-    doc = fetch_releases.get(_discid_url(disc_id, None))
+    doc = mb_pace.get(_discid_url(disc_id, None))
     if doc is not None:
         return "exact", doc.get("releases", []) or []
 
-    # `fetch_releases.get` waits its own turn [SPEC-MBP-010]
-    doc = fetch_releases.get(_discid_url(disc_id, toc_param))
+    # `mb_pace.get` waits its own turn [SPEC-MBP-010]
+    doc = mb_pace.get(_discid_url(disc_id, toc_param))
     if doc is not None and doc.get("releases"):
         return "fuzzy", doc["releases"]
 
@@ -511,12 +511,12 @@ def lookup_barcode(barcode: str) -> tuple[str, list[dict]]:
     `[SPEC-CDI-092]`. A barcode names a product, not a pressing, so it can
     match several editions; the person picks one, as for a Disc ID."""
     q = urllib.parse.urlencode({"query": f"barcode:{barcode}", "fmt": "json", "limit": 8})
-    doc = fetch_releases.get(f"{MB_WS}/release/?{q}")
+    doc = mb_pace.get(f"{MB_WS}/release/?{q}")
     found = [r.get("id") for r in (doc or {}).get("releases") or [] if r.get("id")]
     releases = []
     for rid in found[:5]:
-        # `fetch_releases.get` waits its own turn [SPEC-MBP-010]
-        full = fetch_releases.get(f"{MB_WS}/release/{rid}?fmt=json&inc={MB_INC}")
+        # `mb_pace.get` waits its own turn [SPEC-MBP-010]
+        full = mb_pace.get(f"{MB_WS}/release/{rid}?fmt=json&inc={MB_INC}")
         if full:
             releases.append(full)
     return ("barcode" if releases else "none"), releases
@@ -580,7 +580,7 @@ def lookup_cd_text(toc: cd_toc.DiscToc, disc_id: str | None = None) -> tuple[str
     q = f"release:{_lucene_phrase(toc.title)}"
     if toc.performer:
         q += f" AND artist:{_lucene_phrase(toc.performer)}"
-    doc = fetch_releases.get(f"{MB_WS}/release/?" + urllib.parse.urlencode({"query": q, "fmt": "json", "limit": 25}))
+    doc = mb_pace.get(f"{MB_WS}/release/?" + urllib.parse.urlencode({"query": q, "fmt": "json", "limit": 25}))
 
     def disc_like(hit):
         same = [m for m in hit.get("media") or [] if m.get("track-count") == toc.track_count]
@@ -589,8 +589,8 @@ def lookup_cd_text(toc: cd_toc.DiscToc, disc_id: str | None = None) -> tuple[str
     hits.sort(key=lambda h: not disc_like(h)[1])        # stable: the search's own order otherwise
     found = []
     for h in hits[:CD_TEXT_FETCHES]:
-        # `fetch_releases.get` waits its own turn [SPEC-MBP-010]
-        full = fetch_releases.get(f"{MB_WS}/release/{h['id']}?fmt=json&inc={MB_INC}+discids")
+        # `mb_pace.get` waits its own turn [SPEC-MBP-010]
+        full = mb_pace.get(f"{MB_WS}/release/{h['id']}?fmt=json&inc={MB_INC}+discids")
         if full:
             found.append(full)
     fits = []
@@ -645,8 +645,8 @@ def mark_shared_isrcs(toc: cd_toc.DiscToc, releases: list[dict]) -> list[str]:
     for t in toc.tracks:
         if not _agreed_with(releases, t.number, t.isrc):     # not by isrc_confirms: it reads the marks
             continue
-        # `fetch_releases.get` waits its own turn [SPEC-MBP-010]
-        doc = fetch_releases.get(f"{MB_WS}/isrc/{urllib.parse.quote(t.isrc)}?fmt=json")
+        # `mb_pace.get` waits its own turn [SPEC-MBP-010]
+        doc = mb_pace.get(f"{MB_WS}/isrc/{urllib.parse.quote(t.isrc)}?fmt=json")
         if len((doc or {}).get("recordings") or []) != 1:
             shared.append(t.isrc)    # several recordings, or no answer: not this one's alone
     for r in releases:

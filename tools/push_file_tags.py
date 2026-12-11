@@ -57,12 +57,12 @@ import argparse
 import json
 import os
 import sqlite3
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import remote_peek  # noqa: E402 -- literal()/run_remote_sql(), not duplicated
+import remote_apply  # noqa: E402 -- the one remote patch shell [SPEC-DF-131]
 from tool_io import say  # noqa: E402
 
 BATCH = 200  # audio_md5 values per local lookup -- generous, and the common
@@ -156,31 +156,15 @@ def build_patch(rows: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-REMOTE_TMP = "/tmp/lempi-file-tags-patch.sql"
-
-
-def _scp(local_path: str, host: str, timeout: float) -> None:
-    r = subprocess.run(["scp", local_path, f"{host}:{REMOTE_TMP}"],
-                        capture_output=True, text=True, timeout=timeout)
-    if r.returncode != 0:
-        raise RuntimeError((r.stderr or r.stdout or "scp failed").strip()[:300])
-
-
-def _ssh_apply(host: str, remote_path: str, sudo: bool, timeout: float) -> None:
-    """Stop so the patch is never applied underneath a live writer, apply
-    it through the remote's own `sqlite3`, restart -- the identical shape
-    `[SPEC-DF-111]`'s own recipe uses. `sudo` is the default: this
-    project's own appliance needs it (`[SPEC-DF-121]`, found live -- a bare
-    `systemctl` fails outright as an unprivileged deploy user), and `sudo`
-    in front of an already-privileged command is harmless where it is not
-    needed, which `--no-sudo` exists for regardless.
-    """
-    prefix = "sudo " if sudo else ""
-    remote_cmd = (f"{prefix}systemctl stop lempi && sqlite3 {remote_path} < {REMOTE_TMP} "
-                  f"&& {prefix}systemctl start lempi")
-    r = subprocess.run(["ssh", host, remote_cmd], capture_output=True, text=True, timeout=timeout)
-    if r.returncode != 0:
-        raise RuntimeError((r.stderr or r.stdout or "ssh apply failed").strip()[:300])
+def _push(target: str, sql_text: str, timeout: float) -> tuple[bool, str]:
+    """The patch landed through the one remote patch shell `[SPEC-DF-131]`:
+    the player stopped only where a unit holds the file -- `sudo` only for a
+    system unit -- and started again whether or not the patch applied
+    `[SPEC-DF-127]`. Until 2026-12-10 this was its own
+    `sudo systemctl stop lempi && sqlite3 && sudo systemctl start lempi`,
+    which left the player stopped whenever the patch failed and could not
+    run at all on a user-unit or no-unit node; `--no-sudo` went with it."""
+    return remote_apply.push_patch(target, sql_text, name="lempi-file-tags-patch", timeout=timeout)
 
 
 def main() -> int:
@@ -190,8 +174,6 @@ def main() -> int:
                                       "console's own remembered remote")
     ap.add_argument("--commit", action="store_true")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--no-sudo", action="store_true",
-                     help="skip sudo for the remote's systemctl -- most setups need it")
     ap.add_argument("--timeout", type=float, default=30.0)
     args = ap.parse_args()
 
@@ -240,24 +222,13 @@ def main() -> int:
         return finish(True, remote_gaps=len(gaps), fixed=len(fixes),
                        unresolved=unresolved, landed=False)
 
-    host, sep, remote_path = target.partition(":")
-    if not sep or not remote_path:
-        say(f"target must be user@host:/path, got {target!r}")
-        return finish(False, error="malformed target")
-
-    patch_sql = build_patch(fixes)
-    tmp_local = os.path.join(os.path.dirname(os.path.abspath(args.db)),
-                              ".push-file-tags-patch.sql")
-    with open(tmp_local, "w", encoding="utf-8") as f:
-        f.write(patch_sql)
-    try:
-        _scp(tmp_local, host, args.timeout + 30)
-        _ssh_apply(host, remote_path, not args.no_sudo, args.timeout + 30)
-    except (RuntimeError, subprocess.TimeoutExpired, OSError) as e:
-        say(f"apply failed: {e}")
-        return finish(False, error=str(e))
-    finally:
-        os.remove(tmp_local)
+    host = target.partition(":")[0]
+    ok, out = _push(target, build_patch(fixes), args.timeout + 30)
+    if out:
+        say(out)
+    if not ok:
+        say("apply failed")
+        return finish(False, error=out[-300:] or "apply failed")
 
     say(f"\n{len(fixes)} file(s) fixed on {host}.")
     return finish(True, remote_gaps=len(gaps), fixed=len(fixes),

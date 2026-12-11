@@ -48,6 +48,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import fleet_ssh  # noqa: E402  -- every ssh/scp command line [SPEC-SEC-125]
 # The player's own port, from the one Python mirror of it `[GDE-CLI-100]` --
 # written out here as a number, it was a second definition the crate's
 # guard test refused.
@@ -93,8 +94,7 @@ def ssh(host: str, cmd: str, stdin: bytes | None = None) -> tuple[int, str]:
     """Run `cmd` on `host`; its output read as UTF-8, as the remote writes it
     -- not in this PC's code page, which is how a curly apostrophe crashed the
     remote reads until 2026-10-01."""
-    r = subprocess.run(["ssh", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=10",
-                        "-o", "BatchMode=yes", host, cmd], input=stdin, capture_output=True)
+    r = subprocess.run(fleet_ssh.ssh(host, cmd), input=stdin, capture_output=True)
     return r.returncode, (r.stdout + r.stderr).decode("utf-8", errors="replace").rstrip()
 
 
@@ -139,8 +139,7 @@ def ssh_stream(host: str, cmd: str, feed) -> tuple[int, str]:
         # Two minutes of silence before giving up, not ssh's thirty seconds:
         # lempi02w's wifi, at -76 dBm, went quiet that long 67 minutes into a
         # 1.8 GB copy, 2026-10-15, and the whole copy was lost with it.
-        p = subprocess.Popen(["ssh", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=10",
-                              "-o", "ServerAliveCountMax=12", "-o", "BatchMode=yes", host, cmd],
+        p = subprocess.Popen(fleet_ssh.ssh(host, cmd, silence=120),
                              stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT)
         try:
             feed(p.stdin)

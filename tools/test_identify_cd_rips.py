@@ -139,7 +139,7 @@ def main() -> int:
     eds = editions()
     looked = []
     old = (ingest_cd.lookup_disc_id, ingest_cd.lookup_barcode, ingest_cd.lookup_cd_text,
-           ingest_cd.fetch_releases.get, ingest_cd.fetch_releases.RATE_S)
+           ingest_cd.mb_pace.get)
     ingest_cd.lookup_disc_id = lambda toc: ("none", [])
     ingest_cd.lookup_barcode = lambda b: ("none", [])
     # [SPEC-RIP-067]: each ISRC asked after, as MusicBrainz has them -- Band
@@ -150,7 +150,7 @@ def main() -> int:
         code = url.split("/isrc/")[1].split("?")[0]
         isrcs_asked.append(code)
         return {"recordings": [{"id": "a"}, {"id": "b"}] if code == "GBCCS1000004" else [{"id": "a"}]}
-    ingest_cd.fetch_releases.get, ingest_cd.fetch_releases.RATE_S = by_isrc, 0
+    ingest_cd.mb_pace.get = by_isrc
 
     def by_text(toc, disc_id=None):
         disc = 2 if toc.tracks[0].title == "Band on the Run" else 1
@@ -236,7 +236,7 @@ def main() -> int:
               f"both discs linked as their tracks' album: {links}")
     finally:
         (ingest_cd.lookup_disc_id, ingest_cd.lookup_barcode, ingest_cd.lookup_cd_text,
-         ingest_cd.fetch_releases.get, ingest_cd.fetch_releases.RATE_S) = old
+         ingest_cd.mb_pace.get) = old
 
     print()
     if FAILED:

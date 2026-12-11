@@ -40,6 +40,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime
+import fleet_ssh  # every ssh/scp command line [SPEC-SEC-125]
 
 # Where the co-resident player listens. A different number from Vipunen's own
 # because they are different services on the same machine, and because
@@ -254,8 +255,8 @@ def _remote_set_flag(remote: str, port: int, kind: str, subject_id: str, flagged
            f"?flagged={'true' if flagged else 'false'}")
     try:
         r = subprocess.run(
-            ["ssh", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes", host,
-             f"curl -s -o /dev/null -w '%{{http_code}}' --max-time 5 -X POST {shlex.quote(url)}"],
+            fleet_ssh.ssh(host, f"curl -s -o /dev/null -w '%{{http_code}}' --max-time 5 -X POST "
+                                f"{shlex.quote(url)}", connect_timeout=5),
             capture_output=True, text=True, timeout=timeout)
     except (subprocess.TimeoutExpired, OSError):
         return False

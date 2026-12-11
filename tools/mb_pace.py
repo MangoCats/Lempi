@@ -22,13 +22,26 @@ AcoustID keep their own `[SPEC-MBP-040]`.
 
     import mb_pace
     mb_pace.wait(url)       # before every request, retries included
+
+**And one fetch on top of it** `[SPEC-MBP-050]`: `get(url)` for JSON, or
+`get_text(url)` for the body as it came, each paced, retried and identified
+the same way. Until 2026-12-10 `fetch_releases.py` and `fetch_chosen_tracks.py`
+each had the same twenty lines, `fetch_works.py` a variant that retried a 400
+as readily as a 503, and `pending.py` none at all. Eight more tools borrowed
+`fetch_releases.get`, and seven tools still kept a wait of their own beside the
+pace, waiting about twice as long as `[SPEC-MBP-010]` says they wait.
+
+    doc = mb_pace.get(f"{MB}/release/{rid}?fmt=json")    # None: no such id
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 
 # MusicBrainz's published rate, and the margin over it the maintainer set on
 # 2026-11-19: a fifth, so a slow clock or a request timed at the edge of the
@@ -128,3 +141,51 @@ def wait(url: str, path: str | None = None, interval: float = MIN_INTERVAL_S) ->
         time.sleep(delay)
         return delay
     return 0.0
+
+
+# Who is asking, as MusicBrainz asks every client to say: an application name,
+# a version and a way to reach its maintainer.
+AGENT = "Lempi-Vipunen/0.1 ( https://github.com/MangoCats/Lempi )"
+
+# What a retry can cure: their documented "slow down" (503, and 429), and a
+# server error that is gone a moment later. Anything else -- a 400, a 401 --
+# is the request's own fault and is the same on every attempt.
+RETRY_CODES = frozenset({429, 500, 502, 503, 504})
+
+
+def get_text(url: str, tries: int = 4, timeout: float = 30) -> str | None:
+    """The body of `url`, paced like every request here; `None` when there is
+    no such thing (404 -- an id gone, or merged away). A busy or failing
+    server, or the network, is tried `tries` times, two, four and eight
+    seconds apart; the last failure is raised, so a caller can tell "nothing
+    there" from "nobody answered".
+
+    503 is their documented "slow down", and over a long run it is routine
+    rather than exceptional -- one in five on the first trial of the release
+    scan. Backing off is the difference between a complete scan and one with
+    holes that look exactly like missing data."""
+    req = urllib.request.Request(url, headers={"User-Agent": AGENT})
+    for attempt in range(tries):
+        try:
+            wait(url)       # every attempt is a request [SPEC-MBP-010]
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            if e.code in RETRY_CODES and attempt < tries - 1:
+                time.sleep(2 ** attempt * 2)
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt < tries - 1:
+                time.sleep(2 ** attempt * 2)
+                continue
+            raise
+    return None
+
+
+def get(url: str, tries: int = 4, timeout: float = 30) -> dict | None:
+    """`url`'s JSON, through `get_text`: `None` for a 404, raised on failure."""
+    body = get_text(url, tries, timeout)
+    return None if body is None else json.loads(body)

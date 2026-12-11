@@ -31,10 +31,39 @@ database here is `[PI5-LIB-010]`.
 import base64
 import hashlib
 import json
+import operator
 import os
 import pathlib
 import sqlite3
 import sys
+
+
+# ------------------------------------------------------------ the three-way rule --
+ALREADY, APPLY, CONFLICT = "already", "apply", "conflict"
+
+
+def three_way(held, was, now, same=operator.eq):
+    """What a receiver does with one row `[SPEC-DF-101]`, comparing what it
+    holds with the patch's baseline (`was`) and target (`now`):
+
+      held == now  -> ALREADY: the change is here; nothing to do. Asked first,
+                      so a row whose baseline and target agree is never moved.
+      held == was  -> APPLY: unchanged here since the baseline.
+      neither      -> CONFLICT: changed here meanwhile.
+
+    The one statement of the rule in Python, since 2026-12-10; until then
+    `_apply`, `_tally`, `apply_member` and `apply_changes.classify` each wrote
+    it out. Its users differ only in what "equal" means -- a digest, a tuple,
+    fields within a float's tolerance -- and in what a conflict costs: this
+    file's `apply` refuses the whole patch, a member keeps its own row, and
+    `apply_changes.py` refuses that one record. `lempi_core::mesh_sync::apply`
+    is the member's rule in Rust, kept apart on purpose: it compares values,
+    not this file's digests, which Rust cannot reproduce for every float."""
+    if same(held, now):
+        return ALREADY
+    if same(held, was):
+        return APPLY
+    return CONFLICT
 
 
 def open_ro(path):
@@ -204,9 +233,10 @@ def apply_member(db, patch, tables):
                 cur = c.execute(f"SELECT {', '.join(cols)} FROM {name} WHERE {where} LIMIT 1", k).fetchone()
                 now = None if r["now"] is None else tuple(dec(v) for v in r["now"])
                 was = None if r["was"] is None else tuple(dec(v) for v in r["was"])
-                if cur == now:
+                verdict = three_way(cur, was, now)
+                if verdict == ALREADY:
                     counts["already"] += 1
-                elif cur == was:
+                elif verdict == APPLY:
                     c.execute(f"DELETE FROM {name} WHERE {where}", k)
                     if now is not None:
                         c.execute(f"INSERT INTO {name} ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", now)
@@ -580,10 +610,10 @@ def _apply(c, db, patch_path, commit):
         for r in e["rows"]:
             k = [dec(v) for v in r["key"]]
             cur = c.execute(f"SELECT {', '.join(cols)} FROM {name} WHERE {where} LIMIT 1", k).fetchone()
-            held = digest(cur)
-            if held == r["now"]:
+            verdict = three_way(digest(cur), r["was"], r["now"])
+            if verdict == ALREADY:
                 counts["already"] += 1
-            elif held == r["was"]:
+            elif verdict == APPLY:
                 counts["applied"] += 1
                 if cur is not None:
                     deletes.append((delete, k))
@@ -735,9 +765,10 @@ def _tally(c, db, patch, conflict=lambda name, k: None):
             k = [dec(v) for v in r["key"]]
             cur = c.execute(f"SELECT {', '.join(have)} FROM {name} WHERE {where} LIMIT 1", k).fetchone()
             held = None if cur is None else digest([dict(zip(have, cur), **fill)[col] for col in cols])
-            if held == r["now"]:
+            verdict = three_way(held, r["was"], r["now"])
+            if verdict == ALREADY:
                 counts["already"] += 1
-            elif held == r["was"]:
+            elif verdict == APPLY:
                 counts["apply"] += 1
             else:
                 counts["conflict"] += 1

@@ -1,5 +1,9 @@
 //! Stage 0: can Lempi name a passage in MPD's terms? `[IMPL-MPD-010]`
 //!
+//! **On hiatus since 2026-12-10** `[IMPL-MPD-080]`: kept compiling, so it
+//! can return, but not under development. The guest backend in `lempi`
+//! (`mpd_backend.rs`) is not on hiatus.
+//!
 //! The command line is `cli::specs::mpd_map`; `mpd_map --help` prints it.
 //!
 //! `--uris` runs the same ladder against a **captured** URI list, one relative

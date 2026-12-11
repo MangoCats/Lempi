@@ -1716,8 +1716,8 @@ def test_cd_text_lookup():
             return hits
         rid = url.split("/release/")[1].split("?")[0]
         return full.get(rid)
-    old = (ingest_cd.fetch_releases.get, ingest_cd.fetch_releases.RATE_S)
-    ingest_cd.fetch_releases.get, ingest_cd.fetch_releases.RATE_S = fake, 0
+    old = ingest_cd.mb_pace.get
+    ingest_cd.mb_pace.get = fake
     try:
         outcome, rels = ingest_cd.lookup_cd_text(sheet)
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(asked[0]).query)["query"][0]
@@ -1734,7 +1734,7 @@ def test_cd_text_lookup():
         hits["releases"] = hits["releases"][-1:]
         check(ingest_cd.lookup_cd_text(sheet) == ("none", []), "only a misfit: nothing, not a guess")
     finally:
-        ingest_cd.fetch_releases.get, ingest_cd.fetch_releases.RATE_S = old
+        ingest_cd.mb_pace.get = old
 
 
 def test_lookup_cascade():
@@ -1835,9 +1835,9 @@ def test_isrc_without_a_pick():
         asked.append(code)
         return {"GBAAA1000001": {"recordings": [{"id": "p1"}, {"id": "p1-dup"}]}}.get(
             code, {"recordings": [{"id": "x"}]} if code != "GBAAA1000003" else None)
-    old = (ingest_cd.fetch_releases.get, ingest_cd.fetch_releases.RATE_S, ingest_cd.lookup_disc_id,
+    old = (ingest_cd.mb_pace.get, ingest_cd.lookup_disc_id,
            ingest_cd.lookup_barcode, ingest_cd.lookup_cd_text)
-    ingest_cd.fetch_releases.get, ingest_cd.fetch_releases.RATE_S = isrc_lookup, 0
+    ingest_cd.mb_pace.get = isrc_lookup
     try:
         tracks3 = [cd_toc.TocTrack(n, 0, 60000, 0, 0, title=f"Song {n}", isrc=code)
                    for n, code in ((1, "GBAAA1000001"), (2, "GBAAA1000099"), (3, "GBAAA1000003"))]
@@ -1866,7 +1866,7 @@ def test_isrc_without_a_pick():
         check(o == "cd-text" and rels[0]["_shared_isrcs"] == ["GBAAA1000001", "GBAAA1000003"],
               f"editions found by CD-TEXT: marked: {o} {rels[0].get('_shared_isrcs')}")
     finally:
-        (ingest_cd.fetch_releases.get, ingest_cd.fetch_releases.RATE_S, ingest_cd.lookup_disc_id,
+        (ingest_cd.mb_pace.get, ingest_cd.lookup_disc_id,
          ingest_cd.lookup_barcode, ingest_cd.lookup_cd_text) = old
 
 

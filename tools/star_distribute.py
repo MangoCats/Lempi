@@ -46,6 +46,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import fleet_ssh  # noqa: E402  -- every ssh/scp command line [SPEC-SEC-125]
 import star_merge  # noqa: E402  -- which listener tables are a node's own
 import star_patch  # noqa: E402
 import transfer_hold  # noqa: E402  -- a shared radio pauses for an upload [PI3-AIM-170]
@@ -66,8 +67,7 @@ def ssh(host, cmd, quiet=False, timeout=None):
     2026-10-15, at a `mv` that had finished in milliseconds, and its
     keepalives did not end it: the far end was answering them."""
     try:
-        r = subprocess.run(["ssh", "-n", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=10",
-                            "-o", "ServerAliveCountMax=6", host, cmd],
+        r = subprocess.run(fleet_ssh.ssh(host, cmd, no_stdin=True),
                            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=timeout)
     except subprocess.TimeoutExpired:
         out = f"no answer from {host} within {timeout:.0f} s"
@@ -96,7 +96,7 @@ class Failed(Exception):
 
 def upload(host, local, remote):
     with transfer_hold.held_ssh(host, say=say):
-        r = subprocess.run(["scp", "-q", "-o", "ServerAliveInterval=10", local, f"{host}:{remote}"])
+        r = subprocess.run(fleet_ssh.scp(local, f"{host}:{remote}"), stdin=subprocess.DEVNULL)
     rc, out = ssh(host, f"sha256sum {shlex.quote(remote)}", quiet=True)
     if r.returncode or rc or out.split()[0] != sha256(local):
         raise Failed(f"upload of {local} did not arrive intact")

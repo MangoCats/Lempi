@@ -80,6 +80,7 @@ import statistics
 import subprocess
 import sys
 import time
+import fleet_ssh  # every ssh/scp command line [SPEC-SEC-125]
 
 try:
     import websockets
@@ -108,8 +109,7 @@ def clock_offset(host: str, user: str) -> tuple[str, float] | None:
     bare = host.split(":")[0]
     try:
         out = subprocess.run(
-            ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6",
-             f"{user}@{bare}", "chronyc tracking"],
+            fleet_ssh.ssh(f"{user}@{bare}", "chronyc tracking", connect_timeout=6),
             capture_output=True, text=True, timeout=25).stdout
     except Exception:  # noqa: BLE001 -- an unreachable node is a fact, not a crash
         return None

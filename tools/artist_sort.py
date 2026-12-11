@@ -9,7 +9,7 @@ them by 2026-10-01, Cyndi Lauper among them, sorting under C.
 
 `record()` fills a sort name an artist lacks and never replaces one, so a
 person's or MuLibPlay's stands. `fill()` asks MusicBrainz for each artist
-lacking one, one request a second, as `fetch_releases.py` does; a CD add
+lacking one, at the machine's one MusicBrainz pace (`mb_pace`); a CD add
 calls it for the artists AcoustID named, which come with no sort name, and
 this command runs it for the whole library.
 
@@ -23,10 +23,10 @@ import argparse
 import os
 import re
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import fetch_releases  # noqa: E402  -- get(), RATE_S, the User-Agent
+import fetch_releases  # noqa: E402  -- BASE
+import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace and fetch [SPEC-MBP-010], [SPEC-MBP-050]
 import lempi_db  # noqa: E402
 
 MB_WS = fetch_releases.BASE.rsplit("/", 1)[0]
@@ -53,16 +53,14 @@ def lacking(conn, mbids=None) -> list[str]:
 
 
 def lookup(mbid: str) -> str | None:
-    return (fetch_releases.get(f"{MB_WS}/artist/{mbid}?fmt=json") or {}).get("sort-name")
+    return (mb_pace.get(f"{MB_WS}/artist/{mbid}?fmt=json") or {}).get("sort-name")
 
 
 def fill(conn, mbids=None, write: bool = True, say=print) -> tuple[int, int]:
     """Ask MusicBrainz for each artist lacking a sort name, and record it
     unless `write` is false. `(found, not_found)`."""
     found = missing = 0
-    for i, mbid in enumerate(lacking(conn, mbids)):
-        if i:
-            time.sleep(fetch_releases.RATE_S)
+    for mbid in lacking(conn, mbids):
         sort_name = lookup(mbid)
         name = (conn.execute("SELECT name FROM artists WHERE mbid = ?1", (mbid,)).fetchone() or ["?"])[0]
         if not sort_name:

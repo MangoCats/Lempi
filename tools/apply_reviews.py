@@ -92,30 +92,21 @@ def catalogue_names(conn: sqlite3.Connection, mbid: str) -> dict:
     return {"title": row[0], "artists": [(a, n) for a, n in artists]}
 
 
-_ASKED = [0.0]
-
 
 def musicbrainz_names(mbid: str) -> dict:
     """A recording's title and credited artists from MusicBrainz, for a
     chosen recording nothing here has a name for. The network is the last
-    resort, after the cache and the catalogue; one request a second, as every
-    tool here asks. `{}` when MusicBrainz does not answer, and the decision is
+    resort, after the cache and the catalogue, at the machine's one pace. `{}` when MusicBrainz does not answer, and the decision is
     then refused as before, never written nameless."""
     if not re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", mbid or ""):
         return {}
-    import time
-    import fetch_releases
-    wait = fetch_releases.RATE_S - (time.time() - _ASKED[0])
-    if wait > 0:
-        time.sleep(wait)
+    import mb_pace     # paced with every other request [SPEC-MBP-010]
     try:
         base = os.environ.get("LEMPI_MUSICBRAINZ_URL", "https://musicbrainz.org").rstrip("/")
-        doc = fetch_releases.get(f"{base}/ws/2/recording/{mbid}?inc=artists&fmt=json")
+        doc = mb_pace.get(f"{base}/ws/2/recording/{mbid}?inc=artists&fmt=json")
     except Exception as e:          # noqa: BLE001 -- refused below, and said
         say(f"    MusicBrainz could not be asked about {mbid}: {e}")
         doc = None
-    finally:
-        _ASKED[0] = time.time()
     if not doc or not doc.get("title"):
         return {}
     return {"title": doc["title"],

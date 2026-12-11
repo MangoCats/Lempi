@@ -42,8 +42,6 @@ def main() -> int:
     asked = []
     real = artist_sort.lookup
     artist_sort.lookup = lambda m: asked.append(m) or {LAUPER: "Lauper, Cyndi", ADAMS: "WRONG"}.get(m)
-    sleep = artist_sort.time.sleep
-    artist_sort.time.sleep = lambda s: None
     try:
         print("only a MusicBrainz artist lacking one is asked about")
         c = library()
@@ -69,7 +67,6 @@ def main() -> int:
         check(asked == [LAUPER], f"asked {asked}")
     finally:
         artist_sort.lookup = real
-        artist_sort.time.sleep = sleep
     print()
     if FAILED:
         print(f"{len(FAILED)} check(s) failed")

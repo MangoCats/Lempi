@@ -39,6 +39,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+import fleet_ssh  # noqa: E402  -- every ssh/scp command line [SPEC-SEC-125]
 import staged  # noqa: E402  -- utf8_output
 from tool_io import say  # noqa: E402
 
@@ -133,8 +134,7 @@ def machines(only=None) -> dict:
 
 def census(name: str, spec: dict) -> dict:
     if spec.get("host"):
-        cmd = ["ssh", "-o", "ConnectTimeout=15", "-o", "BatchMode=yes", spec["host"],
-               "python3", "-", spec["listener"], spec["library"]]
+        cmd = fleet_ssh.ssh(spec["host"], "python3", "-", spec["listener"], spec["library"])
     else:
         cmd = [sys.executable, "-", os.path.join(ROOT, spec["listener"]), os.path.join(ROOT, spec["library"])]
     r = subprocess.run(cmd, input=CENSUS, capture_output=True, text=True, encoding="utf-8", timeout=600)

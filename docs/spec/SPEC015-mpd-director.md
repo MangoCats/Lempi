@@ -15,6 +15,9 @@ How Lempi's Program Director `[SPEC009]` reaches the MPD ecosystem: what MPD alr
 > [architecture.md §3](../architecture.md#3-the-backend-seam). `lempi-mpd`
 > below names the **role** — the Director acting as an MPD client — not a
 > literal binary; `[SPEC-MPD-070]` gives the corrected mechanism.
+>
+> **The prototype's own binaries (`mpd_map` … `mpd_session`) are on hiatus
+> since 2026-12-10** `[IMPL-MPD-080]`; the backend in `lempi` is not.
 
 ---
 

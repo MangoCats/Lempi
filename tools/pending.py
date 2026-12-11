@@ -220,10 +220,7 @@ def musicbrainz(tags: dict, ms: int) -> list[dict]:
     for alb in ([album, None] if album else [None]):
         query = f"recording:{q(title)} AND artist:{q(artist)}" + (f" AND release:{q(alb)}" if alb else "")
         url = f"{MB}?fmt=json&limit=15&query=" + urllib.parse.quote(query)
-        req = urllib.request.Request(url, headers={"User-Agent": AGENT})
-        mb_pace.wait(url)     # the machine's one MusicBrainz pace [SPEC-MBP-010]
-        with urllib.request.urlopen(req, timeout=30) as r:
-            found = json.load(r).get("recordings", [])
+        found = (mb_pace.get(url) or {}).get("recordings", [])     # paced [SPEC-MBP-050]
         if found:
             break
     rows = []

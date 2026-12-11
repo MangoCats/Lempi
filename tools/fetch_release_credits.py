@@ -23,10 +23,10 @@ import argparse
 import os
 import sqlite3
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import fetch_releases  # noqa: E402
+import fetch_releases  # noqa: E402  -- BASE, credit_of
+import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace and fetch [SPEC-MBP-010], [SPEC-MBP-050]
 import lempi_db        # noqa: E402
 
 # The releases an album can be named after, lacking a credit.
@@ -76,7 +76,7 @@ def main() -> int:
     filled = gone = empty = 0
     try:
         for i, mbid in enumerate(todo, 1):
-            doc = fetch_releases.get(f"{fetch_releases.BASE}/{mbid}?inc=artist-credits&fmt=json")
+            doc = mb_pace.get(f"{fetch_releases.BASE}/{mbid}?inc=artist-credits&fmt=json")
             credit = fetch_releases.credit_of(doc) if doc else None
             if doc is None:
                 gone += 1
@@ -92,7 +92,6 @@ def main() -> int:
                 filled += 1
             if i % 25 == 0 or i == len(todo):
                 print(f"  {i}/{len(todo)}: {filled} filled, {empty} with no credit, {gone} gone", flush=True)
-            time.sleep(fetch_releases.RATE_S)
     except KeyboardInterrupt:
         print("stopped; what was asked is kept, and a re-run takes up the rest")
     finally:

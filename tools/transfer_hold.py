@@ -23,6 +23,7 @@ import subprocess
 import threading
 import urllib.error
 import urllib.request
+import fleet_ssh  # every ssh/scp command line [SPEC-SEC-125]
 
 from lempi_control import LEMPI_DEFAULT_PORT  # the guarded mirror [GDE-CLI-100]
 
@@ -49,7 +50,7 @@ def _http_post(url):
 def _ssh_post(host, path):
     cmd = f"curl -s -m 5 -X POST {shlex.quote('http://localhost:%d%s' % (LEMPI_DEFAULT_PORT, path))}"
     try:
-        r = subprocess.run(["ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, cmd],
+        r = subprocess.run(fleet_ssh.ssh(host, cmd, connect_timeout=10, no_stdin=True),
                            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return None

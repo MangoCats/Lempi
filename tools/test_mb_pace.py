@@ -123,12 +123,73 @@ def test_processes_take_turns() -> None:
     check(all(g >= interval - 0.05 for g in gaps), f"each the interval after the last: {[round(g, 3) for g in gaps]}")
 
 
+def test_the_one_fetch() -> None:
+    print("get(): JSON, None for a 404, a busy server tried again, a bad request not [SPEC-MBP-050]")
+    import http.server
+    import json
+    import threading
+    import urllib.error
+    hits = {}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits[self.path] = hits.get(self.path, 0) + 1
+            code, body = {"/ok": (200, {"id": "x"}), "/missing": (404, None), "/bad": (400, None),
+                          "/busy": (503, None) if hits[self.path] == 1 else (200, {"id": "late"}),
+                          "/down": (503, None)}[self.path]
+            self.send_response(code)
+            self.end_headers()
+            if body is not None:
+                self.wfile.write(json.dumps(body).encode())
+            check(self.headers.get("User-Agent") == mb_pace.AGENT, "every request says who asks")
+
+        def log_message(self, *a):
+            pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    sleep, mb_pace.time.sleep = mb_pace.time.sleep, lambda s: None   # the backoff, not the pace
+    try:
+        check(mb_pace.get(f"{base}/ok") == {"id": "x"}, "an answer is its JSON")
+        check(mb_pace.get(f"{base}/missing") is None and hits["/missing"] == 1, "a 404 is None, asked once")
+        check(mb_pace.get(f"{base}/busy") == {"id": "late"} and hits["/busy"] == 2, "a 503 is tried again")
+        try:
+            mb_pace.get(f"{base}/bad")
+            raised = False
+        except urllib.error.HTTPError:
+            raised = True
+        check(raised and hits["/bad"] == 1, f"a 400 is raised at once, not retried: {hits.get('/bad')}")
+        try:
+            mb_pace.get(f"{base}/down", tries=3)
+            raised = False
+        except urllib.error.HTTPError:
+            raised = True
+        check(raised and hits["/down"] == 3, f"a server that stays busy is raised after the last try: {hits.get('/down')}")
+        check(mb_pace.get_text(f"{base}/ok") == '{"id": "x"}', "get_text: the body as it came")
+    finally:
+        mb_pace.time.sleep = sleep
+        srv.shutdown()
+
+
+def test_no_tool_asks_by_itself() -> None:
+    print("every MusicBrainz request goes through mb_pace.get: no tool waits on the pace by itself")
+    here = os.path.dirname(os.path.abspath(__file__))
+    found = []
+    for name in sorted(os.listdir(here)):
+        if name.endswith(".py") and not name.startswith("test_") and name != "mb_pace.py":
+            with open(os.path.join(here, name), encoding="utf-8") as fh:
+                found += [f"{name}:{n}" for n, line in enumerate(fh, 1) if "mb_pace.wait(" in line]
+    check(not found, f"its own request beside mb_pace.get at {found}")
+
+
 def main() -> int:
     test_the_interval()
     test_which_requests_wait()
     test_turns()
     test_wait_waits()
     test_processes_take_turns()
+    test_the_one_fetch()
+    test_no_tool_asks_by_itself()
     print()
     if FAILED:
         print(f"{len(FAILED)} check(s) failed")

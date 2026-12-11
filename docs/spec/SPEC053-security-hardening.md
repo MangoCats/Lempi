@@ -112,7 +112,21 @@ the ssh injection of `[SPEC-SEC-040]`, are **deferred to removing ssh from the
 mesh data plane** (`[SPEC-MTR-220]`), which deletes the whole chain rather than
 patching it. The general-purpose x86 nodes neither need nor are given open sudo:
 `tools/remote_apply.py` stops the player around a DB write without sudo where a
-service does not require it. Test: `tools/test_remote_apply.py`.
+service does not require it. Test: `tools/test_remote_apply.py`. Since
+2026-12-10 every tool's remote patch goes through it `[SPEC-DF-131]`; until
+then `push_file_tags.py` and the console's review push used `sudo` whatever
+the node was.
+
+**`[SPEC-SEC-125]` Every ssh and scp a tool runs carries one set of options.**
+`tools/fleet_ssh.py`, since 2026-12-10: `BatchMode=yes`, so a tool never sits on
+a password prompt nobody can see and a host it cannot authenticate to fails at
+once; a connect timeout; and a keepalive stated as the silence tolerated, 60 s
+unless a caller asks otherwise (the bundle stream asks 120). About fifteen tools
+had spelled their own, and three -- `push_file_tags`, `sync_preferences`,
+`resolve_mesh_conflict` -- called a bare `ssh host`. It narrows how ssh fails; it
+does not change what ssh may reach, which stays `[SPEC-MTR-220]`'s to remove.
+Test: `tools/test_fleet_ssh.py`, which also refuses an ssh or scp command line
+built by hand in any tool.
 
 ## 7. Tooling and governance
 
