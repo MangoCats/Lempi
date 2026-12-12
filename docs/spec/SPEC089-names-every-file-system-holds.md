@@ -1,6 +1,6 @@
 # SPEC089: Names Every File System Holds
 
-**Design Specification — Tier 2 · proposed 2026-12-09, artist folders added 2026-12-12, not yet built**
+**Design Specification — Tier 2 · proposed 2026-12-09, artist folders added 2026-12-12, partly built `[SPEC-PNM-900]`**
 
 Lempi's music crosses file systems that disagree about names. Windows and a phone's card hold `Alice In Chains` and `Alice in Chains` as one folder; a Pi and Android's own staging hold them as two. This spec gives every music path one spelling per folder, made where names are made, recorded as the disk holds it, adopted where music lands, and checked everywhere it travels. Since 2026-12-12 it also gives each artist one folder, named from the artist's MusicBrainz sort name, so that no artist is filed under several spellings. It also specifies the one-time migration of what is already stored.
 
@@ -59,19 +59,21 @@ It replaces `ingest_cd.safe_name` and `pending.safe`. Each of those carries its 
 
 **`[SPEC-PNM-105]` An album's artist comes from the catalogue's credits, album by album, never from a file's tags.** An album is a folder holding audio; a file loose in an artist's folder is an album of one, and its sidecars (the same stem: `.cue`, `.log`) go with it. In order:
 
-1. **Various Artists**, when more than half its files were taken from a release credited to Various Artists (`file_releases`).
-2. **The artist credited on at least 80% of its credited files**, taking each file's highest-weighted credit. A recording credited to two artists equally, as a duet is, counts for the one credited on more files in the library: the catalogue keeps a credit's weight but not its order (maintainer, 2026-12-12).
-3. **Otherwise it stays where it is**, and the check reports it: a mixed folder, or one with no file credited.
+1. **Various Artists**, when it holds more than one file and more than half were taken from a release credited to Various Artists (`file_releases`). One track from a soundtrack is its own artist's song.
+2. **The artist credited on at least 80% of its credited files.** A file's artist is its one passage's highest-weighted credit; a file holding a whole album or a mix is the artist of 80% of its album passages, or no one's. A recording credited to two artists equally, as a duet is, counts for the one credited on more files in the library: the catalogue keeps a credit's weight but not its order (maintainer, 2026-12-12).
+3. **Otherwise it stays with its folder**, and the check reports it: a mixed album, or one with no file credited. It goes where its folder goes. A folder holding no album that is any one artist's goes to the artist whose folder name has exactly its words, in any order (`Roger Waters` to `Waters, Roger`), and otherwise stays as it is.
+
+A top-level folder already named for an artist whose albums it holds stays that artist's, however many guests' albums lie beside them. What lies loose in an artist's folder nested inside another's goes with the nested artist.
 
 A solo record or side project goes to its own artist, out of the band's folder: Donald Fagen's records leave `Steely Dan`, *Bella Donna* leaves `Fleetwood Mac` (maintainer, 2026-12-12).
 
-By album, because a majority over a whole artist folder files a band under a guest: measured that way, `Doors, The` came out as Jim Morrison, and a cast recording's folder as one of its singers. By credits, because tags can lie: 54 files in five *Greatest Hits* folders carry Heart's artist and titles in their own tags, while the catalogue credits each to its real recording.
+By album, because a majority over a whole artist folder files a band under a guest: measured that way, `Doors, The` came out as Jim Morrison, and a cast recording's folder as one of its singers. Each refinement above was found reading the hub's plan of 2026-12-12: *Tranceport*, a DJ mix in one file, credited Paul van Dyk on 2 of its 12 tracks; Pharrell's *Happy*, from a soundtrack, made his folder a compilation's. By credits, because tags can lie: 54 files in five *Greatest Hits* folders carry Heart's artist and titles in their own tags, while the catalogue credits each to its real recording.
 
 Measured on the hub 2026-12-12, of 926 album folders: 823 stay with the artist whose folder holds them, 19 go to another artist's, 67 to Various Artists, and 17 stay where they are, 13 mixed and 4 uncredited. Those counts are before the kept folder `[SPEC-PNM-120]` is set aside.
 
 **`[SPEC-PNM-110]` A sort name counts only as MusicBrainz gave it.** Most of the catalogue's `artists.sort_name` did not come from there: 518 of 1,431 rows hold a real MBID from another source, 465 of them inherited from mulib, which wrote sort keys of its own. It has `Ten Thousand Maniacs`, `Thirty Eight Special`, `Ac Dc` and `Guns N Roses`; MusicBrainz names those artists `10,000 Maniacs`, `38 Special`, `AC/DC` and `Guns N’ Roses`. So:
 - each artist with a real MBID is read from its MusicBrainz artist record once, through the machine-wide pace `[SPEC082]`: about ten minutes for the 518;
-- what it gives is stored in a table of its own, `artist_names` (`mbid`, `sort_name`, `disambiguation`, `folder`, `read_at`), leaving `artists` as it is (maintainer, 2026-12-12). No folder is named from a sort name that table does not hold;
+- what it gives is stored in a table of its own, `artist_names` (`mbid`, `sort_name`, `disambiguation`, `area`, `folder`, `read_at`), leaving `artists` as it is (maintainer, 2026-12-12). The table is in a database of its own beside the pair, `data/artist_names.db`, because star sync merges every table the catalogue holds. The writers find it by `LEMPI_ARTIST_NAMES`, which the console sets. No folder is named from a sort name that table does not hold;
 - an artist with no MusicBrainz identity, a local edition's (`Mangocats`) or a `local:` row, is filed under its name as the catalogue holds it.
 
 How `artist_names` reaches the nodes is open `[SPEC-PNM-935]`.
@@ -86,7 +88,7 @@ How `artist_names` reaches the nodes is open `[SPEC-PNM-935]`.
 
 The check reports every group of more than one, with each artist's folder, so a disambiguation is never silent `[GDE-DEP-060]`.
 
-**`[SPEC-PNM-120]` Only the artist folder is computed, and one folder is kept.** An album folder and a file keep their names, apart from cleaning and adopting a spelling already there `[SPEC-PNM-020]` `[SPEC-PNM-945]`. Album folders keep the three styles they arrived in (`Title (Year)`, `Under_scored`, and others), and a file loose in an artist's folder stays loose there, moving with its album of one (maintainer, 2026-12-12). Measured 2026-12-12: of 7,453 catalogued files, 7,078 lie at `<artist>/<album>/<file>`, 338 loose in an artist's folder, and 37 one level deeper, all of them *Bella Donna* inside `Fleetwood Mac`, which `[SPEC-PNM-105]` moves to its own artist. A top-level folder a person made as a category is not an artist. Its albums go where `[SPEC-PNM-105]` sends them, as `Various` (107 files) does, unless the folder is on the kept list, `fixtures/names/kept.txt`. One is, by the maintainer's word of 2026-12-12: `Children's` (135 files). A kept folder is not emptied, and no album moves into it.
+**`[SPEC-PNM-120]` Only the artist folder is computed, and one folder is kept.** An album folder and a file keep their names, apart from cleaning and adopting a spelling already there `[SPEC-PNM-020]` `[SPEC-PNM-945]`. Album folders keep the three styles they arrived in (`Title (Year)`, `Under_scored`, and others), and a file loose in an artist's folder stays loose there, moving with its album of one (maintainer, 2026-12-12). Measured 2026-12-12: of 7,453 catalogued files, 7,078 lie at `<artist>/<album>/<file>`, 338 loose in an artist's folder, and 37 one level deeper, all of them *Bella Donna* inside `Fleetwood Mac`, which `[SPEC-PNM-105]` moves to its own artist. A top-level folder a person made as a category is not an artist. Its albums go where `[SPEC-PNM-105]` sends them, as `Various` (107 files) does, unless the folder is on the kept list, `fixtures/names/kept.txt`. One is, by the maintainer's word of 2026-12-12: `Children's` (135 files). A kept folder is not emptied, and no album moves into it. A top-level folder whose name starts `_` is the system's, kept without being listed: `_Rips` is the CD import's inbox, `_Retired` the files a merge retired.
 
 ## 5. The safety net
 
@@ -168,14 +170,14 @@ Moves are all or nothing per folder, as `[SPEC-NAM-050]`'s are: one that fails p
 
 ## 8. Open
 
-**`[SPEC-PNM-900]` Not built.** To build, in order:
-1. the module, with the fold table and the artist rule (`[SPEC-PNM-010]`..`[SPEC-PNM-015]`, `[SPEC-PNM-100]`..`[SPEC-PNM-120]`);
-2. the sort names read from MusicBrainz `[SPEC-PNM-110]`;
-3. the check `[SPEC-PNM-050]`, and the audit of the hub and each node `[SPEC-PNM-060]`;
-4. the migration, after a person has read the reports;
-5. the composers and the read-back `[SPEC-PNM-020]` `[SPEC-PNM-030]`;
-6. the importer `[SPEC-PNM-040]` and the export's refusal `[SPEC-PNM-045]`;
-7. the member's report `[SPEC-PNM-055]`, which needs an app build.
+**`[SPEC-PNM-900]` Partly built, 2026-12-12, for the hub.** In order, with what stands:
+1. the module, with the fold table and the artist rule (`[SPEC-PNM-010]`..`[SPEC-PNM-015]`, `[SPEC-PNM-100]`..`[SPEC-PNM-120]`): `portable_names.py` and `artist_folders.py`. The Rust twin, `lempi_core::names`, is not built; nothing in Rust composes a hub path yet;
+2. the sort names read from MusicBrainz `[SPEC-PNM-110]`: `artist_folders.py names`;
+3. the check `[SPEC-PNM-050]`: `check_names.py`, run by hand. Not yet in the console, before an export, or before a star-sync run;
+4. the migration: `artist_folders.py commit`, journaled, with `resume` and `undo`; run on the hub after a person has read its plan;
+5. the composers `[SPEC-PNM-020]`: the CD import's proposed folder and its add, and induction. `ingest_folder`, `/finish` and retiring are not yet, nor the read-back `[SPEC-PNM-030]`;
+6. the importer `[SPEC-PNM-040]` and the export's refusal `[SPEC-PNM-045]`: not built;
+7. the member's report `[SPEC-PNM-055]`, which needs an app build: not built.
 
 Steps 5 and 6 hold the hub and members to the rule from then on. Steps 1 to 4 clean what exists.
 
@@ -187,7 +189,7 @@ Steps 5 and 6 hold the hub and members to the rule from then on. Steps 1 to 4 cl
 
 **`[SPEC-PNM-945]` File names stay as they were imported.** The maintainer's word, 2026-12-12: what is wanted is consistent folders, and a file keeps the name it arrived with. Some, from the older layout, use `_` for spaces and repeat the artist (`(Bob_Dylan)Greatest_Hits-01-Rainy_Day_Woman_#12_&_35.mp3`); newer ones read `01. Rotten Apple.mp3`. Nothing fails or splits because of it, and Lempi names tracks from the catalogue. No rule here renames a file, beyond cleaning `[SPEC-PNM-015]` and adopting a spelling already there `[SPEC-PNM-020]`.
 
-**`[SPEC-PNM-950]` Audio not in the catalogue.** 25 files under the hub's music folder are not catalogued, most of them a folder of sound effects. The migration moves only catalogued files, and reports these where they lie.
+**`[SPEC-PNM-950]` Audio not in the catalogue.** 25 files under the hub's music folder are not catalogued, most of them a folder of sound effects. The migration never moves one on its own account. One inside a folder that moves goes with it, as a cover image does, and the plan reports each.
 
 ---
 

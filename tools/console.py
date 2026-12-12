@@ -59,6 +59,7 @@ import cd_import  # noqa: E402  -- the CD import page [SPEC056]
 import analysis_gaps  # noqa: E402  -- the Jobs page's Not analysed list [REQ-LIB-305]
 import finish_folder  # noqa: E402  -- the Finish an album page [SPEC-FIN-020]
 import local_edition  # noqa: E402  -- an edition MusicBrainz does not have [SPEC-FIN-080]
+import portable_names  # noqa: E402  -- names every file system holds [SPEC089]
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "console_web")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1653,7 +1654,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": f"the music folder {root!r} does not exist -- check the "
                                            "console's --root and that its drive is connected; nothing was moved"},
                                           code=400)
-                into = os.path.join(root, name)
+                # [SPEC-PNM-020]: each part spelled as a folder already there
+                # spells it, so `Alice in Chains` lands in `Alice In Chains`
+                # and the catalogue records the disk's spelling.
+                into = os.path.join(root, *portable_names.place(root, re.split(r"[\\/]+", name)))
                 # [SPEC-CDI-096]: the occasions ticked for the whole disc --
                 # only the known ones, and only when ticked.
                 occasions = [o for o in b.get("occasions") or [] if o in ("christmas", "childrens")]
@@ -2256,6 +2260,10 @@ def main() -> int:
         STATE["library"] = attached.get("main") or STATE["path"]
         STATE["listener"] = attached.get(lempi_db.ALIAS[lempi_db.ROLE_LISTENER],
                                          STATE["library"])
+        # [SPEC-PNM-110]: the artists' recorded folders, beside the pair. Its
+        # jobs -- the CD import, induction -- inherit the environment.
+        os.environ.setdefault("LEMPI_ARTIST_NAMES",
+                              os.path.join(os.path.dirname(os.path.abspath(STATE["library"])), "artist_names.db"))
         derived = None if STATE["roots"] else music_folder(boot)
     finally:
         boot.close()

@@ -64,6 +64,8 @@ import passage_uid  # noqa: E402  -- the one place a passage is created [IMPL-UI
 import audio_duration        # noqa: E402
 import cd_toc                 # noqa: E402
 import artist_sort            # noqa: E402  -- an artist's sort name [REQ-VIS-182]
+import artist_folders         # noqa: E402  -- the artist's own folder [SPEC-PNM-100]
+import portable_names         # noqa: E402  -- the one cleaner [SPEC-PNM-015]
 import fetch_cover_art        # noqa: E402  -- the disc's cover [SPEC-COV-060]
 import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace and fetch [SPEC-MBP-010], [SPEC-MBP-050]
 from choose_release import name_match  # noqa: E402  -- one title comparison, not two
@@ -181,7 +183,6 @@ def album_name_max_setting(db_path: str) -> int:
     return n if ALBUM_NAME_RANGE[0] <= n <= ALBUM_NAME_RANGE[1] else ALBUM_NAME_MAX
 
 
-_BAD_NAME = str.maketrans({c: "_" for c in '<>:"/\\|?*'})
 _TRAILING = " .,;:-_&+"
 
 
@@ -195,9 +196,11 @@ def ensure_gapless_column(conn) -> None:
 
 
 def safe_name(text: str) -> str:
-    """A folder name Windows accepts: no reserved characters, no trailing dot
-    or space."""
-    return (text or "").translate(_BAD_NAME).strip().rstrip(". ") or "Unknown"
+    """A folder name every host accepts: the one cleaner `[SPEC-PNM-015]` --
+    no reserved characters or controls, no trailing dot or space, no device
+    name -- and "Unknown" for a name that cleans to nothing."""
+    s = (text or "").strip()
+    return portable_names.clean(s) if s.rstrip(". ") else "Unknown"
 
 
 def shorten(text: str, limit: int) -> str:
@@ -229,13 +232,15 @@ _DANGLING = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "o
 
 
 def proposed_folder(artist: str | None, album: str | None, year: str | None,
-                    limit: int = ALBUM_NAME_MAX) -> str:
+                    limit: int = ALBUM_NAME_MAX, artist_folder: str | None = None) -> str:
     """`Artist\\Album (Year)`, relative to the music folder `[SPEC-CDI-050]`,
-    the album held to `limit` characters before the year `[SPEC-NAM-020]`."""
+    the album held to `limit` characters before the year `[SPEC-NAM-020]`.
+    `artist_folder`, when the release names its artist, is that artist's own
+    folder `[SPEC-PNM-100]`; the credit's words are only the fallback."""
     title = shorten(safe_name(album or "Unknown album"), limit)
     if year:
         title = f"{title} ({year})"
-    return os.path.join(safe_name(artist or "Unknown artist"), title)
+    return os.path.join(artist_folder or safe_name(artist or "Unknown artist"), title)
 
 
 _YEAR = re.compile(r"\s\(\d{4}\)$")
@@ -1288,7 +1293,8 @@ def release_summary(release: dict, track_count: int, conn=None, positions=None,
     return {"id": release.get("id"), "title": release.get("title"), "artist": credit or None,
             "year": year, "country": release.get("country"), "tracks": tracks,
             "in_library": held, "duplicate": bool(dup and dup[0] == dup[1]),
-            "folder": proposed_folder(credit, release.get("title"), year, limit),
+            "folder": proposed_folder(credit, release.get("title"), year, limit,
+                                      artist_folders.folder_for_release(release)),
             # [SPEC-AGN-015]: an earlier rip of this disc, said before Add.
             "earlier": earlier_rip(conn, release, disc_id, barcode) if conn is not None else None,
             **set_summary(release, conn)}

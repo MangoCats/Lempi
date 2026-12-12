@@ -1,0 +1,5 @@
+# Top-level music folders a person made as a category and wants kept [SPEC-PNM-120].
+# One name per line, compared under the fold. A kept folder is never emptied and
+# nothing moves into it. A name starting `_` (_Rips, _Retired) is kept without being listed.
+# The maintainer's word, 2026-12-12:
+Children's

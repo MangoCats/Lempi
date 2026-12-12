@@ -43,6 +43,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lempi_db  # noqa: E402
 import mb_pace  # noqa: E402  -- the machine's one MusicBrainz pace [SPEC-MBP-010]
+import artist_folders  # noqa: E402  -- the artist's own folder [SPEC-PNM-100]
+import portable_names  # noqa: E402  -- one cleaner, and spelling adopted [SPEC-PNM-015] [SPEC-PNM-020]
 from tool_io import say  # noqa: E402
 
 AGENT = "Lempi/0.1 (+https://github.com/MangoCats/Lempi)"
@@ -279,9 +281,9 @@ def identify(conn: sqlite3.Connection, note: dict, key: str | None) -> dict:
 # -------------------------------------------------------------- deciding --
 
 def safe(part: str) -> str:
-    """A folder name from a tag, as Windows and every other host accept it."""
-    s = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(part)).strip().rstrip(". ")
-    return s or "_"
+    """A folder name from a tag, as Windows and every other host accept it:
+    the one cleaner `[SPEC-PNM-015]`, after leading space is trimmed."""
+    return portable_names.clean(str(part).strip())
 
 
 def induct(pdir: str, note: dict, root: str) -> dict:
@@ -291,9 +293,13 @@ def induct(pdir: str, note: dict, root: str) -> dict:
     tags = note.get("offered", {}).get("tags") or {}
     if not tags.get("artist"):
         raise SystemExit("no artist tag: tag the file, or reject it")
-    folder = os.path.join(root, safe(tags["artist"]), *([safe(tags["album"])] if tags.get("album") else []))
+    # [SPEC-PNM-100]: the artist's own folder, where the tag names an artist
+    # the library knows; each part spelled as a folder already there spells it
+    # [SPEC-PNM-020].
+    parts = [artist_folders.folder_for_name(tags["artist"])] + ([safe(tags["album"])] if tags.get("album") else [])
+    folder = os.path.join(root, *portable_names.place(root, parts))
     name = note.get("offered", {}).get("name") or os.path.basename(note["audio"])
-    dest = os.path.join(folder, safe(name))
+    dest = os.path.join(folder, *portable_names.place(folder, [name]))
     if os.path.exists(dest):
         if sha256_file(dest) != note["sha"]:
             raise SystemExit(f"{dest} exists and is another file: nothing moved")
