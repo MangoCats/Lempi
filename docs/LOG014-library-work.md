@@ -64,9 +64,38 @@ DATE*, linked from here. §2 stays here.
 | 13 | *Christmas Island*'s 20 releases **on the hub only** `[LOG-LIBW-340]` | 2026-11-19 | A node that took its holds from the rounds since its import keeps them until the next round carries the release. To be read on each node's own disk then. |
 | 14 | 8 catalogue paths that differ from the disk only in spelling `[LOG-LIBW-360]`: **fixed 2026-12-13** by `[LOG-LIBW-370]` | 2026-12-12 | Seven tracks of *Jar of Flies* stored under `Alice in Chains`, on disk `Alice In Chains`; *Highway 61 Revisited* stored with mixed slashes. The artist folders' run rewrote all eight to the disk's spelling; `relink` afterwards finds none. To be removed from this table at the next tidy. |
 | 16 | 18 audio duplicates on `smartboardpc`, older than its run `[LOG-LIBW-390]`: **removed 2026-12-13** `[LOG-LIBW-400]` | 2026-12-13 | An uncatalogued second *The Golden Age of Wireless* and 8 `_2` copies in `Children's`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
-| 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc` excepted since 2026-12-13** `[LOG-LIBW-390]` | 2026-12-13 | Paths are each machine's own, so no node or member changed. By the maintainer's word they stay so until the hub is declared done `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
+| 17 | 9 audio duplicates on `lempi02w`, older than its run `[LOG-LIBW-410]` | 2026-12-13 | The same 8 `_2` copies in `Children's` as `smartboardpc` had, and `Loverboy/Temp/01 - Turn Me Loose.mp3`, a stray of 2025-11-09 beside the catalogued album. Removing them is the maintainer's word. |
+| 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc` and `lempi02w` excepted since 2026-12-13** `[LOG-LIBW-390]` `[LOG-LIBW-410]` | 2026-12-13 | Paths are each machine's own, so no node or member changed. By the maintainer's word they stay so until the hub is declared done `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
 
 ## 3. Entries, newest first
+
+**`[LOG-LIBW-410]` 2026-12-13: `lempi02w` given the hub's artist folders.**
+At the maintainer's word, run and tested there. Said before acting: Pi
+Zero 2 W, bookworm, plain ext4 for root and music, which minds case; the
+music at `/srv/library/audio`, the catalogue in WAL; 7,449 rows, every one
+on disk as spelled; no checkout and no Rust toolchain; the player stopped.
+- **How:** the tools at the pushed commit copied by `git archive` to a working
+  folder; nothing installed. Two fixes first, each tested on the Pi, where
+  reverting it fails the suite: the backup falls back to the node's own
+  `star_patch.backup`, since `star_sync` needs `cryptography`, which an
+  appliance lacks (`7341a33`); and on a disk that minds case, two folders of
+  one fold are two folders. `Alice In Chains` and `Alice in Chains` were both
+  real here, and the first plan left them apart (`3e5b596`). The hub's
+  `artist_names.db` was copied beside the pair. Run detached, 44 minutes.
+- **What changed:** 107 folders renamed, 15 made, 133 entries moved, 35
+  emptied folders removed, the two Alice folders made one; 401 top-level
+  folders became 383, every one a name the hub has. 2,027 `files.path` and
+  `file_checks.path` rows rewritten. 86 stellarmusic files loose in the
+  music folder left where they are, as on `smartboardpc`.
+- **Read on the node afterwards:** VERIFIED -- 9,747 files and
+  66,642,314,898 bytes before and after, every file where the plan put it,
+  the 2,027 moved files hashed alike. `check_names` CLEAN; a second plan, 0
+  operations; the queue's 5 files on disk; no file check since the run
+  began; the player rebuilt, stopped as before. `relink`, cross-compiled in
+  the deploy image, run from `/tmp` and removed: 7,449 matched, none moved,
+  missing or corrupt, and the 9 older duplicates of §2 item 17.
+- **Backup:** `lempi-af/data/backups/pre-artist-folders-20261213T141407Z/`
+  in the `pi` user's home on the node. It goes 2027-01-12.
 
 **`[LOG-LIBW-400]` 2026-12-13: `smartboardpc`'s 18 audio duplicates removed.**
 At the maintainer's word: the duplicates of §2 item 16, older than the run of
