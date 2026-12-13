@@ -65,10 +65,27 @@ DATE*, linked from here. §2 stays here.
 | 14 | 8 catalogue paths that differ from the disk only in spelling `[LOG-LIBW-360]`: **fixed 2026-12-13** by `[LOG-LIBW-370]` | 2026-12-12 | Seven tracks of *Jar of Flies* stored under `Alice in Chains`, on disk `Alice In Chains`; *Highway 61 Revisited* stored with mixed slashes. The artist folders' run rewrote all eight to the disk's spelling; `relink` afterwards finds none. To be removed from this table at the next tidy. |
 | 16 | 18 audio duplicates on `smartboardpc`, older than its run `[LOG-LIBW-390]`: **removed 2026-12-13** `[LOG-LIBW-400]` | 2026-12-13 | An uncatalogued second *The Golden Age of Wireless* and 8 `_2` copies in `Children's`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
 | 17 | 9 audio duplicates on `lempi02w`, older than its run `[LOG-LIBW-410]`: **removed 2026-12-13** `[LOG-LIBW-420]` | 2026-12-13 | 8 `_2` copies in `Children's` and `Loverboy/Temp/01 - Turn Me Loose.mp3`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
-| 18 | On `lp3-wifi`, older than its run `[LOG-LIBW-430]`: 9 audio duplicates, and two covers of one name | 2026-12-13 | The same 9 duplicates `lempi02w` had (8 `_2` copies in `Children's`, `Loverboy/Temp`), not removed: that is the maintainer's word. And `Cure, The/Wish` holds `cover.jpg` and `Cover.jpg`, different images (629 and 968 bytes), two names a card holds as one; `check_names`' only finding there. |
+| 18 | On `lp3-wifi`, older than its run `[LOG-LIBW-430]`: 9 audio duplicates, **removed 2026-12-13** `[LOG-LIBW-440]`, and two covers of one name, **open** | 2026-12-13 | `Cure, The/Wish` holds `cover.jpg` and `Cover.jpg`, different images (629 and 968 bytes), two names a card holds as one; `check_names`' only finding there. |
 | 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc`, `lempi02w` and `lp3-wifi` excepted since 2026-12-13** `[LOG-LIBW-390]` `[LOG-LIBW-410]` `[LOG-LIBW-430]` | 2026-12-13 | Paths are each machine's own, so no node or member changed. By the maintainer's word they stay so until the hub is declared done `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
 
 ## 3. Entries, newest first
+
+**`[LOG-LIBW-440]` 2026-12-13: `lp3-wifi`'s 9 audio duplicates removed.** At
+the maintainer's word: §2 item 18's, by the method of `[LOG-LIBW-400]`, with
+`hash_audio` cross-compiled and run from `/tmp`, then removed. Gone: 8 `_2`
+copies in `Children's`, and `Loverboy/Temp/01 - Turn Me Loose.mp3` with its
+folder; 20,112,895 bytes. No catalogue row changed. Afterwards `relink`
+7,449 matched, none moved, missing or corrupt, no duplicate; a plan, 0
+operations; `check_names`' one finding the Cure covers; the player playing.
+- **The overlay, looked at properly:** against the run's start as an instant
+  (`find -newermt @epoch`), the upper layer holds 39 files written since,
+  every one the system's own -- the man-page cache, logrotate's status,
+  apt's daily lock -- and nothing at all under `home/pi`, `srv/library` or
+  `var/lempi`; the work directory holds those three only as empty stubs
+  dated 1970. A positive control: the same search, logs included, found
+  files, so it was looking at the present.
+- **Record:** `/srv/library/artist-folders-backups/removed-duplicates-20261213T163749Z.json`
+  on the node, on durable ext4.
 
 **`[LOG-LIBW-430]` 2026-12-13: `lp3-wifi` given the hub's artist folders.** At
 the maintainer's word. Said before acting: Pi 3 B, trixie, an **overlay root**
@@ -91,7 +108,9 @@ player playing.
   the 2,027 moved files hashed alike. A second plan, 0 operations; `check_names`
   0 artist-folder findings, its one finding §2 item 18's covers; the queue's 5
   files on disk; no file check since the run began. **Nothing the run wrote
-  is in the overlay's upper layer.** `relink` and `hash_audio`, cross-compiled,
+  is in the overlay's upper layer** -- established only at `[LOG-LIBW-440]`:
+  the first look asked `find -newermt` for a UTC time read as the node's
+  EST, so it searched the future and found nothing. `relink` and `hash_audio`, cross-compiled,
   run from `/tmp` and removed: 7,449 matched, none moved, missing or corrupt,
   and §2 item 18's 9 older duplicates.
 - **Backup:** `/srv/library/artist-folders-backups/pre-artist-folders-20261213T155205Z/`
