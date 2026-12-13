@@ -64,10 +64,21 @@ DATE*, linked from here. §2 stays here.
 | 13 | *Christmas Island*'s 20 releases **on the hub only** `[LOG-LIBW-340]` | 2026-11-19 | A node that took its holds from the rounds since its import keeps them until the next round carries the release. To be read on each node's own disk then. |
 | 14 | 8 catalogue paths that differ from the disk only in spelling `[LOG-LIBW-360]`: **fixed 2026-12-13** by `[LOG-LIBW-370]` | 2026-12-12 | Seven tracks of *Jar of Flies* stored under `Alice in Chains`, on disk `Alice In Chains`; *Highway 61 Revisited* stored with mixed slashes. The artist folders' run rewrote all eight to the disk's spelling; `relink` afterwards finds none. To be removed from this table at the next tidy. |
 | 16 | 18 audio duplicates on `smartboardpc`, older than its run `[LOG-LIBW-390]`: **removed 2026-12-13** `[LOG-LIBW-400]` | 2026-12-13 | An uncatalogued second *The Golden Age of Wireless* and 8 `_2` copies in `Children's`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
-| 17 | 9 audio duplicates on `lempi02w`, older than its run `[LOG-LIBW-410]` | 2026-12-13 | The same 8 `_2` copies in `Children's` as `smartboardpc` had, and `Loverboy/Temp/01 - Turn Me Loose.mp3`, a stray of 2025-11-09 beside the catalogued album. Removing them is the maintainer's word. |
+| 17 | 9 audio duplicates on `lempi02w`, older than its run `[LOG-LIBW-410]`: **removed 2026-12-13** `[LOG-LIBW-420]` | 2026-12-13 | 8 `_2` copies in `Children's` and `Loverboy/Temp/01 - Turn Me Loose.mp3`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
 | 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc` and `lempi02w` excepted since 2026-12-13** `[LOG-LIBW-390]` `[LOG-LIBW-410]` | 2026-12-13 | Paths are each machine's own, so no node or member changed. By the maintainer's word they stay so until the hub is declared done `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
 
 ## 3. Entries, newest first
+
+**`[LOG-LIBW-420]` 2026-12-13: `lempi02w`'s 9 audio duplicates removed.** At
+the maintainer's word: §2 item 17, by the method of `[LOG-LIBW-400]`. Its
+`hash_audio` was cross-compiled in the deploy image and run from `/tmp`,
+then removed with the script; nothing installed. Gone: 8 `_2` copies in
+`Children's`, and `Loverboy/Temp/01 - Turn Me Loose.mp3` with its folder,
+then empty; 20,112,895 bytes. No catalogue row changed. Afterwards `relink`
+7,449 matched, none moved, missing or corrupt, no duplicate; `check_names`
+CLEAN; a plan, 0 operations; the player as it was. Record:
+`lempi-af/data/backups/removed-duplicates-20261213T154337Z.json` in the
+`pi` user's home on the node.
 
 **`[LOG-LIBW-410]` 2026-12-13: `lempi02w` given the hub's artist folders.**
 At the maintainer's word, run and tested there. Said before acting: Pi
