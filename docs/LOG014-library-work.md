@@ -66,9 +66,36 @@ DATE*, linked from here. §2 stays here.
 | 16 | 18 audio duplicates on `smartboardpc`, older than its run `[LOG-LIBW-390]`: **removed 2026-12-13** `[LOG-LIBW-400]` | 2026-12-13 | An uncatalogued second *The Golden Age of Wireless* and 8 `_2` copies in `Children's`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
 | 17 | 9 audio duplicates on `lempi02w`, older than its run `[LOG-LIBW-410]`: **removed 2026-12-13** `[LOG-LIBW-420]` | 2026-12-13 | 8 `_2` copies in `Children's` and `Loverboy/Temp/01 - Turn Me Loose.mp3`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
 | 18 | On `lp3-wifi`, older than its run `[LOG-LIBW-430]`: 9 audio duplicates, **removed 2026-12-13** `[LOG-LIBW-440]`, and two covers of one name, **open** | 2026-12-13 | `Cure, The/Wish` holds `cover.jpg` and `Cover.jpg`, different images (629 and 968 bytes), two names a card holds as one; `check_names`' only finding there. |
-| 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc`, `lempi02w` and `lp3-wifi` excepted since 2026-12-13** `[LOG-LIBW-390]` `[LOG-LIBW-410]` `[LOG-LIBW-430]` | 2026-12-13 | Paths are each machine's own, so no node or member changed. By the maintainer's word they stay so until the hub is declared done `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
+| 19 | 264 to 312 album folders and 15 to 17 file names on each node spelled with `:` or `?`, which the hub's copies drop `[LOG-LIBW-450]` | 2026-12-13 | From the first library of 2026-08-09: `Buffett Live: Tuesdays, Thursdays, Saturdays` on a node, `Buffett Live Tuesdays…` on the hub. The same artist and album folders; a card cannot hold the node's spelling. Not touched: album folder and file names are kept as imported `[SPEC-PNM-120]`. The maintainer's word if wanted. |
+| 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc`, `lempi02w`, `lp3-wifi` and `lrhtpc` excepted since 2026-12-13** `[LOG-LIBW-390]` `[LOG-LIBW-410]` `[LOG-LIBW-430]` `[LOG-LIBW-450]` | 2026-12-13 | Paths are each machine's own, so no node or member changed. By the maintainer's word they stay so until the hub is declared done `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
 
 ## 3. Entries, newest first
+
+**`[LOG-LIBW-450]` 2026-12-13: 86 loose files put where the hub keeps them, on
+four nodes; and `lrhtpc` given the artist folders.** At the maintainer's word.
+- **Why they were loose:** on 2026-11-24 the console's export-missing job sent
+  the evening's seven CD rips and the stellarmusic local edition to five
+  nodes, and all 134 entries of each bundle carried a bare file name. The
+  console's `--root` ended in an invisible carriage return (2026-11-20 to
+  12-01, fixed in `678d741`) and matched no file, and `bundle_path` fell back
+  to the bare name without a word. Read from the bundles kept in `out/`.
+- **So it does not recur** (`2c6b148`): the export refuses, before copying,
+  audio under no `--root` given `[SPEC-PNM-047]`; `check_names` reports a
+  catalogued file loose in the music folder.
+- **The correction** `[SPEC-PNM-125]`: `hub-map` on the hub, then on each node
+  `plan --hub-layout`: each loose catalogued file into the hub's folders for
+  the same audio, 95 operations (9 folders made, 86 moves) and 86 rows, the
+  same plan on every node. Run detached on `smartboardpc`, `lempi02w` and
+  `lp3-wifi` together; each VERIFIED, file for file and byte for byte.
+- **`lrhtpc`** (x86, plain ext4, Kodi's music library found empty): both
+  passes in one detached script, the second only after the first verified.
+  402 top-level folders became 384; 2,027 then 86 files moved; each VERIFIED.
+- **Read on each node afterwards:** `check_names` CLEAN, `lp3-wifi`'s Cure
+  covers excepted; a second plan, 0 operations; `relink` 7,449 matched,
+  none missing or corrupt; against the hub, no audio loose, and every other
+  difference one of spelling only (§2 item 19). On `lp3-wifi` nothing exists
+  in the overlay under `home/pi`, `srv/library` or `var/lempi`.
+- **Backups**, each beside that node's earlier ones, go 2027-01-12.
 
 **`[LOG-LIBW-440]` 2026-12-13: `lp3-wifi`'s 9 audio duplicates removed.** At
 the maintainer's word: §2 item 18's, by the method of `[LOG-LIBW-400]`, with
