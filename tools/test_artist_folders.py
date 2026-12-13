@@ -460,6 +460,27 @@ def main(tmp) -> int:
     os.environ.pop("LEMPI_ARTIST_NAMES", None)
     check(af.folder_for_name("Bob Dylan") == "Bob Dylan", "unset, no names database is read")
 
+    print("where star_sync cannot load -- an appliance, no cryptography -- the node's backup is used")
+    src = os.path.join(tmp, "fallback.db")
+    c = sqlite3.connect(src)
+    c.execute("CREATE TABLE t (x)")
+    c.execute("INSERT INTO t VALUES (42)")
+    c.commit()
+    c.close()
+    saved = sys.modules.get("star_sync")
+    sys.modules["star_sync"] = None           # `import star_sync` now raises ImportError
+    try:
+        af.backup(src, os.path.join(tmp, "fallback-copy.db"))
+    finally:
+        if saved is None:
+            sys.modules.pop("star_sync", None)
+        else:
+            sys.modules["star_sync"] = saved
+    c = sqlite3.connect(os.path.join(tmp, "fallback-copy.db"))
+    check(c.execute("SELECT x FROM t").fetchone() == (42,) and c.execute("PRAGMA integrity_check").fetchone()[0] == "ok",
+          "the node's backup did not make a whole copy")
+    c.close()
+
     print()
     if FAILED:
         print(f"{len(FAILED)} FAILED")

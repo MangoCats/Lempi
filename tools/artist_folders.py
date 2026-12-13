@@ -940,7 +940,18 @@ def console_busy(console_db: str) -> int:
 
 
 def backup(src: str, dst: str) -> None:
-    import star_sync  # noqa: E402  -- the backup API, integrity-checked [SPEC-STAR-106]
+    """The backup API, integrity-checked: the hub's routine where it can be
+    loaded, else the node's own `star_patch.backup` [SPEC-STAR-075]. An
+    appliance lacks `cryptography`, which `star_sync` needs for its signed
+    transport (lempi02w, 2026-12-13); it is not installed for this."""
+    try:
+        import star_sync  # noqa: E402  -- [SPEC-STAR-106]
+    except ImportError as e:
+        import star_patch  # noqa: E402
+        say(f"  ({os.path.basename(src)}: star_sync cannot load here ({e}); the node's backup, star_patch.backup)")
+        if star_patch.backup(src, dst) != 0:
+            raise SystemExit(f"the copy of {src} fails integrity_check: nothing was moved")
+        return
     star_sync.local_backup(src, dst)
 
 
