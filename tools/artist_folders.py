@@ -73,8 +73,25 @@ def now() -> str:
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# How the music folder's file system compares names: Windows and exFAT ignore
+# case, ext4 does not. Measured on the folder itself, not inferred from the
+# host (2026-12-13: smartboardpc is Linux, its music on exFAT); kept in the
+# plan, so that `resume` and `undo` compare as the plan did.
+FOLD_CASE = os.name == "nt"
+
+
+def ignores_case(root: str) -> bool:
+    """Whether `root`'s file system finds an entry under another case."""
+    for e in os.listdir(root):
+        other = e.swapcase()
+        if other != e:
+            return os.path.exists(os.path.join(root, other))
+    return os.name == "nt"
+
+
 def key(p: str) -> str:
-    return os.path.normcase(os.path.normpath(p))
+    k = os.path.normcase(os.path.normpath(p))
+    return pn.fold(k) if FOLD_CASE else k
 
 
 def under(p: str, top: str) -> bool:
@@ -138,7 +155,9 @@ class Catalogue:
     """What the catalogue says of the files under `root`, read once."""
 
     def __init__(self, library: str, root: str, names_db: str):
+        global FOLD_CASE
         self.root = os.path.normpath(root)
+        FOLD_CASE = self.fold_case = ignores_case(self.root)
         c = ro(library)
         self.files = {}
         for fid, md5, path, sha, size, first in c.execute(
@@ -265,6 +284,19 @@ class Unit:
     @property
     def name(self) -> str:
         return self.rel[-1]
+
+
+def follow(path: str, ops: list[dict]) -> str | None:
+    """Where `path` is once `ops` have run: moved with its folder, renamed, or
+    -- dropped as a duplicate -- the copy kept in its place. `None` for a
+    path no file is left at, which only a drop of a folder could make."""
+    p = path
+    for o in ops:
+        if o["op"] in ("rename", "move") and under(p, o["src"]):
+            p = o["dst"] + p[len(os.path.normpath(o["src"])):]
+        elif o["op"] == "drop" and key(p) == key(o["path"]):
+            p = o["same_as"]
+    return p
 
 
 def kept_names(path: str = KEPT) -> set[str]:
@@ -468,29 +500,61 @@ def build(cat: Catalogue, kept: set[str]) -> dict:
         base_of[n] = base
 
     # ---- every unit not already in its target's folder moves there
+    # What each target folder will hold, by folded name: the entry's path on
+    # disk now, and its name there.
     contents = {}
     for n, base in base_of.items():
-        contents[pn.fold(n)] = {pn.fold(e) for e in os.listdir(os.path.join(root, base))} if base else set()
+        contents[pn.fold(n)] = ({pn.fold(e): (os.path.join(root, base, e), e)
+                                 for e in os.listdir(os.path.join(root, base))} if base else {})
     moves, rmdirs = [], []
     for t in work:
-        leaving = 0
         for u in units[t]:
             if getattr(u, "emptied", False):
                 continue
             if u.target is None or pn.fold(u.target) == pn.fold(final[t]) and not getattr(u, "nested_in", None):
                 continue
-            src_dir = os.path.join(root, final[t], *u.rel[:-1])
+            src_dir = os.path.join(root, final[t], *u.rel[:-1])       # where it is when it moves
+            now_dir = os.path.join(root, t, *u.rel[:-1])              # where it is now
             names_here = [u.name] + list(getattr(u, "sidecars", []))
             for nm in names_here:
-                f = pn.fold(nm)
-                into = contents.setdefault(pn.fold(u.target), set())
-                if f in into:
-                    refused.append(f"{os.path.join(t, *u.rel[:-1], nm)}: {u.target} already holds {nm}")
+                into = contents.setdefault(pn.fold(u.target), {})
+                src, src_now = os.path.join(src_dir, nm), os.path.join(now_dir, nm)
+                there = into.get(pn.fold(nm))
+                if there is None:
+                    into[pn.fold(nm)] = (src_now, nm)
+                    moves.append(dict(op="move", src=src, dst=os.path.join(root, u.target, nm),
+                                      why=u.why, artist=u.artist))
                     continue
-                into.add(f)
-                moves.append(dict(op="move", src=os.path.join(src_dir, nm), dst=os.path.join(root, u.target, nm),
-                                  why=u.why, artist=u.artist))
-            leaving += 1
+                # [SPEC-PNM-070]: the same name in both. Folders are not merged
+                # here: a person decides. Files are compared by their bytes.
+                there_now, there_name = there
+                if not (os.path.isfile(src_now) and os.path.isfile(there_now)):
+                    refused.append(f"{os.path.join(t, *u.rel[:-1], nm)}: {u.target} already holds {there_name}")
+                    continue
+                sha_src, sha_there = sha256(src_now), sha256(there_now)
+                src_cat, there_cat = key(src_now) in cat.by_path, key(there_now) in cat.by_path
+                if sha_src == sha_there and not (src_cat and there_cat):
+                    # The same bytes: the one already there is kept, the
+                    # incoming copy removed, and a row naming it follows to the
+                    # one kept. Re-hashed when the operation runs.
+                    moves.append(dict(op="drop", path=src, same_as=os.path.join(root, u.target, there_name),
+                                      sha=sha_src, catalogued=src_cat))
+                    continue
+                if sha_src == sha_there:
+                    refused.append(f"{os.path.join(t, *u.rel[:-1], nm)}: the same bytes as {u.target}/{there_name}, "
+                                   "and both catalogued")
+                    continue
+                # Other bytes under one name: both kept, the incoming renamed.
+                stem, ext = os.path.splitext(nm)
+                if stem.startswith(".") and not ext:          # `.DS_Store`: all stem
+                    stem, ext = nm, ""
+                k = 2
+                while pn.fold(f"{stem} ({k}){ext}") in into:
+                    k += 1
+                new = f"{stem} ({k}){ext}"
+                into[pn.fold(new)] = (src_now, new)
+                moves.append(dict(op="move", src=src, dst=os.path.join(root, u.target, new),
+                                  why=f"{u.why}; renamed, {nm} being taken", artist=u.artist))
         if final[t] == t and own[t] is not None and own[t] != t and all(
                 u.target is not None and pn.fold(u.target) != pn.fold(t) or getattr(u, "emptied", False)
                 for u in units[t]):
@@ -503,10 +567,7 @@ def build(cat: Catalogue, kept: set[str]) -> dict:
     # ---- every catalogued file's new path, by following the operations
     rows, respelled = [], []
     for fid, real in sorted(cat.at.items()):
-        new = real
-        for o in ops:
-            if o["op"] in ("rename", "move") and under(new, o["src"]):
-                new = o["dst"] + new[len(os.path.normpath(o["src"])):]
+        new = follow(real, ops)
         stored = cat.files[fid]["path"]
         if new != stored:
             rows.append(dict(file_id=fid, md5=cat.files[fid]["md5"], old=stored, new=new,
@@ -516,10 +577,13 @@ def build(cat: Catalogue, kept: set[str]) -> dict:
             respelled.append(r["old"])
 
     report = dict(
-        root=root, tops=len(tops), worked=len(work), system=system, kept=held,
+        root=root, tops=len(tops), worked=len(work), system=system, kept=held, fold_case=cat.fold_case,
         renamed={b: n for n, b in base_of.items() if b and b != n},
         created=[o["dst"] for o in ops if o["op"] == "mkdir"],
-        unit_moves=len(moves), rmdirs=len(rmdirs),
+        unit_moves=sum(1 for o in moves if o["op"] == "move"),
+        dropped=[dict(path=o["path"], same_as=o["same_as"]) for o in moves if o["op"] == "drop"],
+        renamed_incoming=[o["dst"] for o in moves if o["op"] == "move" and "renamed," in o.get("why", "")],
+        rmdirs=len(rmdirs),
         files_moved=sum(1 for r in rows if r["moved"]), respelled=len(respelled),
         stays={t: [os.path.join(*u.rel) + f"  ({u.why})" for u in units[t]
                    if u.target is None and not getattr(u, "emptied", False) and u.kind != "rest"]
@@ -537,13 +601,19 @@ def build(cat: Catalogue, kept: set[str]) -> dict:
 
 def show(plan: dict, verbose: bool = False) -> None:
     r = plan["report"]
-    say(f"music folder: {r['root']}")
+    say(f"music folder: {r['root']} -- names compared {'ignoring' if r.get('fold_case') else 'minding'} case, "
+        "as its file system does")
     say(f"top-level folders {r['tops']}: {r['worked']} considered, "
         f"{len(r['system'])} system ({', '.join(r['system']) or '-'}), kept {', '.join(r['kept']) or '-'}")
     say(f"folders renamed whole: {len(r['renamed'])}   created: {len(r['created'])}   "
         f"entries moved: {r['unit_moves']}   folders removed when empty: {r['rmdirs']}")
     say(f"catalogued files moved: {r['files_moved']}   paths respelled only: {r['respelled']}")
     say(f"operations: {len(plan['ops'])}   catalogue rows rewritten: {len(plan['rows'])}")
+    for d in r.get("dropped", []):
+        say(f"duplicate dropped, the same bytes kept at {os.path.relpath(d['same_as'], r['root'])}: "
+            f"{os.path.relpath(d['path'], r['root'])}")
+    for d in r.get("renamed_incoming", []):
+        say(f"kept beside a file of the same name and other bytes, as {os.path.relpath(d, r['root'])}")
     if r["missing"]:
         say(f"REFUSED: {len(r['missing'])} catalogued file(s) are not on disk, e.g. {r['missing'][0]}")
     if r["refused"]:
@@ -675,6 +745,12 @@ def apply_op(o: dict) -> None:
         os.mkdir(o["dst"])
     elif kind == "rmdir":
         os.rmdir(o["path"])                      # refuses a folder that is not empty
+    elif kind == "drop":
+        # Both hashed again now: a copy is removed only while it is, byte for
+        # byte, the one kept beside it.
+        if sha256(o["path"]) != o["sha"] or sha256(o["same_as"]) != o["sha"]:
+            raise SystemExit(f"{o['path']} and {o['same_as']} are no longer the same bytes: stopped, nothing removed")
+        os.remove(o["path"])
     else:
         src, dst = o["src"], o["dst"]
         if pn.fold(os.path.normpath(src)) == pn.fold(os.path.normpath(dst)):
@@ -696,6 +772,10 @@ def op_done(o: dict) -> bool | None:
         return True if os.path.isdir(o["dst"]) else False
     if kind == "rmdir":
         return True if not os.path.lexists(o["path"]) else False
+    if kind == "drop":
+        if not os.path.isfile(o["same_as"]):
+            return None                          # the copy to keep is gone: a person looks
+        return False if os.path.lexists(o["path"]) else True
     src, dst = o["src"], o["dst"]
     if pn.fold(os.path.normpath(src)) == pn.fold(os.path.normpath(dst)):
         if os.path.lexists(dst + ".lempi-rename"):
@@ -789,11 +869,23 @@ def verify(plan: dict, folder: str, library: str) -> int:
     after = inventory(root)
     with open(os.path.join(folder, "inventory-after.json"), "w", encoding="utf-8", newline="\n") as fh:
         json.dump(after, fh, indent=0, sort_keys=True)
-    sizes = lambda inv: sorted((os.path.basename(p), s) for p, s in inv.items())  # noqa: E731
-    same_set = sizes(before) == sizes(after)
-    say(f"files under the music folder: {len(before)} before, {len(after)} after; "
+    # Every file before, followed through the plan, must be where the plan put
+    # it, at its size -- and nothing else there. A duplicate dropped is the
+    # only file expected to go.
+    expected, dropped = {}, 0
+    for rel, size in before.items():
+        p = follow(os.path.join(root, rel), plan["ops"])
+        if any(o["op"] == "drop" and key(os.path.join(root, rel)) == key(o["path"]) for o in plan["ops"]):
+            dropped += 1
+            continue
+        expected[os.path.relpath(p, root)] = size
+    same_set = expected == after
+    if not same_set:
+        for p in sorted(set(expected) ^ set(after))[:10]:
+            say("  NOT AS PLANNED:", p, "(expected)" if p in expected else "(found)")
+    say(f"files under the music folder: {len(before)} before, {len(after)} after, {dropped} duplicate(s) dropped; "
         f"{sum(before.values())} bytes before, {sum(after.values())} after; "
-        f"every name and size {'the same' if same_set else 'NOT the same'}")
+        f"every file {'where the plan put it, at its size' if same_set else 'NOT where the plan put it'}")
     with open(os.path.join(folder, "hashes-before.json"), encoding="utf-8") as fh:
         hashes = json.load(fh)
     c = ro(library)
@@ -814,7 +906,7 @@ def verify(plan: dict, folder: str, library: str) -> int:
     say(f"moved files hashed before and after the run: {len(hashes)}, changed {mism}; "
         f"catalogue hashes already differing before the run: {stale}; "
         f"catalogued paths not on disk: {len(unseen)}")
-    good = same_set and len(before) == len(after) and mism == 0 and not unseen
+    good = same_set and len(before) - dropped == len(after) and mism == 0 and not unseen
     say("VERIFIED" if good else "NOT VERIFIED -- see above; `undo` puts everything back")
     return 0 if good else 1
 
@@ -870,8 +962,10 @@ def commit(a) -> int:
 
 
 def load(folder: str) -> tuple[dict, Journal]:
+    global FOLD_CASE
     with open(os.path.join(folder, "plan.json"), encoding="utf-8") as fh:
         plan = json.load(fh)
+    FOLD_CASE = plan["report"].get("fold_case", os.name == "nt")     # compare as the plan did
     return plan, Journal(os.path.join(folder, "journal.jsonl"))
 
 
@@ -911,6 +1005,12 @@ def undo(a) -> int:
             os.rmdir(o["dst"])
         elif o["op"] == "rmdir":
             os.mkdir(o["path"])
+        elif o["op"] == "drop":
+            # The copy removed was, byte for byte, the one kept: made again from it.
+            import shutil
+            shutil.copy2(o["same_as"], o["path"])
+            if sha256(o["path"]) != o["sha"]:
+                raise SystemExit(f"the copy made again at {o['path']} is not the bytes removed: stopped")
         else:
             apply_op(dict(op=o["op"], src=o["dst"], dst=o["src"]))
         journal.write(i=i, state="undone")

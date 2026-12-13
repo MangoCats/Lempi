@@ -147,8 +147,11 @@ The maintainer's leave, 2026-12-09: folders distinct only by case may be merged 
 **`[SPEC-PNM-070]` Folders are merged on disk.** On a case-sensitive host this applies to every set of spellings; on every host, to an artist's folders. Every entry of each other folder moves into the standard one:
 
 - **a name only in one:** moved;
-- **the same name in both, same bytes** (SHA-256): one copy kept, the other removed, and every catalogue row pointed at the one kept;
-- **the same name in both, different bytes:** both kept, the incoming renamed ` (2)` before its extension, and listed in the report for a person.
+- **the same name in both, same bytes** (SHA-256): one copy kept, the other removed, and every catalogue row pointed at the one kept. Both are hashed again the moment before the removal, which stops if they differ; `undo` makes the copy again from the one kept;
+- **the same name in both, different bytes:** both kept, the incoming renamed ` (2)` before its extension, and listed in the report for a person;
+- **two folders of one name:** not merged by the tool; the plan refuses, for a person.
+
+Names are compared as the music folder's own file system compares them, measured on the folder, not inferred from the host: smartboardpc is Linux, and its music is on exFAT, which ignores case (2026-12-13).
 
 Moves are all or nothing per folder, as `[SPEC-NAM-050]`'s are: one that fails part-way puts back what it moved. For case alone, nothing moves on Windows or a card: there is one folder already, and only the catalogue is wrong. Measured 2026-12-12: no two album folders meet in any of the hub's 32 artist merges.
 

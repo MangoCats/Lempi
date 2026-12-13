@@ -48,6 +48,8 @@ ARTISTS = [  # mbid, name, catalogue sort name, MusicBrainz sort name, disambigu
     ("mb-doors", "The Doors", "Doors, The", "Doors, The", None),
     ("mb-morrison", "Jim Morrison", "Morrison, Jim", "Morrison, Jim", None),
     ("mb-pharrell", "Pharrell Williams", "Williams, Pharrell", "Williams, Pharrell", None),
+    ("mb-robyn", "Robyn", "Robyn", "Robyn", None),
+    ("mb-dolby", "Thomas Dolby", "Dolby, Thomas", "Dolby, Thomas", None),
     (VA, "Various Artists", "Various Artists", "Various Artists", None),
 ]
 
@@ -111,6 +113,15 @@ TREE = [
     ("Dylan, Bob/Bob Dylan/Nashville Skyline/01.mp3", "mb-dylan", False),
     # A self-titled album -- audio straight inside -- is an album, not an artist's folder: it stays whole.
     ("Steely Dan/Steely Dan/01.mp3", "mb-steely", False),
+    # smartboardpc's two collisions [SPEC-PNM-070]. The same bytes under one name: the
+    # catalogued copy, misfiled, is dropped, and its row follows to the copy already there.
+    ("Bjork/BodyTalk.mp3", "mb-robyn", False),
+    ("Robyn/BodyTalk.mp3", None, False),
+    # Other bytes under one name: both kept, the incoming renamed.
+    ("Thomas Dolby/The Golden Age of Wireless/01.mp3", "mb-dolby", False),
+    ("Thomas Dolby/.DS_Store", None, False),
+    ("Dolby, Thomas/Aliens/01.mp3", "mb-dolby", False),
+    ("Dolby, Thomas/.DS_Store", None, False),
     # A nested artist's clutter goes with that artist, not into its host.
     ("Fleetwood Mac/.DS_Store", None, False),
     ("Fleetwood Mac/Nicks, Stevie/.DS_Store", None, False),
@@ -137,7 +148,12 @@ EXPECTED = {
     "Fagen, Donald/TheNightfly.mp3", "Fagen, Donald/TheNightfly.cue",
     "Fleetwood Mac/Fleetwood Mac/Disc 1/01.mp3", "Fleetwood Mac/Fleetwood Mac/Disc 2/01.mp3",
     "Dylan, Bob/Nashville Skyline/01.mp3", "Steely Dan/Steely Dan/01.mp3",
+    "Robyn/BodyTalk.mp3", "Dolby, Thomas/The Golden Age of Wireless/01.mp3", "Dolby, Thomas/Aliens/01.mp3",
+    "Dolby, Thomas/.DS_Store", "Dolby, Thomas/.DS_Store (2)",
 }
+# Files whose bytes are another's: a true duplicate.
+SAME_BYTES = {"Robyn/BodyTalk.mp3": "Bjork/BodyTalk.mp3"}
+DROPPED = 1
 
 
 def build(tmp, tree=TREE):
@@ -156,7 +172,7 @@ def build(tmp, tree=TREE):
     for rel, artist, va in tree:
         full = os.path.join(root, *rel.split("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        body = f"audio:{rel}".encode()
+        body = f"audio:{SAME_BYTES.get(rel, rel)}".encode()
         with open(full, "wb") as fh:
             fh.write(body)
         if artist is None:
@@ -261,9 +277,13 @@ def expected_state(env, before):
     """The three conditions, and the layout of EXPECTED."""
     after = tree(env["root"])
     files = {k for k in after}
-    check(sorted(before.values()) == sorted(after.values()),
-          "the bytes under the music folder differ: a file was lost or duplicated")
-    check(len(after) == len(before), f"{len(before)} files before, {len(after)} after")
+    # No content lost: every distinct file's bytes still there. No duplicate
+    # kept: exactly the dropped duplicates fewer.
+    check(set(before.values()) == set(after.values()),
+          "a file's bytes are no longer anywhere under the music folder: a file was lost")
+    check(len(after) == len(before) - DROPPED, f"{len(before)} files before, {len(after)} after, {DROPPED} dropped")
+    check(len(set(v for k, v in after.items() if k.endswith(".mp3"))) == len([k for k in after if k.endswith(".mp3")]),
+          "two audio files under the music folder hold the same bytes: a duplicate was kept")
     check(files == EXPECTED | {"_Rips"} - {"_Rips"},
           f"layout differs: missing {sorted(EXPECTED - files)}, unexpected {sorted(files - EXPECTED)}")
     bad, rows, checks = catalogue_points_at_files(env)
@@ -286,7 +306,9 @@ def main(tmp) -> int:
     check(code == 0, f"plan refused:\n{out}")
     check(tree(env["root"]) == before, "a plan changed the disk")
     check("told apart: " in out and "Williams, John (guitarist)" in out, f"the two John Williams:\n{out}")
-    check("uncatalogued audio, moving only with its folder: 1" in out, f"uncatalogued count:\n{out}")
+    check("uncatalogued audio, moving only with its folder: 2" in out, f"uncatalogued count:\n{out}")
+    check("duplicate dropped, the same bytes kept at " in out and "Bjork" in out, f"the duplicate is said:\n{out}")
+    check(".DS_Store (2)" in out, f"the renamed incoming file is said:\n{out}")
 
     print("a commit with the wrong expectation is refused, and moves nothing")
     code, out = run(env, "commit", "--expect-ops", str(ops + 1), "--expect-rows", str(rows))
@@ -343,6 +365,27 @@ def main(tmp) -> int:
         fh.write(b"!")
     code, out = run(env, "resume", folder)
     check(code != 0 and "BYTES CHANGED BY THE RUN" in out and "NOT VERIFIED" in out, out)
+
+    print("a file not hashed -- a cover -- found elsewhere than the plan put it fails the verification")
+    os.rename(os.path.join(env["root"], "Dylan, Bob", "Greatest_Hits", "folder.jpg"),
+              os.path.join(env["root"], "Dylan, Bob", "folder.jpg"))
+    code, out = run(env, "resume", folder)
+    check(code != 0 and "NOT where the plan put it" in out and "NOT VERIFIED" in out, out)
+
+    print("a duplicate whose twin changed after the plan is not removed")
+    env = build(os.path.join(tmp, "g"))
+    code, out, ops, rows = planned(env)
+    p = json.load(open(os.path.join(env["root"], "..", "plan.json"), encoding="utf-8"))
+    at = next(i for i, o in enumerate(p["ops"]) if o["op"] == "drop")
+    code, out = run(env, "commit", "--expect-ops", str(ops), "--expect-rows", str(rows), fail_after=at)
+    check(code != 0 and "stopped before operation" in out, out)
+    kept = os.path.join(env["root"], "Robyn", "BodyTalk.mp3")
+    with open(kept, "ab") as fh:
+        fh.write(b"changed")
+    folder = [os.path.join(env["backups"], d) for d in os.listdir(env["backups"])][0]
+    code, out = run(env, "resume", folder)
+    check(code != 0 and "no longer the same bytes" in out, f"a changed twin did not stop the drop:\n{out}")
+    check(os.path.isfile(os.path.join(env["root"], "Bjork", "BodyTalk.mp3")), "the copy was removed anyway")
 
     print("a catalogue hash wrong before the run is reported, and not blamed on it")
     env = build(os.path.join(tmp, "e"))
