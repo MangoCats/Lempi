@@ -62,9 +62,40 @@ DATE*, linked from here. §2 stays here.
 | 11 | `lp3-wifi` lacked the credits of 742 files (4,052 passages) and 521 `id_checks`; **repaired 2026-11-15, its cause not found** | 2026-11-15 | Found when its strict rehearsal refused round `20261115T0104Z`; nothing was written there. `bose`, sent the same rounds, lacked none. 680 of the 742 files reached it by bundle sends of 2026-10-14 to 10-29, 60–100% of each; none sent from 2026-11-01 on was affected. The hub's copy last sent held their credits, so no patch had named them. Its library is on its durable ext4 partition, not the overlay root. The runs of that window are pruned, and the node keeps no catalogue backup after September. **Repair, at the maintainer's word:** its catalogue adopted as its baseline (`adopt lp3-wifi --force --tmp /srv/library`, `data/sync/adopted/lp3-wifi-20261115T0423Z/`) `[SPEC-STAR-946]`. Round `20261115T0509Z` then rehearsed CLEAN and committed 27,483 catalogue rows, `kept` 0, the missing credits and checks among them. Its 291 deletions were damage: three credits on *Scarecrow* naming *The One U Wanna C*, *Future Baby Mama* and *Somewhere Here on Earth*, left by `[SPEC-STAR-051]`'s applied copies and repaired on the hub on 2026-10-18 but never here, and four retired placeholder recordings with their 284 flavor values. Read on its disk afterwards: 24,171 passages, every one credited, 12,000 `id_checks`, the same as every other node; `quick_check` ok. |
 | 12 | `teacherslounge`'s passage uids: **carried, closed 2026-11-15** `[LOG-LIBW-310]` | 2026-11-15 | It slept before two commits that day; its journal shows a suspend ending at 09:16 local. Round `20261115T2013Z` ran with an *idle* hold placed for 40 min (`systemd-inhibit --what=idle`; a *sleep* hold is refused over ssh there), rehearsed CLEAN and committed 22,765 passages' uids, `kept` 0. Read on its disk: every passage holds the hub's uid; `quick_check` ok. A future round there wants the same hold. |
 | 13 | *Christmas Island*'s 20 releases **on the hub only** `[LOG-LIBW-340]` | 2026-11-19 | A node that took its holds from the rounds since its import keeps them until the next round carries the release. To be read on each node's own disk then. |
-| 14 | 8 catalogue paths that differ from the disk only in spelling `[LOG-LIBW-360]` | 2026-12-12 | Seven tracks of *Jar of Flies* stored under `Alice in Chains`, on disk `Alice In Chains`; *Highway 61 Revisited* stored with mixed slashes. Windows finds both, so nothing fails on the hub. Left alone: `relink --apply` would rewrite all eight, and the case clash may bear on [SPEC089](spec/SPEC089-names-every-file-system-holds.md). |
+| 14 | 8 catalogue paths that differ from the disk only in spelling `[LOG-LIBW-360]`: **fixed 2026-12-13** by `[LOG-LIBW-370]` | 2026-12-12 | Seven tracks of *Jar of Flies* stored under `Alice in Chains`, on disk `Alice In Chains`; *Highway 61 Revisited* stored with mixed slashes. The artist folders' run rewrote all eight to the disk's spelling; `relink` afterwards finds none. To be removed from this table at the next tidy. |
+| 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]` | 2026-12-13 | Paths are each machine's own, so no node or member changed. By the maintainer's word they stay so until the hub is declared done `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
 
 ## 3. Entries, newest first
+
+**`[LOG-LIBW-370]` 2026-12-13: every artist given one folder, on the hub.**
+At the maintainer's word, after reading the plan: SPEC089's artist folders
+`[SPEC-PNM-100]`, each named from the artist's MusicBrainz sort name.
+- **How:** `artist_folders.py names` read 384 artists' records into
+  `data/artist_names.db`; `plan` was read line by line, and five refinements
+  it showed went into the rule first (SPEC089 `[SPEC-PNM-105]`). Then
+  `commit --expect-ops 289 --expect-rows 2034`, from `e932f2f`.
+- **What changed:** 110 artist folders renamed, 15 made, 130 albums and
+  files moved, 34 emptied folders removed: 406 top-level folders became 389.
+  1,992 catalogued files moved, and 42 respelled by a change of case; their
+  2,034 `files.path` rows and 2,034 `file_checks.path` rows rewritten. No
+  file number, passage, credit, tag or play changed. `Children's`, `_Rips`
+  and `_Retired` were not touched.
+- **A stop on the way:** operation 129 of 289 was refused, Windows' *access
+  is denied*: the desktop player held its paused queue's next track open,
+  inside `Bob Dylan\Christmas in the Heart (2009)`. Nothing of that operation
+  had happened. The player was stopped, `resume` finished the run from the
+  journal, and the player was started again as it was, stopped, its queue
+  of 5 intact and every file of it on disk. A run wants the player stopped.
+- **Read on the hub's disk afterwards:** 10,602 files and 69,413,524,634
+  bytes under the music folder before and after, every name and size the
+  same; the 1,992 moved files hashed alike before and after; `quick_check`
+  ok; `check_names` CLEAN; `relink` 7,453 matched, 0 moved, missing or
+  corrupt, the same 25 unknown.
+- **Where:** the hub only `[SPEC-PNM-080]` (§2 item 15).
+- **Undone by** `artist_folders.py undo` on the backup, which reverses the
+  journal and the paths.
+- **Backup:** `data/backups/pre-artist-folders-20261213T125630Z/` (the pair,
+  the plan, the journal, the inventories and hashes). It goes 2027-01-12.
 
 **`[LOG-LIBW-360]` 2026-12-12: *MTV Unplugged* moved into the band's one
 folder, on the hub.** At the maintainer's word. The hub's music folder held

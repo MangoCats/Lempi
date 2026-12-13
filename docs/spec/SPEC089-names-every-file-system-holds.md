@@ -158,7 +158,7 @@ Moves are all or nothing per folder, as `[SPEC-NAM-050]`'s are: one that fails p
 - **Verified:** the check is run again, and the migration is done only when it reports nothing it should have fixed.
 
 **`[SPEC-PNM-080]` The fleet, in order.**
-1. **The hub:** first the sort names `[SPEC-PNM-110]`, then the plan, shown to the maintainer before any move, then disk and catalogue. Measured 2026-12-12 with the sort names as they stand: 161 of 402 top-level folders renamed, 2,943 files moved, 32 merges. The counts will change once the sort names are read.
+1. **The hub:** first the sort names `[SPEC-PNM-110]`, then the plan, shown to the maintainer before any move, then disk and catalogue, with the player stopped: a paused player holds its next track open, and Windows will not rename the folder around it. Done 2026-12-13 `[LOG-LIBW-370]`: 1,992 files moved, 406 top-level folders became 389, verified byte for byte.
 2. **Nothing else, until the maintainer says the hub is done:** stable, complete, and organized as wanted (maintainer, 2026-12-12). Every node and member stays as it is until then.
 3. **Each node, from its own audit:** disk moves and merges, then its catalogue. A node's paths are its own, as its files are, so each is migrated against its own disk. Star sync moves no paths: `file_checks` is `LOCAL`, and a node's catalogue rows are bound by identity, not by path `[SPEC012]`.
 4. **Members** (phones, the tablet) need `[SPEC-PNM-040]` in their build for case. Their artist folders are open `[SPEC-PNM-940]`.
