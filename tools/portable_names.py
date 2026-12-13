@@ -51,6 +51,11 @@ def listed(parent: str, part: str) -> str | None:
         entries = os.listdir(parent)
     except (FileNotFoundError, NotADirectoryError):
         return None
+    # An entry spelled exactly so is the one meant: on a disk that minds
+    # case, `Alice In Chains` and `Alice in Chains` can both be there, and
+    # the first equal under the fold may be the other (lempi02w, 2026-12-13).
+    if part in entries:
+        return part
     want = fold(part)
     for e in entries:
         if fold(e) == want:

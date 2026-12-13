@@ -94,6 +94,14 @@ def key(p: str) -> str:
     return pn.fold(k) if FOLD_CASE else k
 
 
+def same_folder(a: str, b: str) -> bool:
+    """Whether two names in one folder are one entry on this disk: equal
+    under the fold where it ignores case, equal outright where it minds it.
+    Whether two names *clash* -- would be one on a card -- is always the fold."""
+    na, nb = unicodedata.normalize("NFC", a), unicodedata.normalize("NFC", b)
+    return pn.fold(na) == pn.fold(nb) if FOLD_CASE else na == nb
+
+
 def under(p: str, top: str) -> bool:
     k, t = key(p), key(top)
     return k == t or k.startswith(t + os.sep)
@@ -494,7 +502,11 @@ def build(cat: Catalogue, kept: set[str]) -> dict:
     ops, final, base_of = [], {t: t for t in work}, {}
     for n in targets:
         sources = [t for t in work if own[t] == n]
-        existing = by_fold.get(pn.fold(n))
+        # The folder spelled exactly so is the base; else one equal under the
+        # fold, renamed to the exact spelling. On a disk that minds case both
+        # may exist (lempi02w: `Alice In Chains`, `Alice in Chains`), and the
+        # other is then a source like any other.
+        existing = n if n in tops else by_fold.get(pn.fold(n))
         if existing is not None:
             if existing in held or existing in system:
                 refused.append(f"{n}: a kept or system folder already holds that name")
@@ -526,7 +538,7 @@ def build(cat: Catalogue, kept: set[str]) -> dict:
         for u in units[t]:
             if getattr(u, "emptied", False):
                 continue
-            if u.target is None or pn.fold(u.target) == pn.fold(final[t]) and not getattr(u, "nested_in", None):
+            if u.target is None or same_folder(u.target, final[t]) and not getattr(u, "nested_in", None):
                 continue
             src_dir = os.path.join(root, final[t], *u.rel[:-1])       # where it is when it moves
             now_dir = os.path.join(root, t, *u.rel[:-1])              # where it is now
@@ -571,7 +583,7 @@ def build(cat: Catalogue, kept: set[str]) -> dict:
                 moves.append(dict(op="move", src=src, dst=os.path.join(root, u.target, new),
                                   why=f"{u.why}; renamed, {nm} being taken", artist=u.artist))
         if final[t] == t and own[t] is not None and own[t] != t and all(
-                u.target is not None and pn.fold(u.target) != pn.fold(t) or getattr(u, "emptied", False)
+                u.target is not None and not same_folder(u.target, t) or getattr(u, "emptied", False)
                 for u in units[t]):
             rmdirs.append(dict(op="rmdir", path=os.path.join(root, t)))
         for u in units[t]:

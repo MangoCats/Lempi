@@ -182,7 +182,12 @@ def build(tmp, tree=TREE):
     c.execute("INSERT INTO releases (mbid, title, source, artist_credit) VALUES ('rel-va','Comp','test','Various Artists')")
     fid = 0
     for rel, artist, va in tree:
-        full = os.path.join(root, *rel.split("/"))
+        disk_rel = rel
+        if rel.startswith("Alice In Chains/Jar") and insensitive is False:
+            # A disk that minds case holds both spellings as two real folders,
+            # as lempi02w did [SPEC-PNM-001]; both must end in one.
+            disk_rel = rel.replace("Alice In Chains", "Alice in Chains", 1)
+        full = os.path.join(root, *disk_rel.split("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
         body = f"audio:{SAME_BYTES.get(rel, rel)}".encode()
         with open(full, "wb") as fh:

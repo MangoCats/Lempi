@@ -68,6 +68,20 @@ def main(tmp) -> int:
     except ValueError:
         pass
 
+    print("on a disk that minds case, the entry spelled exactly so is the one meant")
+    both = os.path.join(tmp, "both")
+    os.makedirs(os.path.join(both, "Alice In Chains"))
+    if not os.path.exists(os.path.join(both, "Alice in Chains")):      # it minds case
+        os.makedirs(os.path.join(both, "Alice in Chains"))
+        check(pn.listed(both, "Alice in Chains") == "Alice in Chains"
+              and pn.listed(both, "Alice In Chains") == "Alice In Chains",
+              "listed found the other of two real folders")
+        open(os.path.join(both, "Alice in Chains", "x.mp3"), "wb").close()
+        p = os.path.join(both, "Alice in Chains", "x.mp3")
+        check(pn.read_back(p, both) == os.path.normpath(p), f"read_back took the wrong sibling: {pn.read_back(p, both)}")
+    else:
+        print("  (this disk ignores case: one folder, nothing to choose between)")
+
     print()
     if FAILED:
         print(f"{len(FAILED)} FAILED")
