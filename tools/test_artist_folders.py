@@ -98,6 +98,19 @@ TREE = [
     ("Steely Dan/Gaucho (1980)/01.mp3", "mb-steely", False),
     ("Dan Steely/Live mix/01.mp3", "mb-a", False),
     ("Dan Steely/Live mix/02.mp3", "mb-b", False),
+    # An artist's folder nested in the band's, named in First Last order, is flattened into the artist's own.
+    ("Steely Dan/Donald Fagen/Morph the Cat/01.mp3", "mb-fagen", False),
+    ("Steely Dan/Donald Fagen/folder.jpg", None, False),
+    # ... holding beside its album folders a whole album in one file, with its CUE: the hub's shape.
+    ("Steely Dan/Donald Fagen/TheNightfly.mp3", ("mb-fagen",) * 8, False),
+    ("Steely Dan/Donald Fagen/TheNightfly.cue", None, False),
+    # A self-titled album in disc folders is still an album.
+    ("Fleetwood Mac/Fleetwood Mac/Disc 1/01.mp3", "mb-fleet", False),
+    ("Fleetwood Mac/Fleetwood Mac/Disc 2/01.mp3", "mb-fleet", False),
+    # ... and one nested in the artist's own folder.
+    ("Dylan, Bob/Bob Dylan/Nashville Skyline/01.mp3", "mb-dylan", False),
+    # A self-titled album -- audio straight inside -- is an album, not an artist's folder: it stays whole.
+    ("Steely Dan/Steely Dan/01.mp3", "mb-steely", False),
     # A nested artist's clutter goes with that artist, not into its host.
     ("Fleetwood Mac/.DS_Store", None, False),
     ("Fleetwood Mac/Nicks, Stevie/.DS_Store", None, False),
@@ -120,6 +133,10 @@ EXPECTED = {
     "Fleetwood Mac/.DS_Store", "Nicks, Stevie/.DS_Store",
     "Paul Oakenfold/Tranceport (1998)/mix.mp3", "Steely Dan/LightAsAFeather.mp3",
     "Steely Dan/Gaucho (1980)/01.mp3", "Steely Dan/Live mix/01.mp3", "Steely Dan/Live mix/02.mp3",
+    "Fagen, Donald/Morph the Cat/01.mp3", "Fagen, Donald/folder.jpg",
+    "Fagen, Donald/TheNightfly.mp3", "Fagen, Donald/TheNightfly.cue",
+    "Fleetwood Mac/Fleetwood Mac/Disc 1/01.mp3", "Fleetwood Mac/Fleetwood Mac/Disc 2/01.mp3",
+    "Dylan, Bob/Nashville Skyline/01.mp3", "Steely Dan/Steely Dan/01.mp3",
 }
 
 

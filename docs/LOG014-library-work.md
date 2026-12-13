@@ -67,6 +67,27 @@ DATE*, linked from here. §2 stays here.
 
 ## 3. Entries, newest first
 
+**`[LOG-LIBW-380]` 2026-12-13: `Fagen, Donald\Donald Fagen` flattened.** The
+run of `[LOG-LIBW-370]` moved Fagen's solo records out of `Steely Dan` as one
+folder, `Donald Fagen`, into `Fagen, Donald`, one level too deep. It knew a
+nested artist's folder only by its sort-form spelling, so `Nicks, Stevie`
+was flattened and `Donald Fagen` was not. Found by the maintainer.
+- **The fix,** at the maintainer's word: a nested artist's folder is known by
+  the artist's words in any order, inside the artist's own folder too, and by
+  holding an album folder, so a self-titled album stays whole (SPEC089
+  `[SPEC-PNM-105]`). The first attempt, which asked instead for no loose audio,
+  planned nothing on the hub: `Donald Fagen` holds two whole albums as single
+  files with their CUE sheets.
+- **What changed:** 7 operations, `Kamakiriad`, `Morph the Cat`, and *The
+  Nightfly* and *Sunken Condos* with their CUE sheets moved up a level, the
+  empty folder removed; 19 `files.path` and `file_checks.path` rows rewritten.
+  No other folder on the hub was of this shape.
+- **Read on the hub's disk afterwards:** 10,602 files and 69,413,524,634
+  bytes before and after, every name and size the same, the 19 moved files
+  hashed alike; `check_names` CLEAN; `relink` 7,453 matched, none missing.
+- **Backup:** `data/backups/pre-artist-folders-20261213T133039Z/`. It goes
+  2027-01-12.
+
 **`[LOG-LIBW-370]` 2026-12-13: every artist given one folder, on the hub.**
 At the maintainer's word, after reading the plan: SPEC089's artist folders
 `[SPEC-PNM-100]`, each named from the artist's MusicBrainz sort name.

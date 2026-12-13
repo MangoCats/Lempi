@@ -368,12 +368,31 @@ def build(cat: Catalogue, kept: set[str]) -> dict:
     va_name = names.get(VA_MBID)
     refused = []
 
-    # An artist's folder found inside another's is merged into the artist's own.
+    # An artist's folder found inside another's -- or inside the artist's own --
+    # is merged into the artist's own folder. It is named for the artist in any
+    # words' order (`Donald Fagen` for `Fagen, Donald`, 2026-12-13), and holds
+    # at least one album folder. A folder named for its artist holding only
+    # tracks, or tracks in disc folders, is a self-titled album
+    # (`Boston\Boston`), and moves whole. Loose files do not decide it: an
+    # artist's folder here often holds whole albums as single files with their
+    # CUE sheets (`Donald Fagen\TheNightfly.mp3`).
+    disc = re.compile(r"(?i)^(cd|dis[ck])[\s_-]*\d+$")
+
+    def holds_albums(t: str, rel: list[str]) -> bool:
+        here = os.path.join(root, t, *rel)
+        for e in os.listdir(here):
+            sub = os.path.join(here, e)
+            if os.path.isdir(sub) and not disc.match(e) and any(
+                    is_audio(f) for _, _, fs in os.walk(sub) for f in fs):
+                return True
+        return False
+
     for t in work:
         out = []
         for u in units[t]:
-            if (u.kind == "dir" and u.artist in names and pn.fold(u.name) == pn.fold(names[u.artist])
-                    and pn.fold(t) != pn.fold(names[u.artist])):
+            if (u.kind == "dir" and u.artist in names
+                    and (pn.fold(u.name) == pn.fold(names[u.artist]) or same_words(u.name, names[u.artist]))
+                    and holds_albums(t, u.rel)):
                 for child in units_of(t, u.rel):
                     child.nested_in = u.rel
                     child.host_artist = u.artist      # what lies loose in it is that artist's
