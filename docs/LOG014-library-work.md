@@ -63,10 +63,34 @@ DATE*, linked from here. §2 stays here.
 | 12 | `teacherslounge`'s passage uids: **carried, closed 2026-11-15** `[LOG-LIBW-310]` | 2026-11-15 | It slept before two commits that day; its journal shows a suspend ending at 09:16 local. Round `20261115T2013Z` ran with an *idle* hold placed for 40 min (`systemd-inhibit --what=idle`; a *sleep* hold is refused over ssh there), rehearsed CLEAN and committed 22,765 passages' uids, `kept` 0. Read on its disk: every passage holds the hub's uid; `quick_check` ok. A future round there wants the same hold. |
 | 13 | *Christmas Island*'s 20 releases **on the hub only** `[LOG-LIBW-340]` | 2026-11-19 | A node that took its holds from the rounds since its import keeps them until the next round carries the release. To be read on each node's own disk then. |
 | 14 | 8 catalogue paths that differ from the disk only in spelling `[LOG-LIBW-360]`: **fixed 2026-12-13** by `[LOG-LIBW-370]` | 2026-12-12 | Seven tracks of *Jar of Flies* stored under `Alice in Chains`, on disk `Alice In Chains`; *Highway 61 Revisited* stored with mixed slashes. The artist folders' run rewrote all eight to the disk's spelling; `relink` afterwards finds none. To be removed from this table at the next tidy. |
-| 16 | 18 audio duplicates on `smartboardpc`, older than its run `[LOG-LIBW-390]` | 2026-12-13 | An uncatalogued second *The Golden Age of Wireless* (10 files, other tags, the same audio), now beside the catalogued one in `Dolby, Thomas`; and 8 `_2` copies in the kept `Children's`. The run made none. Removing them is the maintainer's word; relink's 10 "moved" are only which copy it reached first, and are not to be applied. |
+| 16 | 18 audio duplicates on `smartboardpc`, older than its run `[LOG-LIBW-390]`: **removed 2026-12-13** `[LOG-LIBW-400]` | 2026-12-13 | An uncatalogued second *The Golden Age of Wireless* and 8 `_2` copies in `Children's`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
 | 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc` excepted since 2026-12-13** `[LOG-LIBW-390]` | 2026-12-13 | Paths are each machine's own, so no node or member changed. By the maintainer's word they stay so until the hub is declared done `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
 
 ## 3. Entries, newest first
+
+**`[LOG-LIBW-400]` 2026-12-13: `smartboardpc`'s 18 audio duplicates removed.**
+At the maintainer's word: the duplicates of §2 item 16, older than the run of
+`[LOG-LIBW-390]`.
+- **How:** a one-off script on the node, with `hash_audio` built there (the
+  player not rebuilt), the generator the catalogue's own, `symphonia@0.5.5`.
+  A file was a duplicate only if it was uncatalogued, its audio hash was a
+  catalogue row's, and that row's file was on disk and hashed to it. Not
+  `relink`'s list, which called the catalogued copies the duplicates for
+  having reached them second. Each pair was hashed again just before the
+  removal.
+- **What went:** the 10 files of an uncatalogued *The Golden Age of
+  Wireless* in `Dolby, Thomas` (other tags, the same audio as the catalogued
+  `The_Golden_Age_of_Wireless`), and its folder, then empty; and 8 `_2`
+  copies in `Children's`. 65,039,102 bytes. No catalogue row changed. Kept:
+  24 other uncatalogued audio files, none any catalogued file's, among them
+  a `Metallica` track the hasher could not read.
+- **Read on the node afterwards:** `relink` 7,449 matched, none moved,
+  missing or corrupt, no duplicate; `check_names` CLEAN; a plan, 0
+  operations; the player playing.
+- **Record:** `data/backups/removed-duplicates-20261213T135914Z.json` in the
+  node's checkout: each file removed, its size, SHA-256, audio hash, and the
+  copy kept. The audio stays in the copies kept; the removed files' own tags
+  do not.
 
 **`[LOG-LIBW-390]` 2026-12-13: `smartboardpc` given the hub's artist folders.**
 At the maintainer's word, run and tested there. Said before acting: Ubuntu
