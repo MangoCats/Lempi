@@ -169,7 +169,7 @@ Moves are all or nothing per folder, as `[SPEC-NAM-050]`'s are: one that fails p
 1. **The hub:** first the sort names `[SPEC-PNM-110]`, then the plan, shown to the maintainer before any move, then disk and catalogue, with the player stopped: a paused player holds its next track open, and Windows will not rename the folder around it. Done 2026-12-13 `[LOG-LIBW-370]`: 1,992 files moved, 406 top-level folders became 389, verified byte for byte.
 2. **Nothing else, until the maintainer says the hub is done:** stable, complete, and organized as wanted (maintainer, 2026-12-12). Every node and member stays as it is until then.
 3. **Each node, from its own audit:** disk moves and merges, then its catalogue. A node's paths are its own, as its files are, so each is migrated against its own disk. Star sync moves no paths: `file_checks` is `LOCAL`, and a node's catalogue rows are bound by identity, not by path `[SPEC012]`.
-4. **Members** (phones, the tablet) need `[SPEC-PNM-040]` in their build for case. Their artist folders are open `[SPEC-PNM-940]`.
+4. **Members** (phones, the tablet) need `[SPEC-PNM-040]` in their build for case. The tablet's card was given the artist folders 2026-12-13 `[LOG-LIBW-460]`; the phones' are open `[SPEC-PNM-940]`.
 5. **The one file not placed** on the tablet is released from its delivered record by `[SPEC-PNM-055]`'s mechanism, or by hand before it. It is then sent again.
 
 ## 7. What it does not change
@@ -193,7 +193,7 @@ Steps 5 and 6 hold the hub and members to the rule from then on. Steps 1 to 4 cl
 
 **`[SPEC-PNM-935]` How `artist_names` reaches the nodes.** Either star sync carries it as a catalogue table, or each node reads MusicBrainz itself. Not needed until the fleet's turn `[SPEC-PNM-080]`.
 
-**`[SPEC-PNM-940]` A member's artist folders.** The tablet's card holds 7,452 files in the hub's present layout. `[SPEC-PNM-040]` will not join `Bob Dylan/` and `Dylan, Bob/`. Either the app moves its own folders by the same rule, which needs an app build, or the member is sent its library again. Not needed until the fleet's turn.
+**`[SPEC-PNM-940]` A member's artist folders.** `[SPEC-PNM-040]` will not join `Bob Dylan/` and `Dylan, Bob/`. Either the app moves its own folders by the same rule, which needs an app build, or the member is sent its library again -- or, where a shell can write its music folder, as on the tablet `[LOG-LIBW-460]`: the folders moved by `artist_folders.py` against a stand-in catalogue, the hub's with each path set to where the same bytes lie, and the app's own scan rebinding each moved file by byte hash `[REQ-AND-260]`. The phones, reached only by `adb`, are open.
 
 **`[SPEC-PNM-945]` File names stay as they were imported.** The maintainer's word, 2026-12-12: what is wanted is consistent folders, and a file keeps the name it arrived with. Some, from the older layout, use `_` for spaces and repeat the artist (`(Bob_Dylan)Greatest_Hits-01-Rainy_Day_Woman_#12_&_35.mp3`); newer ones read `01. Rotten Apple.mp3`. Nothing fails or splits because of it, and Lempi names tracks from the catalogue. No rule here renames a file, beyond cleaning `[SPEC-PNM-015]` and adopting a spelling already there `[SPEC-PNM-020]`.
 
