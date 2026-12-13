@@ -65,9 +65,37 @@ DATE*, linked from here. §2 stays here.
 | 14 | 8 catalogue paths that differ from the disk only in spelling `[LOG-LIBW-360]`: **fixed 2026-12-13** by `[LOG-LIBW-370]` | 2026-12-12 | Seven tracks of *Jar of Flies* stored under `Alice in Chains`, on disk `Alice In Chains`; *Highway 61 Revisited* stored with mixed slashes. The artist folders' run rewrote all eight to the disk's spelling; `relink` afterwards finds none. To be removed from this table at the next tidy. |
 | 16 | 18 audio duplicates on `smartboardpc`, older than its run `[LOG-LIBW-390]`: **removed 2026-12-13** `[LOG-LIBW-400]` | 2026-12-13 | An uncatalogued second *The Golden Age of Wireless* and 8 `_2` copies in `Children's`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
 | 17 | 9 audio duplicates on `lempi02w`, older than its run `[LOG-LIBW-410]`: **removed 2026-12-13** `[LOG-LIBW-420]` | 2026-12-13 | 8 `_2` copies in `Children's` and `Loverboy/Temp/01 - Turn Me Loose.mp3`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
-| 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc` and `lempi02w` excepted since 2026-12-13** `[LOG-LIBW-390]` `[LOG-LIBW-410]` | 2026-12-13 | Paths are each machine's own, so no node or member changed. By the maintainer's word they stay so until the hub is declared done `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
+| 18 | On `lp3-wifi`, older than its run `[LOG-LIBW-430]`: 9 audio duplicates, and two covers of one name | 2026-12-13 | The same 9 duplicates `lempi02w` had (8 `_2` copies in `Children's`, `Loverboy/Temp`), not removed: that is the maintainer's word. And `Cure, The/Wish` holds `cover.jpg` and `Cover.jpg`, different images (629 and 968 bytes), two names a card holds as one; `check_names`' only finding there. |
+| 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc`, `lempi02w` and `lp3-wifi` excepted since 2026-12-13** `[LOG-LIBW-390]` `[LOG-LIBW-410]` `[LOG-LIBW-430]` | 2026-12-13 | Paths are each machine's own, so no node or member changed. By the maintainer's word they stay so until the hub is declared done `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
 
 ## 3. Entries, newest first
+
+**`[LOG-LIBW-430]` 2026-12-13: `lp3-wifi` given the hub's artist folders.** At
+the maintainer's word. Said before acting: Pi 3 B, trixie, an **overlay root**
+`[IMPL-BOS-185]`, written to nowhere: the music and catalogue on their own
+ext4 partition, `/srv/library`, which minds case; the listener and the tools
+on their own f2fs, `/var/lempi` and `/home/pi`; the backup on `/srv/library`,
+the only partition with room. 7,449 rows, every one on disk as spelled; the
+player playing.
+- **How:** as on `lempi02w` `[LOG-LIBW-410]`, from `0677bf7`, no fix needed:
+  the tools by `git archive`, the suites passed there, the hub's
+  `artist_names.db` beside the pair, the run detached, 41 minutes. The player
+  played throughout and was reloaded after.
+- **What changed:** 107 folders renamed, 15 made, 119 entries moved, 35
+  emptied folders removed, its two Alice in Chains folders made one; 401
+  top-level folders became 383, every one a name the hub has. 2,027
+  `files.path` rows rewritten, and 2,024 `file_checks.path`: three of the
+  files moved had not been checked there yet.
+- **Read on the node afterwards:** VERIFIED -- 9,505 files and
+  66,628,639,092 bytes before and after, every file where the plan put it,
+  the 2,027 moved files hashed alike. A second plan, 0 operations; `check_names`
+  0 artist-folder findings, its one finding §2 item 18's covers; the queue's 5
+  files on disk; no file check since the run began. **Nothing the run wrote
+  is in the overlay's upper layer.** `relink` and `hash_audio`, cross-compiled,
+  run from `/tmp` and removed: 7,449 matched, none moved, missing or corrupt,
+  and §2 item 18's 9 older duplicates.
+- **Backup:** `/srv/library/artist-folders-backups/pre-artist-folders-20261213T155205Z/`
+  on the node. It goes 2027-01-12.
 
 **`[LOG-LIBW-420]` 2026-12-13: `lempi02w`'s 9 audio duplicates removed.** At
 the maintainer's word: §2 item 17, by the method of `[LOG-LIBW-400]`. Its
@@ -164,83 +192,8 @@ rollback-journal mode; 7,449 rows, every one on disk; the player playing.
 - **Backup:** `data/backups/pre-artist-folders-20261213T134444Z/` in the
   node's own checkout. It goes 2027-01-12.
 
-**`[LOG-LIBW-380]` 2026-12-13: `Fagen, Donald\Donald Fagen` flattened.** The
-run of `[LOG-LIBW-370]` moved Fagen's solo records out of `Steely Dan` as one
-folder, `Donald Fagen`, into `Fagen, Donald`, one level too deep. It knew a
-nested artist's folder only by its sort-form spelling, so `Nicks, Stevie`
-was flattened and `Donald Fagen` was not. Found by the maintainer.
-- **The fix,** at the maintainer's word: a nested artist's folder is known by
-  the artist's words in any order, inside the artist's own folder too, and by
-  holding an album folder, so a self-titled album stays whole (SPEC089
-  `[SPEC-PNM-105]`). The first attempt, which asked instead for no loose audio,
-  planned nothing on the hub: `Donald Fagen` holds two whole albums as single
-  files with their CUE sheets.
-- **What changed:** 7 operations, `Kamakiriad`, `Morph the Cat`, and *The
-  Nightfly* and *Sunken Condos* with their CUE sheets moved up a level, the
-  empty folder removed; 19 `files.path` and `file_checks.path` rows rewritten.
-  No other folder on the hub was of this shape.
-- **Read on the hub's disk afterwards:** 10,602 files and 69,413,524,634
-  bytes before and after, every name and size the same, the 19 moved files
-  hashed alike; `check_names` CLEAN; `relink` 7,453 matched, none missing.
-- **Backup:** `data/backups/pre-artist-folders-20261213T133039Z/`. It goes
-  2027-01-12.
-
-**`[LOG-LIBW-370]` 2026-12-13: every artist given one folder, on the hub.**
-At the maintainer's word, after reading the plan: SPEC089's artist folders
-`[SPEC-PNM-100]`, each named from the artist's MusicBrainz sort name.
-- **How:** `artist_folders.py names` read 384 artists' records into
-  `data/artist_names.db`; `plan` was read line by line, and five refinements
-  it showed went into the rule first (SPEC089 `[SPEC-PNM-105]`). Then
-  `commit --expect-ops 289 --expect-rows 2034`, from `e932f2f`.
-- **What changed:** 110 artist folders renamed, 15 made, 130 albums and
-  files moved, 34 emptied folders removed: 406 top-level folders became 389.
-  1,992 catalogued files moved, and 42 respelled by a change of case; their
-  2,034 `files.path` rows and 2,034 `file_checks.path` rows rewritten. No
-  file number, passage, credit, tag or play changed. `Children's`, `_Rips`
-  and `_Retired` were not touched.
-- **A stop on the way:** operation 129 of 289 was refused, Windows' *access
-  is denied*: the desktop player held its paused queue's next track open,
-  inside `Bob Dylan\Christmas in the Heart (2009)`. Nothing of that operation
-  had happened. The player was stopped, `resume` finished the run from the
-  journal, and the player was started again as it was, stopped, its queue
-  of 5 intact and every file of it on disk. A run wants the player stopped.
-- **Read on the hub's disk afterwards:** 10,602 files and 69,413,524,634
-  bytes under the music folder before and after, every name and size the
-  same; the 1,992 moved files hashed alike before and after; `quick_check`
-  ok; `check_names` CLEAN; `relink` 7,453 matched, 0 moved, missing or
-  corrupt, the same 25 unknown.
-- **Where:** the hub only `[SPEC-PNM-080]` (§2 item 15).
-- **Undone by** `artist_folders.py undo` on the backup, which reverses the
-  journal and the paths.
-- **Backup:** `data/backups/pre-artist-folders-20261213T125630Z/` (the pair,
-  the plan, the journal, the inventories and hashes). It goes 2027-01-12.
-
-**`[LOG-LIBW-360]` 2026-12-12: *MTV Unplugged* moved into the band's one
-folder, on the hub.** At the maintainer's word. The hub's music folder held
-10,000 Maniacs under two names: `10,000 Maniacs`, three albums in 31 files,
-and `10,000_Maniacs`, *MTV Unplugged* alone in 14. No file was in both. Found
-on the tablet's card, which copies the hub's layout.
-- **How:** the folder moved whole (14 tracks and 5 images, a rename on one
-  volume), and the empty `10,000_Maniacs` removed. A `relink --quick` dry run
-  over the music folder then matched all 14 by audio hash. Its `--apply` was
-  not used, because it would also have rewritten 8 rows nobody asked about
-  (§2 item 14). Instead a one-off script set the 14 `files.path` in one
-  transaction, refusing unless each was relink's match, at its new path, and
-  hashing to its catalogued `sha256`.
-- **What changed:** 14 paths, and nothing else: no file number, passage,
-  timing, tag or play. A path is machine scope and never sent, so no node
-  changes, and the tablet and nodes keep `10,000_Maniacs` in their own
-  layouts. The listener's `file_checks.path` names the old folder until the
-  scrub next reads each file. It is keyed by `audio_md5`, so nothing is held.
-- **Read on the hub's disk afterwards:** no row names `10,000_Maniacs` and 14
-  name the new folder; 7,453 files, as before; `quick_check` ok. A second
-  relink dry run: 7,445 matched, 0 missing, 0 corrupt, the 8 of item 14 its
-  only moves. The desktop player reloaded (`rebuilt`).
-- **Undone by** moving the folder back and setting the 14 paths from
-  `moved.json`, which holds each row's old and new path.
-- **Backup:** `data/backups/pre-maniacs-merge-20261212T211211Z/` (1.6 GB, the
-  catalogue through the backup API), with `moved.json`. It goes 2027-01-11.
-
+The hub's own artist folders, 2026-12-12 and 2026-12-13 (`[LOG-LIBW-360]` to
+`[LOG-LIBW-380]`), are in [LOG019](LOG019-library-work-to-2026-12-13.md).
 Entries of 2026-11-16 to 2026-11-25 are in
 [LOG018](LOG018-library-work-to-2026-11-25.md), those of 2026-11-14 and 2026-11-15 in
 [LOG017](LOG017-library-work-to-2026-11-15.md), those of 2026-11-11 and

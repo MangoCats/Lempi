@@ -4,7 +4,9 @@
 
 The entries of 2026-11-16 to 2026-11-25 from [LOG014](LOG014-library-work.md),
 moved here by its own rule when it neared 250 lines `[LOG-LIBW-040]`, and
-unchanged. What is still open, and every entry since, is there; those of
+unchanged. What is still open, and the newest entries, are there; the hub's
+artist folders of 2026-12-12 and 2026-12-13 are in
+[LOG019](LOG019-library-work-to-2026-12-13.md); those of
 2026-11-14 and 2026-11-15 are in [LOG017](LOG017-library-work-to-2026-11-15.md),
 and those before in [LOG016](LOG016-library-work-to-2026-11-12.md) and
 [LOG015](LOG015-library-work-to-2026-11-08.md).
