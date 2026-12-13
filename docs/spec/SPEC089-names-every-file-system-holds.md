@@ -90,6 +90,8 @@ The check reports every group of more than one, with each artist's folder, so a 
 
 **`[SPEC-PNM-120]` Only the artist folder is computed, and one folder is kept.** An album folder and a file keep their names, apart from cleaning and adopting a spelling already there `[SPEC-PNM-020]` `[SPEC-PNM-945]`. Album folders keep the three styles they arrived in (`Title (Year)`, `Under_scored`, and others), and a file loose in an artist's folder stays loose there, moving with its album of one (maintainer, 2026-12-12). Measured 2026-12-12: of 7,453 catalogued files, 7,078 lie at `<artist>/<album>/<file>`, 338 loose in an artist's folder, and 37 one level deeper, all of them *Bella Donna* inside `Fleetwood Mac`, which `[SPEC-PNM-105]` moves to its own artist. A top-level folder a person made as a category is not an artist. Its albums go where `[SPEC-PNM-105]` sends them, as `Various` (107 files) does, unless the folder is on the kept list, `fixtures/names/kept.txt`. One is, by the maintainer's word of 2026-12-12: `Children's` (135 files). A kept folder is not emptied, and no album moves into it. A top-level folder whose name starts `_` is the system's, kept without being listed: `_Rips` is the CD import's inbox, `_Retired` the files a merge retired.
 
+**`[SPEC-PNM-125]` A catalogued file loose in the music folder goes where the hub keeps it.** It is in no artist's folder, so the artist rule does not move it. On a node, the hub's own place for the same audio, by `audio_md5`, is the answer: `artist_folders.py hub-map` writes the hub's, and `plan --hub-layout` moves each loose file into those folders, making any missing, keeping its own file name. It runs only once the artist plan has nothing left to do there, so the folders it lands in are the ones on disk. A file the hub keeps in no folder, or whose folder clashes with another spelling on a disk that minds case, stays, and is said. Files that are not music -- the 2025 scripts and reports copied with the first library, an old `wkmp.db` -- are not catalogued, and are left.
+
 ## 5. The safety net
 
 Four places, so a name is right when made, recorded as it is, adopted where it lands, and checked where it travels.
@@ -114,12 +116,14 @@ This alone would have placed *Greatest Hits*. It is needed even once the hub is 
 
 **`[SPEC-PNM-045]` A bundle never carries two spellings of one folder.** `export_bundle.py` folds every `bundle_path` and refuses a bundle in which two spellings meet, naming them, before a byte is copied. It refuses the same way a bundle with a file not on disk, which until 2026-12-13 it copied around and failed at the end. With the catalogue clean `[SPEC-PNM-075]` none can. So a refusal means the catalogue has drifted, and the check `[SPEC-PNM-050]` will say where. Speakers' bundles (`send_bundle.py`) and members' (`member_bundles.py`) go through it alike.
 
+**`[SPEC-PNM-047]` A bundle never carries a file under its bare name.** A file's place in a bundle is its path below the music folder the export was given. A file under none given had, until 2026-12-13, its bare name instead, silently, and every receiver filed it loose in its music folder. So on 2026-11-24 the console's export of 86 new files sent every one bare to five nodes: its `--root` ended in an invisible carriage return, from 2026-11-20 to 12-01, and matched no file. `export_bundle.py` now refuses, before a byte is copied, an audio file under no music folder given, or any audio with none given at all, naming each. A payload sent without audio is not refused: it places nothing.
+
 **`[SPEC-PNM-050]` The check: a new tool, `check_names`, read-only, on any host's pair.** It reports four things, each by name:
 
 - **catalogue folds:** two spellings of one folder among the catalogue's paths;
 - **catalogue against disk:** a path whose spelling differs from what the file system lists, or which is missing;
 - **disk siblings:** two entries in one music folder equal under the fold. Only a case-sensitive host can hold them, and they are what breaks a card;
-- **artist folders:** an album not under its artist's folder `[SPEC-PNM-105]`, an album left where it is and why, and an artist named from a sort name MusicBrainz did not give `[SPEC-PNM-110]`.
+- **artist folders:** an album not under its artist's folder `[SPEC-PNM-105]`, an album left where it is and why, an artist named from a sort name MusicBrainz did not give `[SPEC-PNM-110]`, and a catalogued file loose in the music folder itself `[SPEC-PNM-125]`.
 
 It runs, and **reports without stopping anything** (the maintainer's choice, 2026-12-13):
 - in the console at start and daily, with its result on the System page, kept beside the pair as `names-check.json`;

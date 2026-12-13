@@ -53,7 +53,7 @@ Resolving what a file actually is, against MusicBrainz.
 | `fetch_release_credits.py` | Fill `releases.artist_credit` for the releases Browse names albums after `[REQ-VIS-183]`. |
 | `relink_cd_disc.py` | Re-link a CD's tracks catalogued as another disc's recordings to the disc they are `[SPEC-CDI-099]`. |
 | `portable_names.py` | One fold, one cleaner and one placer for every music path: a name each host holds as one, spelled as the folder already there spells it, and read back from the disk `[SPEC-PNM-010..030]`. Its cases are `fixtures/names/fold.tsv`. |
-| `artist_folders.py` | Each artist one folder, named from its MusicBrainz sort name: `names` reads the sort names into `data/artist_names.db`, `plan` says what would move, `commit` moves and rewrites the paths with a journal, `resume` and `undo` finish or reverse a run `[SPEC-PNM-100..120]`. Also the artist folder the CD import and induction file new music under. |
+| `artist_folders.py` | Each artist one folder, named from its MusicBrainz sort name: `names` reads the sort names into `data/artist_names.db`, `plan` says what would move, `commit` moves and rewrites the paths with a journal, `resume` and `undo` finish or reverse a run `[SPEC-PNM-100..120]`. `hub-map` on the hub, then `plan --hub-layout` on a node, puts a catalogued file loose in its music folder where the hub keeps it `[SPEC-PNM-125]`. Also the artist folder the CD import and induction file new music under. |
 | `check_names.py` | The names check, read-only: one folder spelled two ways, a path the disk spells otherwise, fold-equal siblings, an album outside its artist's folder. Exit 0 clean, 1 findings, 2 could not run `[SPEC-PNM-050]`. The console runs it daily and keeps the result beside the pair (`names-check.json`, or `--save` by hand); an export and a star-sync round print it as one line, and are never stopped by it. |
 | `backfill_retired.py` | Record the files merges retired before a merge recorded them itself, from a copy of the library taken before each merge `[SPEC-RTF-015]`. |
 | `identify_cd_rips.py` | Identify the waiting tracks of CD rips already added, by the rules an add uses now; take a person's pick of edition after the add; `--audit` measures the lookups `[SPEC-CDI-095]`. |
@@ -116,7 +116,7 @@ The Gaia/Stage B pipeline — reproducing AcousticBrainz's own extraction chain 
 
 | script | what |
 | :--- | :--- |
-| `export_bundle.py` | Build a bundle for a remote Lempi `[SPEC-SUI-095]`, `[SPEC014]`; `--zip` also writes it as one file, for a phone `[SPEC-PL-095]`. |
+| `export_bundle.py` | Build a bundle for a remote Lempi `[SPEC-SUI-095]`, `[SPEC014]`; `--zip` also writes it as one file, for a phone `[SPEC-PL-095]`. Refuses, before copying, audio under no `--root` given, which would land loose `[SPEC-PNM-047]`, and one name in two spellings `[SPEC-PNM-045]`. |
 | `payload.py` | Build the derived-data payload that travels between installations `[SPEC014]`. |
 
 ## Everything else

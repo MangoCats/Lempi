@@ -43,9 +43,26 @@ def main(tmp) -> int:
         check("catalogue folds: 1" in out and "catalogue against disk: 1" in out,
               f"the Alice in Chains drift is not reported:\n{out}")
 
-    print("after the run: CLEAN")
+    print("after the artist run, the file loose in the music folder is the one finding")
     code, out, ops, rows = taf.planned(env)
     code, out = taf.run(env, "commit", "--expect-ops", str(ops), "--expect-rows", str(rows))
+    check(code == 0, out)
+    code, out = names(env)
+    check(code == 1 and "1 finding(s)" in out and "loose in the music folder  loose.mp3" in out, out)
+
+    print("after the loose pass puts it where the hub keeps it: CLEAN")
+    import json
+    import sqlite3
+    c = sqlite3.connect(env["lib"])
+    md5, = c.execute("SELECT audio_md5 FROM files WHERE path LIKE '%loose.mp3'").fetchone()
+    c.close()
+    hub_map = os.path.join(tmp, "hub-map.json")
+    with open(hub_map, "w", encoding="utf-8") as fh:
+        json.dump({"files": {md5: "Lorde/Pure Heroine (2013)/loose.mp3"}}, fh)
+    code, out = taf.run(env, "plan", "--hub-layout", hub_map, "--json", os.path.join(tmp, "hplan.json"))
+    p = json.load(open(os.path.join(tmp, "hplan.json"), encoding="utf-8"))
+    code, out = taf.run(env, "commit", "--hub-layout", hub_map, "--expect-ops", str(len(p["ops"])),
+                        "--expect-rows", str(len(p["rows"])))
     check(code == 0, out)
     code, out = names(env)
     check(code == 0 and "CLEAN" in out, out)

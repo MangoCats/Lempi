@@ -465,6 +465,41 @@ def main(tmp) -> int:
     os.environ.pop("LEMPI_ARTIST_NAMES", None)
     check(af.folder_for_name("Bob Dylan") == "Bob Dylan", "unset, no names database is read")
 
+    print("a file loose in the music folder goes where the hub keeps it, once the artist folders are done")
+    env = build(os.path.join(tmp, "h"))
+    c = sqlite3.connect(env["lib"])
+    md5, = c.execute("SELECT audio_md5 FROM files WHERE path LIKE '%loose.mp3'").fetchone()
+    c.close()
+    hub_map = os.path.join(tmp, "hub-map.json")
+    with open(hub_map, "w", encoding="utf-8") as fh:
+        json.dump({"root": "C:/hub/Music", "made": "test", "files": {md5: "Lorde/Pure Heroine (2013)/loose.mp3"}}, fh)
+    code, out = run(env, "plan", "--hub-layout", hub_map)
+    check("after this run: plan again to place it" in out, f"the loose pass ran beside pending artist moves:\n{out}")
+    code, out, ops, rows = planned(env)
+    code, out = run(env, "commit", "--expect-ops", str(ops), "--expect-rows", str(rows))
+    check(code == 0 and "VERIFIED" in out, out)
+    before = tree(env["root"])
+    code, out = run(env, "plan", "--hub-layout", hub_map, "--json", os.path.join(tmp, "hplan.json"))
+    p = json.load(open(os.path.join(tmp, "hplan.json"), encoding="utf-8"))
+    check("placed where the hub keeps them: 1" in out and [o["op"] for o in p["ops"]] == ["mkdir", "move"],
+          f"the loose pass: {[o['op'] for o in p['ops']]}\n{out}")
+    code, out = run(env, "commit", "--hub-layout", hub_map, "--expect-ops", str(len(p["ops"])),
+                    "--expect-rows", str(len(p["rows"])))
+    check(code == 0 and "VERIFIED" in out, f"the loose pass's commit:\n{out}")
+    after = tree(env["root"])
+    check("loose.mp3" not in after and after.get("Lorde/Pure Heroine (2013)/loose.mp3") == before["loose.mp3"],
+          "the loose file is not where the hub keeps it, with its bytes")
+    c = sqlite3.connect(env["lib"])
+    row, = c.execute("SELECT path FROM files WHERE audio_md5 = ?", (md5,)).fetchone()
+    c.close()
+    check(row.replace("\\", "/").endswith("Lorde/Pure Heroine (2013)/loose.mp3") and os.path.isfile(row),
+          f"its catalogue row does not follow it: {row}")
+    code, out = run(env, "plan", "--hub-layout", hub_map)
+    check("operations: 0" in out, f"a second loose pass still finds work:\n{out}")
+    folder = sorted(os.path.join(env["backups"], d) for d in os.listdir(env["backups"]))[-1]
+    code, out = run(env, "undo", folder)
+    check(code == 0 and tree(env["root"]) == before, f"undo of the loose pass:\n{out}")
+
     print("where star_sync cannot load -- an appliance, no cryptography -- the node's backup is used")
     src = os.path.join(tmp, "fallback.db")
     c = sqlite3.connect(src)

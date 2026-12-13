@@ -82,6 +82,9 @@ def run(root: str, library: str, names: str, kept: str) -> dict:
               for o in plan["ops"] if o["op"] == "move"]
     artist += [f"rename   {b}  ->  {n}" for b, n in sorted(r["renamed"].items())]
     artist += [f"no sort name read  {m}" for m in r["unresolved"]]
+    # [SPEC-PNM-125]: a catalogued file in the music folder itself is in no
+    # artist's folder (2026-12-13: 86 on each node, sent so on 2026-11-24).
+    artist += [f"loose in the music folder  {os.path.basename(p)}" for p in r.get("loose_in_root", [])]
     artist += [f"conflict  {x}" for x in r["refused"]]
     out["artist folders"] = artist
     return out

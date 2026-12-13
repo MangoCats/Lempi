@@ -79,7 +79,7 @@ def test_md5_file_selects_the_listed_encodings():
 
     out_dir = os.path.join(tmp, "bundle")
     old_argv = sys.argv
-    sys.argv = ["export_bundle.py", db_path, "--md5-file", md5_file, "-o", out_dir]
+    sys.argv = ["export_bundle.py", db_path, "--md5-file", md5_file, "--root", tmp, "-o", out_dir]
     try:
         rc = eb.main()
     finally:
@@ -118,7 +118,7 @@ def test_md5_file_combines_with_a_hand_typed_md5():
     out_dir = os.path.join(tmp, "bundle")
     old_argv = sys.argv
     sys.argv = ["export_bundle.py", db_path, "--md5-file", empty_md5_file,
-                "--md5", md5, "-o", out_dir]
+                "--md5", md5, "--root", tmp, "-o", out_dir]
     try:
         rc = eb.main()
     finally:
@@ -145,7 +145,7 @@ def test_copy_is_checked_against_the_recorded_byte_hash():
         c.commit()
         c.close()
         old_argv = sys.argv
-        sys.argv = ["export_bundle.py", db_path, "--md5", md5, "-o", os.path.join(tmp, "bundle")]
+        sys.argv = ["export_bundle.py", db_path, "--md5", md5, "--root", tmp, "-o", os.path.join(tmp, "bundle")]
         try:
             rc = eb.main()
         finally:
@@ -166,7 +166,7 @@ def test_zip_is_the_whole_bundle_in_one_file():
     build_library(db_path, audio_path, md5)
     out_dir = os.path.join(tmp, "bundle")
     old_argv = sys.argv
-    sys.argv = ["export_bundle.py", db_path, "--md5", md5, "-o", out_dir, "--zip"]
+    sys.argv = ["export_bundle.py", db_path, "--md5", md5, "--root", tmp, "-o", out_dir, "--zip"]
     try:
         rc = eb.main()
     finally:
@@ -253,7 +253,8 @@ def test_a_file_the_target_has_goes_without_its_audio():
         fh.write("b" * 32 + "\n")
     out_dir = os.path.join(tmp, "bundle")
     old_argv = sys.argv
-    sys.argv = ["export_bundle.py", db_path, "--md5-file", missing, "--present-md5-file", present, "-o", out_dir]
+    sys.argv = ["export_bundle.py", db_path, "--md5-file", missing, "--present-md5-file", present, "--root", tmp,
+                "-o", out_dir]
     try:
         rc = eb.main()
     finally:
@@ -361,7 +362,28 @@ def test_a_clean_bundle_says_the_names_check_and_is_not_stopped_by_it():
     check(rc == 0 and "3 finding(s)" in out and "not blocking" in out, f"findings stopped an export: {rc}: {out}")
 
 
+def test_a_file_under_no_music_folder_given_is_refused():
+    """[SPEC-PNM-047]: an audio file under no --root given would travel under
+    its bare name and land loose in the receiver's music folder -- as 86 did
+    on five nodes on 2026-11-24, from a root ending in an invisible CR."""
+    print("a file under no music folder given is refused, nothing copied -- with no root, or a wrong one")
+    tmp = tempfile.mkdtemp()
+    root, db_path = _two_file_library(tmp, "Artist/a.wav", "Artist/b.wav")
+    for label, extra in (("no --root", []), ("a root ending in a CR", ["--root", root + "\r"]),
+                         ("another folder", ["--root", os.path.join(tmp, "Elsewhere")])):
+        out_dir = os.path.join(tmp, "bundle-" + label.replace(" ", "-"))
+        rc, out = _export([db_path, "--md5", f"md5-{1:027d}", *extra, "-o", out_dir])
+        check(rc == 1 and "would be sent under its bare name" in out and "Nothing was copied" in out,
+              f"{label}: exit {rc}: {out}")
+        check(not os.path.exists(os.path.join(out_dir, "audio")), f"{label}: something was copied before the refusal")
+    rc, out = _export([db_path, "--md5", f"md5-{1:027d}", "--root", root, "-o", os.path.join(tmp, "good")])
+    check(rc == 0, f"the right root still exports: {rc}: {out}")
+    d = json.load(open(os.path.join(tmp, "good", "payload.json"), encoding="utf-8"))
+    check(d["encodings"][0]["bundle_path"] == "Artist/a.wav", f"its place in the bundle: {d['encodings'][0]['bundle_path']}")
+
+
 def main() -> int:
+    test_a_file_under_no_music_folder_given_is_refused()
     test_one_name_spelled_two_ways_is_refused_before_copying()
     test_a_missing_file_is_refused_before_copying()
     test_a_clean_bundle_says_the_names_check_and_is_not_stopped_by_it()

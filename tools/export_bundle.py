@@ -147,6 +147,28 @@ def main() -> int:
             print(f"  REFUSING: {b}", file=sys.stderr)
         return 1
 
+    # [SPEC-PNM-047]: every file sent with its audio lies under a music folder
+    # given, or its place in the bundle is its bare name and the receiver
+    # files it loose in its music folder. Found 2026-12-13: a `--root` ending
+    # in an invisible CR (2026-11-20 to 12-01) matched no file, and the
+    # export of 2026-11-24 sent 86 files to five nodes that way, silently.
+    roots_given = [r for r in roots.split(";") if r]
+    loose = []
+    for e in doc["encodings"]:
+        if e["audio_md5"] in present:
+            continue            # no audio sent: nothing placed
+        row = conn.execute("SELECT path FROM files WHERE audio_md5 = ?", (e["audio_md5"],)).fetchone()
+        if row and payloadmod.root_of(row[0], roots) is None:
+            loose.append(row[0])
+    if loose:
+        why = ("no music folder was given (--root)" if not roots_given
+               else f"they lie under no music folder given ({'; '.join(repr(r) for r in roots_given)})")
+        for p in loose[:10]:
+            print(f"  REFUSING: would be sent under its bare name, and land loose: {p}", file=sys.stderr)
+        print(f"  {len(loose)} file(s) refused: {why}. A receiver would place each loose in its music folder "
+              "[SPEC-PNM-047]. Nothing was copied.", file=sys.stderr)
+        return 1
+
     # [SPEC-PNM-045]: the bundle's own files, before anything is copied -- the
     # one check here that stops an export (the maintainer's choice,
     # 2026-12-13). Two spellings of one folder lose a file on a card; a file

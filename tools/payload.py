@@ -368,11 +368,25 @@ def bundle_path(path: str, roots: str) -> str:
     the receiving side -- so shipping one would not merely look wrong, it would
     name a different file.
     """
+    root = root_of(path, roots)
+    p = path.replace("\\", "/")
+    if root is not None:
+        return p[len(root) + 1:]
+    # Under no root given: the bare file name, which a receiver places loose in
+    # its music folder. An export carrying audio refuses that first
+    # [SPEC-PNM-047]; only a payload without audio still reaches here.
+    return p.rsplit("/", 1)[-1]
+
+
+def root_of(path: str, roots: str) -> str | None:
+    """The root, of `roots` (";"-separated), that `path` lies under, as forward
+    slashes; `None` when it lies under none. One test for `bundle_path` and
+    for the export's refusal, so the two cannot disagree."""
     p = path.replace("\\", "/")
     for root in (r.replace("\\", "/").rstrip("/") for r in roots.split(";") if r):
         if p.lower().startswith(root.lower() + "/"):
-            return p[len(root) + 1:]
-    return p.rsplit("/", 1)[-1]
+            return root
+    return None
 
 
 def missing_required(payload: dict) -> list[str]:

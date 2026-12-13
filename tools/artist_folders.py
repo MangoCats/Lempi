@@ -137,10 +137,14 @@ def ro(path: str) -> sqlite3.Connection:
 
 # ------------------------------------------------------------- inventory --
 def inventory(root: str) -> dict[str, int]:
-    """Every file under `root`, outside `_` folders, relative path to size."""
+    """Every file under `root`, outside `_` folders, relative path to size --
+    those lying in `root` itself too, since a loose file can be moved."""
     out = {}
     for top in sorted(os.listdir(root)):
         p = os.path.join(root, top)
+        if os.path.isfile(p):
+            out[top] = os.path.getsize(p)
+            continue
         if top.startswith("_") or not os.path.isdir(p):
             continue
         for d, dirs, files in os.walk(p):
@@ -240,6 +244,9 @@ class Catalogue:
         self.disk = {}
         for top in os.listdir(self.root):
             p = os.path.join(self.root, top)
+            if os.path.isfile(p):
+                self.disk[key(p)] = p        # loose in the music folder itself
+                continue
             if top.startswith("_") or not os.path.isdir(p):
                 continue
             for d, _, fs in os.walk(p):
@@ -248,21 +255,21 @@ class Catalogue:
                     self.disk[key(full)] = full
         self.at = {}            # file_id -> path on disk
         self.missing = []
-        # A file lying in the music folder itself is in no artist's folder:
-        # this rule does not move it, and says so (smartboardpc, 2026-12-13:
-        # 86 of stellarmusic's, which the hub keeps in their album's folder).
-        self.loose_in_root = []
+        # A file lying in the music folder itself is in no artist's folder.
+        # The artist rule does not move it; given the hub's layout, the loose
+        # pass puts it where the hub keeps the same audio [SPEC-PNM-125]
+        # (2026-12-13: 86 on each node, sent so on 2026-11-24).
+        self.loose_in_root = []              # file ids
         for fid, f in self.files.items():
             if not under(f["path"], self.root):
-                continue
-            if key(os.path.dirname(os.path.normpath(f["path"]))) == key(self.root):
-                self.loose_in_root.append(f["path"])
                 continue
             real = self.disk.get(key(f["path"]))
             if real is None:
                 if not in_system(f["path"], self.root):
                     self.missing.append(f["path"])
                 continue
+            if key(os.path.dirname(os.path.normpath(real))) == key(self.root):
+                self.loose_in_root.append(fid)
             self.at[fid] = real
         self.by_path = {key(p): fid for fid, p in self.at.items()}
 
@@ -375,7 +382,7 @@ def folder_names(cat: Catalogue, artists: set[str], tops_files: dict) -> tuple[d
     return out, unresolved, told
 
 
-def build(cat: Catalogue, kept: set[str]) -> dict:
+def build(cat: Catalogue, kept: set[str], hub: dict | None = None) -> dict:
     """The whole plan, computed from the disk and the catalogue as they are."""
     root = cat.root
     tops = sorted(t for t in os.listdir(root) if os.path.isdir(os.path.join(root, t)))
@@ -591,6 +598,57 @@ def build(cat: Catalogue, kept: set[str]) -> dict:
                 rmdirs.insert(0, dict(op="rmdir", path=os.path.join(root, final[t], *u.rel)))
     ops += moves + rmdirs
 
+    # ---- [SPEC-PNM-125] a catalogued file loose in the music folder goes where
+    # the hub keeps the same audio. Only once the artist plan has nothing left
+    # to do here, so that the folders it lands in are the ones on disk now.
+    loose_placed, loose_left = [], []
+    if cat.loose_in_root:
+        if hub is None:
+            loose_left = [(cat.at[f], "no hub layout given (--hub-layout)") for f in cat.loose_in_root]
+        elif ops:
+            loose_left = [(cat.at[f], "after this run: plan again to place it") for f in cat.loose_in_root]
+        else:
+            made: set[str] = set()
+            placed_in: dict[str, set] = collections.defaultdict(set)
+            for fid in sorted(cat.loose_in_root):
+                src = cat.at[fid]
+                name = os.path.basename(src)
+                h = hub.get(cat.files[fid]["md5"])
+                parts = h.split("/")[:-1] if h and not h.startswith("OUTSIDE:") else []
+                if not parts:
+                    loose_left.append((src, "the hub keeps it in no folder" if h else "the hub has no such audio"))
+                    continue
+                if parts[0].startswith("_") or pn.fold(parts[0]) in kept:
+                    loose_left.append((src, f"the hub keeps it in {parts[0]}, a kept or system folder"))
+                    continue
+                here, why = root, None
+                for part in parts:
+                    nxt = os.path.join(here, part)
+                    if key(nxt) in made or (exists_as(nxt) and os.path.isdir(nxt)):
+                        here = nxt
+                        continue
+                    there = pn.listed(here, part) if os.path.isdir(here) else None
+                    if there is not None:
+                        if FOLD_CASE and os.path.isdir(os.path.join(here, there)):
+                            here = os.path.join(here, there)     # the same folder, as the disk spells it
+                            continue
+                        why = f"{os.path.join(os.path.relpath(here, root), there)} is there: a second spelling"
+                        break
+                    ops.append(dict(op="mkdir", dst=nxt))
+                    made.add(key(nxt))
+                    here = nxt
+                if why:
+                    loose_left.append((src, why))
+                    continue
+                taken = placed_in[key(here)]
+                if pn.fold(name) in taken or (os.path.isdir(here) and pn.listed(here, name) is not None):
+                    loose_left.append((src, f"{os.path.relpath(here, root)} already holds {name}"))
+                    continue
+                taken.add(pn.fold(name))
+                ops.append(dict(op="move", src=src, dst=os.path.join(here, name),
+                                why="loose in the music folder; where the hub keeps it"))
+                loose_placed.append(src)
+
     # ---- every catalogued file's new path, by following the operations
     rows, respelled = [], []
     for fid, real in sorted(cat.at.items()):
@@ -619,7 +677,8 @@ def build(cat: Catalogue, kept: set[str]) -> dict:
                       if u.kind == "file" and not u.fids],
         unresolved=sorted(unresolved), told_apart=told,
         local_ambiguous=cat.local_ambiguous, missing=cat.missing, refused=refused,
-        loose_in_root=sorted(cat.loose_in_root),
+        loose_in_root=sorted(cat.at[f] for f in cat.loose_in_root),
+        loose_placed=loose_placed, loose_left=loose_left,
         folder_of={a: n for a, n in names.items()},
         own={t: own[t] for t in work},
     )
@@ -654,9 +713,13 @@ def show(plan: dict, verbose: bool = False) -> None:
         say("told apart: " + " | ".join(f"{v} [{k}]" for k, v in g.items()))
     if r["local_ambiguous"]:
         say(f"local artist rows matching more than one MusicBrainz artist: {r['local_ambiguous']}")
-    if r.get("loose_in_root"):
+    if r.get("loose_placed"):
+        say(f"catalogued files loose in the music folder, placed where the hub keeps them: {len(r['loose_placed'])}")
+    if r.get("loose_left"):
+        reasons = collections.Counter(why for _, why in r["loose_left"])
         say(f"catalogued files loose in the music folder itself, in no artist's folder, left where they are: "
-            f"{len(r['loose_in_root'])}, e.g. {os.path.basename(r['loose_in_root'][0])}")
+            f"{len(r['loose_left'])}, e.g. {os.path.basename(r['loose_left'][0][0])} -- "
+            + "; ".join(f"{n} {why}" for why, n in reasons.most_common()))
     if r["uncatalogued"]:
         say(f"uncatalogued audio, moving only with its folder: {len(r['uncatalogued'])}")
     if verbose:
@@ -972,7 +1035,7 @@ def commit(a) -> int:
     if busy:
         raise SystemExit(f"refused: the console has {busy} job(s) running or queued; nothing was moved")
     cat = Catalogue(a.library, a.root, a.names)
-    plan = build(cat, kept_names(a.kept))
+    plan = build(cat, kept_names(a.kept), hub_layout(a.hub_layout))
     show(plan)
     if blocked(plan):
         raise SystemExit("refused: the plan has conflicts or missing files; nothing was moved")
@@ -980,7 +1043,13 @@ def commit(a) -> int:
         raise SystemExit(f"refused: the plan is {len(plan['ops'])} operations and {len(plan['rows'])} rows, "
                          f"not the {a.expect_ops} and {a.expect_rows} expected; nothing was moved")
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    # Never into another run's folder: two runs within one second -- a loose
+    # pass straight after an artist run -- take `-2`, `-3`.
     folder = os.path.join(a.backups, f"pre-artist-folders-{stamp}")
+    n = 1
+    while os.path.exists(folder):
+        n += 1
+        folder = os.path.join(a.backups, f"pre-artist-folders-{stamp}-{n}")
     os.makedirs(folder)
     say(f"backing up the catalogue and the listener to {folder} ...")
     backup(a.library, os.path.join(folder, "library.db"))
@@ -1066,6 +1135,35 @@ def undo(a) -> int:
     return 0 if same else 1
 
 
+# ------------------------------------------------------ the hub's layout --
+def write_hub_map(a) -> int:
+    """`[SPEC-PNM-125]`: on the hub, where each catalogued file lies under its
+    music folder, by `audio_md5` -- the layout a node's loose files follow."""
+    root = os.path.normpath(a.root)
+    c = ro(a.library)
+    out, outside = {}, 0
+    for md5, path in c.execute("SELECT audio_md5, path FROM files"):
+        p = os.path.normpath(path)
+        if key(p).startswith(key(root) + os.sep):
+            out[md5] = os.path.relpath(p, root).replace(os.sep, "/")
+        else:
+            outside += 1
+    c.close()
+    with open(a.out, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump({"root": root, "made": now(), "files": out}, fh, ensure_ascii=False)
+    say(f"hub map: {len(out)} files under {root}, {outside} outside it; written to {a.out}")
+    return 0
+
+
+def hub_layout(path: str | None) -> dict | None:
+    if not path:
+        return None
+    with open(path, encoding="utf-8") as fh:
+        d = json.load(fh)
+    say(f"hub layout: {len(d['files'])} files, mapped {d.get('made', '?')}")
+    return d["files"]
+
+
 # ----------------------------------------------------------- the names --
 def read_names(a) -> int:
     """`[SPEC-PNM-110]`: each album artist's MusicBrainz record, paced `[SPEC082]`."""
@@ -1133,14 +1231,24 @@ def main(argv=None) -> int:
     sub.choices["plan"].add_argument("--json", help="write the whole plan here")
     sub.choices["commit"].add_argument("--expect-ops", type=int, required=True)
     sub.choices["commit"].add_argument("--expect-rows", type=int, required=True)
+    for name in ("plan", "commit"):
+        sub.choices[name].add_argument("--hub-layout", help="the hub's map from `hub-map`: a catalogued file loose "
+                                                            "in the music folder goes where the hub keeps it")
+    sub.choices["names"].set_defaults(hub_layout=None)
+    hm = sub.add_parser("hub-map", help="on the hub: where each catalogued file lies, by audio_md5")
+    hm.add_argument("--root", required=True, help="the hub's music folder")
+    hm.add_argument("--library", default=os.path.join(data, "library.db"))
+    hm.add_argument("--out", required=True)
     for name in ("resume", "undo"):
         sub.add_parser(name).add_argument("folder")
     a = ap.parse_args(argv)
     if a.cmd == "names":
         return read_names(a)
+    if a.cmd == "hub-map":
+        return write_hub_map(a)
     if a.cmd == "plan":
         cat = Catalogue(a.library, a.root, a.names)
-        plan = build(cat, kept_names(a.kept))
+        plan = build(cat, kept_names(a.kept), hub_layout(a.hub_layout))
         show(plan, a.verbose)
         if a.json:
             with open(a.json, "w", encoding="utf-8", newline="\n") as fh:
