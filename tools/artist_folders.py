@@ -240,8 +240,15 @@ class Catalogue:
                     self.disk[key(full)] = full
         self.at = {}            # file_id -> path on disk
         self.missing = []
+        # A file lying in the music folder itself is in no artist's folder:
+        # this rule does not move it, and says so (smartboardpc, 2026-12-13:
+        # 86 of stellarmusic's, which the hub keeps in their album's folder).
+        self.loose_in_root = []
         for fid, f in self.files.items():
             if not under(f["path"], self.root):
+                continue
+            if key(os.path.dirname(os.path.normpath(f["path"]))) == key(self.root):
+                self.loose_in_root.append(f["path"])
                 continue
             real = self.disk.get(key(f["path"]))
             if real is None:
@@ -546,7 +553,7 @@ def build(cat: Catalogue, kept: set[str]) -> dict:
                     continue
                 # Other bytes under one name: both kept, the incoming renamed.
                 stem, ext = os.path.splitext(nm)
-                if stem.startswith(".") and not ext:          # `.DS_Store`: all stem
+                if nm.startswith("."):          # `.DS_Store`, `._.DS_Store`: the whole name
                     stem, ext = nm, ""
                 k = 2
                 while pn.fold(f"{stem} ({k}){ext}") in into:
@@ -592,6 +599,7 @@ def build(cat: Catalogue, kept: set[str]) -> dict:
                       if u.kind == "file" and not u.fids],
         unresolved=sorted(unresolved), told_apart=told,
         local_ambiguous=cat.local_ambiguous, missing=cat.missing, refused=refused,
+        loose_in_root=sorted(cat.loose_in_root),
         folder_of={a: n for a, n in names.items()},
         own={t: own[t] for t in work},
     )
@@ -626,6 +634,9 @@ def show(plan: dict, verbose: bool = False) -> None:
         say("told apart: " + " | ".join(f"{v} [{k}]" for k, v in g.items()))
     if r["local_ambiguous"]:
         say(f"local artist rows matching more than one MusicBrainz artist: {r['local_ambiguous']}")
+    if r.get("loose_in_root"):
+        say(f"catalogued files loose in the music folder itself, in no artist's folder, left where they are: "
+            f"{len(r['loose_in_root'])}, e.g. {os.path.basename(r['loose_in_root'][0])}")
     if r["uncatalogued"]:
         say(f"uncatalogued audio, moving only with its folder: {len(r['uncatalogued'])}")
     if verbose:

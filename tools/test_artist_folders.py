@@ -120,8 +120,12 @@ TREE = [
     # Other bytes under one name: both kept, the incoming renamed.
     ("Thomas Dolby/The Golden Age of Wireless/01.mp3", "mb-dolby", False),
     ("Thomas Dolby/.DS_Store", None, False),
+    ("Thomas Dolby/._.DS_Store", None, False),
+    ("Dolby, Thomas/._.DS_Store", None, False),
     ("Dolby, Thomas/Aliens/01.mp3", "mb-dolby", False),
     ("Dolby, Thomas/.DS_Store", None, False),
+    # A catalogued file loose in the music folder itself, in no artist's folder: left, and said.
+    ("loose.mp3", "mb-lorde", False),
     # A nested artist's clutter goes with that artist, not into its host.
     ("Fleetwood Mac/.DS_Store", None, False),
     ("Fleetwood Mac/Nicks, Stevie/.DS_Store", None, False),
@@ -150,6 +154,8 @@ EXPECTED = {
     "Dylan, Bob/Nashville Skyline/01.mp3", "Steely Dan/Steely Dan/01.mp3",
     "Robyn/BodyTalk.mp3", "Dolby, Thomas/The Golden Age of Wireless/01.mp3", "Dolby, Thomas/Aliens/01.mp3",
     "Dolby, Thomas/.DS_Store", "Dolby, Thomas/.DS_Store (2)",
+    "Dolby, Thomas/._.DS_Store", "Dolby, Thomas/._.DS_Store (2)",
+    "loose.mp3",
 }
 # Files whose bytes are another's: a true duplicate.
 SAME_BYTES = {"Robyn/BodyTalk.mp3": "Bjork/BodyTalk.mp3"}
@@ -308,7 +314,8 @@ def main(tmp) -> int:
     check("told apart: " in out and "Williams, John (guitarist)" in out, f"the two John Williams:\n{out}")
     check("uncatalogued audio, moving only with its folder: 2" in out, f"uncatalogued count:\n{out}")
     check("duplicate dropped, the same bytes kept at " in out and "Bjork" in out, f"the duplicate is said:\n{out}")
-    check(".DS_Store (2)" in out, f"the renamed incoming file is said:\n{out}")
+    check(".DS_Store (2)" in out and "._.DS_Store (2)" in out, f"the renamed incoming files are said:\n{out}")
+    check("loose in the music folder itself" in out and "1, e.g. loose.mp3" in out, f"the loose file is said:\n{out}")
 
     print("a commit with the wrong expectation is refused, and moves nothing")
     code, out = run(env, "commit", "--expect-ops", str(ops + 1), "--expect-rows", str(rows))
