@@ -293,17 +293,25 @@ class Unit:
         return self.rel[-1]
 
 
-def follow(path: str, ops: list[dict]) -> str | None:
+def follow(path: str, ops: list[dict]) -> str:
     """Where `path` is once `ops` have run: moved with its folder, renamed, or
-    -- dropped as a duplicate -- the copy kept in its place. `None` for a
-    path no file is left at, which only a drop of a folder could make."""
-    p = path
+    -- dropped as a duplicate -- the copy kept in its place."""
+    return trace(path, ops)[0]
+
+
+def trace(path: str, ops: list[dict]) -> tuple[str, bool]:
+    """`follow`, and whether the file itself was dropped on the way. A drop
+    names the file where it is when it runs, after any rename of its folder:
+    so it is matched along the way, never against the path before the run
+    (smartboardpc, 2026-12-13: `Bjork` became `Björk`, then its copy was
+    dropped, and a count by the first path found none)."""
+    p, dropped = path, False
     for o in ops:
         if o["op"] in ("rename", "move") and under(p, o["src"]):
             p = o["dst"] + p[len(os.path.normpath(o["src"])):]
         elif o["op"] == "drop" and key(p) == key(o["path"]):
-            p = o["same_as"]
-    return p
+            p, dropped = o["same_as"], True
+    return p, dropped
 
 
 def kept_names(path: str = KEPT) -> set[str]:
@@ -885,8 +893,8 @@ def verify(plan: dict, folder: str, library: str) -> int:
     # only file expected to go.
     expected, dropped = {}, 0
     for rel, size in before.items():
-        p = follow(os.path.join(root, rel), plan["ops"])
-        if any(o["op"] == "drop" and key(os.path.join(root, rel)) == key(o["path"]) for o in plan["ops"]):
+        p, was_dropped = trace(os.path.join(root, rel), plan["ops"])
+        if was_dropped:
             dropped += 1
             continue
         expected[os.path.relpath(p, root)] = size

@@ -49,6 +49,7 @@ ARTISTS = [  # mbid, name, catalogue sort name, MusicBrainz sort name, disambigu
     ("mb-morrison", "Jim Morrison", "Morrison, Jim", "Morrison, Jim", None),
     ("mb-pharrell", "Pharrell Williams", "Williams, Pharrell", "Williams, Pharrell", None),
     ("mb-robyn", "Robyn", "Robyn", "Robyn", None),
+    ("mb-bjork", "Björk", "Bjork", "Björk", None),
     ("mb-dolby", "Thomas Dolby", "Dolby, Thomas", "Dolby, Thomas", None),
     (VA, "Various Artists", "Various Artists", "Various Artists", None),
 ]
@@ -115,7 +116,11 @@ TREE = [
     ("Steely Dan/Steely Dan/01.mp3", "mb-steely", False),
     # smartboardpc's two collisions [SPEC-PNM-070]. The same bytes under one name: the
     # catalogued copy, misfiled, is dropped, and its row follows to the copy already there.
+    # Its folder is renamed (Bjork -> Björk) before the drop runs: the drop is counted
+    # along the way, not by the path before the run (smartboardpc's NOT VERIFIED).
     ("Bjork/BodyTalk.mp3", "mb-robyn", False),
+    ("Bjork/Debut.mp3", "mb-bjork", False),
+    ("Bjork/Vespertine.mp3", "mb-bjork", False),
     ("Robyn/BodyTalk.mp3", None, False),
     # Other bytes under one name: both kept, the incoming renamed.
     ("Thomas Dolby/The Golden Age of Wireless/01.mp3", "mb-dolby", False),
@@ -152,7 +157,8 @@ EXPECTED = {
     "Fagen, Donald/TheNightfly.mp3", "Fagen, Donald/TheNightfly.cue",
     "Fleetwood Mac/Fleetwood Mac/Disc 1/01.mp3", "Fleetwood Mac/Fleetwood Mac/Disc 2/01.mp3",
     "Dylan, Bob/Nashville Skyline/01.mp3", "Steely Dan/Steely Dan/01.mp3",
-    "Robyn/BodyTalk.mp3", "Dolby, Thomas/The Golden Age of Wireless/01.mp3", "Dolby, Thomas/Aliens/01.mp3",
+    "Robyn/BodyTalk.mp3", "Björk/Debut.mp3", "Björk/Vespertine.mp3",
+    "Dolby, Thomas/The Golden Age of Wireless/01.mp3", "Dolby, Thomas/Aliens/01.mp3",
     "Dolby, Thomas/.DS_Store", "Dolby, Thomas/.DS_Store (2)",
     "Dolby, Thomas/._.DS_Store", "Dolby, Thomas/._.DS_Store (2)",
     "loose.mp3",
@@ -313,7 +319,8 @@ def main(tmp) -> int:
     check(tree(env["root"]) == before, "a plan changed the disk")
     check("told apart: " in out and "Williams, John (guitarist)" in out, f"the two John Williams:\n{out}")
     check("uncatalogued audio, moving only with its folder: 2" in out, f"uncatalogued count:\n{out}")
-    check("duplicate dropped, the same bytes kept at " in out and "Bjork" in out, f"the duplicate is said:\n{out}")
+    check("duplicate dropped, the same bytes kept at Robyn" in out and "Björk" in out and "BodyTalk.mp3" in out,
+          f"the duplicate is said:\n{out}")
     check(".DS_Store (2)" in out and "._.DS_Store (2)" in out, f"the renamed incoming files are said:\n{out}")
     check("loose in the music folder itself" in out and "1, e.g. loose.mp3" in out, f"the loose file is said:\n{out}")
 
@@ -392,7 +399,8 @@ def main(tmp) -> int:
     folder = [os.path.join(env["backups"], d) for d in os.listdir(env["backups"])][0]
     code, out = run(env, "resume", folder)
     check(code != 0 and "no longer the same bytes" in out, f"a changed twin did not stop the drop:\n{out}")
-    check(os.path.isfile(os.path.join(env["root"], "Bjork", "BodyTalk.mp3")), "the copy was removed anyway")
+    check(os.path.isfile(os.path.join(env["root"], "Björk", "BodyTalk.mp3")),     # its folder renamed first
+          "the copy was removed anyway")
 
     print("a catalogue hash wrong before the run is reported, and not blamed on it")
     env = build(os.path.join(tmp, "e"))
