@@ -4,8 +4,9 @@
 
 The entries of 2026-11-14 and 2026-11-15 from [LOG014](LOG014-library-work.md),
 moved here by its own rule when it neared 250 lines `[LOG-LIBW-040]`, and
-unchanged. What is still open, and every entry since, is there; those of
-2026-11-11 and 2026-11-12 are in [LOG016](LOG016-library-work-to-2026-11-12.md),
+unchanged. What is still open, and the newest entries, are there; those of
+2026-11-16 to 2026-11-25 are in [LOG018](LOG018-library-work-to-2026-11-25.md),
+those of 2026-11-11 and 2026-11-12 in [LOG016](LOG016-library-work-to-2026-11-12.md),
 and those of 2026-11-08 and before in
 [LOG015](LOG015-library-work-to-2026-11-08.md).
 

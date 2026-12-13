@@ -63,9 +63,42 @@ DATE*, linked from here. §2 stays here.
 | 12 | `teacherslounge`'s passage uids: **carried, closed 2026-11-15** `[LOG-LIBW-310]` | 2026-11-15 | It slept before two commits that day; its journal shows a suspend ending at 09:16 local. Round `20261115T2013Z` ran with an *idle* hold placed for 40 min (`systemd-inhibit --what=idle`; a *sleep* hold is refused over ssh there), rehearsed CLEAN and committed 22,765 passages' uids, `kept` 0. Read on its disk: every passage holds the hub's uid; `quick_check` ok. A future round there wants the same hold. |
 | 13 | *Christmas Island*'s 20 releases **on the hub only** `[LOG-LIBW-340]` | 2026-11-19 | A node that took its holds from the rounds since its import keeps them until the next round carries the release. To be read on each node's own disk then. |
 | 14 | 8 catalogue paths that differ from the disk only in spelling `[LOG-LIBW-360]`: **fixed 2026-12-13** by `[LOG-LIBW-370]` | 2026-12-12 | Seven tracks of *Jar of Flies* stored under `Alice in Chains`, on disk `Alice In Chains`; *Highway 61 Revisited* stored with mixed slashes. The artist folders' run rewrote all eight to the disk's spelling; `relink` afterwards finds none. To be removed from this table at the next tidy. |
-| 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]` | 2026-12-13 | Paths are each machine's own, so no node or member changed. By the maintainer's word they stay so until the hub is declared done `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
+| 16 | 18 audio duplicates on `smartboardpc`, older than its run `[LOG-LIBW-390]` | 2026-12-13 | An uncatalogued second *The Golden Age of Wireless* (10 files, other tags, the same audio), now beside the catalogued one in `Dolby, Thomas`; and 8 `_2` copies in the kept `Children's`. The run made none. Removing them is the maintainer's word; relink's 10 "moved" are only which copy it reached first, and are not to be applied. |
+| 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc` excepted since 2026-12-13** `[LOG-LIBW-390]` | 2026-12-13 | Paths are each machine's own, so no node or member changed. By the maintainer's word they stay so until the hub is declared done `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
 
 ## 3. Entries, newest first
+
+**`[LOG-LIBW-390]` 2026-12-13: `smartboardpc` given the hub's artist folders.**
+At the maintainer's word, run and tested there. Said before acting: Ubuntu
+24.04, ext4 root; the music on exFAT, which ignores case, at
+`/media/mango/PortableSSD/Media/Music`; the pair in `/var/lempi`, catalogue in
+rollback-journal mode; 7,449 rows, every one on disk; the player playing.
+- **How:** the checkout fast-forwarded to the tools, the player binary not
+  rebuilt; the hub's `artist_names.db` copied beside the pair, so the node
+  names folders as the hub did; the suites run on the node's Linux. Its plan
+  refused twice, and each refusal became a fix: case compared as the disk
+  compares it, not by host (93 rows), and `[SPEC-PNM-070]`'s collisions,
+  then 86 stellarmusic files loose in the music folder left alone. Run
+  detached (`setsid nohup`), from `326660c`, the player playing throughout.
+- **What changed:** 105 folders renamed, 15 made, 119 entries moved, 35
+  emptied folders removed; 399 top-level folders became 381, every one of
+  them a name the hub has. 1,890 `files.path` and `file_checks.path` rows
+  rewritten. A misfiled, catalogued `Bjork/BodyTalk.mp3` was byte-identical
+  to an uncatalogued `Robyn/BodyTalk.mp3`: dropped after both were hashed
+  again, its row following to Robyn's copy. Two `.DS_Store` pairs of other
+  bytes kept, the incoming `(2)`.
+- **A false alarm:** the run said NOT VERIFIED. Its count of drops missed the
+  one made after `Bjork` became `Björk`; everything else held. Fixed in
+  `73c0d94`, and `resume` verified the same run: 9,668 files before, 9,667
+  after, one duplicate dropped, 89,887,177 bytes fewer, every file where the
+  plan put it, the 1,848 moved files hashed alike. The player's reload waited
+  on that and was sent by hand; it was playing before and after.
+- **Read on the node's disk afterwards:** `check_names` CLEAN; a second plan,
+  0 operations; the queue's 5 files on disk; no file check since the run
+  began. `relink` (built there, `lempi` untouched): 7,449 rows, 0 missing or
+  corrupt, and the 18 older duplicates of §2 item 16.
+- **Backup:** `data/backups/pre-artist-folders-20261213T134444Z/` in the
+  node's own checkout. It goes 2027-01-12.
 
 **`[LOG-LIBW-380]` 2026-12-13: `Fagen, Donald\Donald Fagen` flattened.** The
 run of `[LOG-LIBW-370]` moved Fagen's solo records out of `Steely Dan` as one
@@ -144,108 +177,8 @@ on the tablet's card, which copies the hub's layout.
 - **Backup:** `data/backups/pre-maniacs-merge-20261212T211211Z/` (1.6 GB, the
   catalogue through the backup API), with `moved.json`. It goes 2027-01-11.
 
-**`[LOG-LIBW-350]` 2026-11-25: both phones' passages given their uids in
-place, and their listeners converted.** At the maintainer's word: the phones
-had stayed on builds from before Stage A, whose catalogues have no
-`passage_uid`. IMPL023 `[IMPL-UID-094]` is the method.
-- **How:** `android/phone-uids.sh pull`, then `commit` with the APK of
-  `1136635`. `tools/phone_uids.py` gave the uids to a copy of each pulled
-  catalogue, which went back before the new app first opened it. The app then
-  converted its own listener, after copying it to `listener.pre-uid.db`.
-- **What changed:** no timing, and no passage number. The Moto G's 16,564
-  passages and the Pixel 7a's 16,893 gained the uid columns, one uid each,
-  and the unique index. Of the Pixel's: 16,310 by span now, 439 the one
-  left, ends from before the 6 Nov fix, and 144 born here (139 files the hub
-  lacks, Merlin and ABBA most of them).
-- **Read on each phone's disk afterwards:** the catalogue is the copy given
-  uids, by hash. On the Moto G, every listener row naming a passage names a
-  uid its catalogue holds; 96 kept none, naming passages it no longer held.
-  On the Pixel, all 215 rows kept theirs, none lost; the player was paused
-  where it had been, and stayed paused.
-- **Backups:** each phone's pair as pulled, and its catalogue before uids, in
-  the hub's `data/phones/motog-20261125/` and `pixel7a-20261125/`; the
-  listener's own copy on each phone, `files/listener.pre-uid.db`. Neither is
-  under the nightly backup's rule, so nothing removes them. They may go by
-  hand from 2026-12-25.
-
-**`[LOG-LIBW-340]` 2026-11-19: *Christmas Island*'s 20 passages released,
-and its damage records taken back.** Jimmy Buffett's *Christmas Island*
-(1996), added 2026-11-18, had all ten tracks held, radio and album, as
-`damaged rip: not present in database`. That is AccurateRip having no entry
-for the pressing, in words the log reader did not know `[SPEC-HOLD-035]`. Its
-EAC log reads secure mode, `Copy OK`, `No errors occurred`. At the
-maintainer's word.
-- **How:** the reader fixed first, then `python tools/backfill_rip_damage.py
-  data/library.db --commit`. Its dry run named those ten tracks and nothing
-  else in the library, to record or to take back.
-- **What changed:** the ten `verification_failed` rows removed, and the 20
-  holds set to `''`, released, so `--damaged` will not hold them again and a
-  send carries the release `[SPEC-HOLD-080]`. The hidden track after track 10
-  was never held and is untouched. No timing changed.
-- **Read on the hub's disk afterwards:** file 7369's ten radio and ten album
-  passages `''`, its hidden pair NULL, no damage row for it; 25,499 passages,
-  as in the backup; `quick_check` ok. The desktop player reloaded (Director
-  rebuild 1.6 s).
-- **Where:** the hub only. Rounds `20261118T2018Z` and `20261119T1855Z` ran
-  after the import, so the nodes likely hold the 20 holds; not read on any
-  node. The next round carries the release (§2 item 13).
-- **Backup:** `data/backups/pre-unseen-release-20261119T212705Z/` (1.6 GB, the
-  catalogue). It goes 2026-12-19.
-
-**`[LOG-LIBW-330]` 2026-11-16: every listener names its passages by uid,
-the phones excepted.** Stage B's window `[IMPL-UID-068]`, at the maintainer's
-word to proceed with Stage B and leave the phones for later.
-- **How:** each listener recorded just before its own deploy
-  (`tools/listener_window.py record`), then the build `17e9b1e`, whose player
-  converts its listener when it first opens it, after copying the whole file
-  to `listener.pre-uid.db` beside it. In order: the desktop at 13:08 UTC,
-  `lempi02w` (Director rebuild 56.6 s, 55 MB at 129 s, no error), `bose`,
-  `lp3-wifi`, `smartboardpc`, `teacherslounge` (converted when the round
-  started its player), and `lrhtpc` once its sudo was granted again.
-- **On the hub, the saved words:** `set_lyrics_uids.py --commit --expect 143`
-  placed all 143 rows, each on one current passage. Round `20261116T1340Z`
-  carried those uids to all six nodes, rehearsed CLEAN and committed, `kept` 0.
-  It also carried one settings row that differed only in its stamp.
-- **Read on each machine's own disk afterwards** (`verify --lyrics-uids`):
-  every table by uid; no plays, skips or decisions fewer than recorded; reviews,
-  resume rows and flags exactly as before; reviews and flags the same as the
-  hub's; the lyrics rows, their digest and the row each passage shows
-  unchanged, every placed row with its uid. 24 checks on the hub and 28 on
-  each node, all the same.
-- **Kept without a uid:** plays naming a passage their own catalogue no longer
-  holds, each with its recording: `lempi02w` 47, `bose` 42, `lp3-wifi` 33,
-  `teacherslounge` 24, `smartboardpc` 14, the hub and `lrhtpc` none, with a
-  few skips and decisions like them. No review, and no queue entry, was left
-  without one.
-- **The players** came back as they were. The paused ones were on the same
-  passage and position, and `bose` and `smartboardpc` were playing.
-- **Undone by** each machine's `listener.pre-uid.db`, the hub's also by
-  `data/backups/pre-lyrics-uids-20261116T130929Z/` and
-  `pre-sync-20261116T1340Z/`. They go 2026-12-16.
-
-**`[LOG-LIBW-320]` 2026-11-16: the unique index on passage uids, on every
-node.** Stage A gave every node its passages' uids, and none the unique index
-the hub holds on them `[IMPL-UID-056]`.
-- **How:** first a build that reports its catalogue's indexes and applies a
-  patch's `add_indexes`, `89c765b`, deployed on every node (FLEET001). Then
-  round `20261116T0119Z`, in which each node's catalogue patch was that one
-  index and no row. It rehearsed CLEAN and committed on all six, `kept` 0.
-  Its 35 items, the phones' stale preferences again, took their defaults by
-  `--approve-all`, as the maintainer chose for the same items in round
-  `20261114T2350Z`.
-- **Read on each node's own disk afterwards:** `passages_uid` is present on
-  bose, lempi02w, lp3-wifi, lrhtpc, smartboardpc and teacherslounge. Every
-  passage has a uid and none shares one: 24,171 on each, 22,765 on
-  `teacherslounge`. `bose`'s catalogue mount is read-only again.
-- **No catalogue row changed.** The listener patches carried 21 rows to each
-  node (10 preferences, 11 saved lyrics) and 2 to `teacherslounge`.
-- **Undone by** each node's kept inverse, which drops the index. The hub was
-  not touched; it has had the index since `[LOG-LIBW-310]`.
-- **A gap it showed:** the player counts an index it makes as no row, so the
-  rehearsal and the commit read `catalogue applied 0` whether or not one was
-  made. Only the disk said it landed.
-
-Entries of 2026-11-14 and 2026-11-15 are in
+Entries of 2026-11-16 to 2026-11-25 are in
+[LOG018](LOG018-library-work-to-2026-11-25.md), those of 2026-11-14 and 2026-11-15 in
 [LOG017](LOG017-library-work-to-2026-11-15.md), those of 2026-11-11 and
 2026-11-12 in [LOG016](LOG016-library-work-to-2026-11-12.md). Those of 2026-11-08 and
 before, and what the backups say of the work before this log, are in
