@@ -17,6 +17,16 @@
   </p>
   <div id="build"><p class="empty">loading…</p></div>
 
+  <h2>Names check</h2>
+  <p class="empty" style="font-size:.85rem;padding:.2rem 0">
+    The music folder against the catalogue, run at start and daily
+    [SPEC-PNM-050]: a folder spelled two ways, a path the disk spells
+    otherwise, two names one card would hold as one, an album outside its
+    artist's folder. It reports and stops nothing; an export refuses only a
+    bundle whose own files clash or are missing.
+  </p>
+  <div id="names"><p class="empty">loading…</p></div>
+
   <h2>Shut down</h2>
   <p class="empty" style="font-size:.85rem;padding:.2rem 0">
     Stops this console process. Refused while a job is running — a
@@ -86,6 +96,7 @@ async function load() {
       text: 'not a git checkout, or git is not on PATH' })]);
   }
   box.replaceChildren(kv(rows));
+  showNames(d.names_check);
 
   const sbox = document.getElementById('shutdown-result');
   if (d.active_job) {
@@ -96,6 +107,39 @@ async function load() {
   } else {
     sbox.replaceChildren();
   }
+}
+
+// [SPEC-PNM-050]: the last names check. A check that could not look says
+// so in red -- never an empty, clean-looking box.
+function showNames(r) {
+  const box = document.getElementById('names');
+  if (!r) {
+    return box.replaceChildren(S.el('p', { class: 'empty' },
+      S.el('span', { class: 'pill warn', text: 'not run yet' }),
+      ' — the first check starts with the console and takes a few seconds; reload to see it.'));
+  }
+  const pill = r.state === 'clean' ? S.el('span', { class: 'pill ok', text: 'clean' })
+    : r.state === 'findings' ? S.el('span', { class: 'pill warn', text: 'findings' })
+    : S.el('span', { class: 'pill bad', text: 'could not run' });
+  const rows = [
+    ['state', pill],
+    ['checked', `${r.at} (${agoText(r.at)})`],
+    ['music folder', r.root || '—'],
+  ];
+  if (r.error) rows.push(['why', r.error]);
+  const parts = [kv(rows)];
+  for (const [k, n] of Object.entries(r.counts || {})) {
+    const head = S.el('summary', {}, `${k}: `, S.el('span', { class: n ? 'pill warn' : 'pill ok', text: String(n) }));
+    const d = S.el('details', {}, head);
+    for (const line of (r.samples || {})[k] || []) {
+      d.append(S.el('div', { style: 'font:12px var(--mono);padding-left:1rem', text: line }));
+    }
+    if (n > ((r.samples || {})[k] || []).length) {
+      d.append(S.el('div', { class: 'empty', text: `… and ${n - r.samples[k].length} more — check_names.py --report lists every one` }));
+    }
+    parts.push(d);
+  }
+  box.replaceChildren(...parts);
 }
 
 // Same shape as profile.html's own kv() -- small enough not to share, and

@@ -1943,6 +1943,14 @@ def patch(plan, run):
                                + ("" if good else " -- **NOT PROVEN: do not commit**"))
                 say(f"  {name} {half}: {sum(rows.values())} row(s), {'proven' if good else 'NOT PROVEN'}")
         summary.append("")
+    # [SPEC-PNM-050]: the hub's last names check, as one line. Paths are no part
+    # of a round, so it decides nothing here (the maintainer's choice, 2026-12-13);
+    # reading it can never fail the round.
+    try:
+        import check_names  # noqa: E402
+        summary += ["**Names:** " + check_names.summary_line(at_root(plan["hub"]["library"])), ""]
+    except Exception as e:  # noqa: BLE001
+        summary += [f"**Names:** the last check could not be read ({type(e).__name__}: {e})", ""]
     with open(os.path.join(run, "SUMMARY.md"), "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(summary) + "\n")
     write_json(os.path.join(run, "proven.json"), {"ok": ok, "at": now().isoformat()})

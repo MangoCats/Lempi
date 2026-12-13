@@ -54,6 +54,24 @@ def main(tmp) -> int:
     code, out = names(dict(env, lib=os.path.join(tmp, "nowhere.db")))
     check(code == 2 and "CANNOT RUN" in out, out)
 
+    print("the last result, kept beside the pair, and said in one line")
+    import check_names as cn
+    import datetime as dt
+    lib = env["lib"]
+    check("no result on record" in cn.summary_line(lib), cn.summary_line(lib))
+    code, out = names(env, "--save")
+    check(code == 0 and os.path.isfile(cn.result_path(lib)), f"--save kept nothing: {out}")
+    check(cn.summary_line(lib).endswith(": clean"), cn.summary_line(lib))
+    later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=72)
+    check("STALE, 72 h old" in cn.summary_line(lib, later), "a three-day-old result is not called stale")
+    cn.save(cn.shaped(env["root"], lib, {"artist folders": ["x", "y"], "disk siblings": []}), lib)
+    line = cn.summary_line(lib)
+    check("2 finding(s) (artist folders 2)" in line and "not blocking" in line, line)
+    r = cn.outcome(os.path.join(tmp, "no-such-music"), lib, env["names"], env["kept"])
+    check(r["state"] == "cannot run" and "no music folder" in r["error"], f"{r}")
+    cn.save(r, lib)
+    check("COULD NOT RUN" in cn.summary_line(lib), cn.summary_line(lib))
+
     print()
     if FAILED:
         print(f"{len(FAILED)} FAILED")

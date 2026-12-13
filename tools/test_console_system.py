@@ -69,6 +69,11 @@ def test_system_status_shape() -> None:
     s = console.system_status()
     check(s["active_job"] is None, f"got {s}")
     check(s["port"] == 5730 and s["db_path"] == "C:/lib.db", f"got {s}")
+    check("names_check" in s and s["names_check"] is None,
+          f"with no check run and none kept, names_check is said to be none: {s.get('names_check')}")
+    console.STATE["names_check"] = {"state": "clean", "at": "2026-12-13T12:00:00Z"}
+    check(console.system_status()["names_check"]["state"] == "clean", "the check this process ran is shown")
+    console.STATE["names_check"] = None
 
     print("system_status() with a running job reports its kind/id/state")
 
@@ -170,6 +175,18 @@ def test_shutdown_live() -> None:
                   "the spawned process's own commit must match this checkout's HEAD")
             check(d["pid"] == proc.pid, f"expected pid {proc.pid}, got {d['pid']}")
             check(d["active_job"] is None, f"a fresh instance must report no active job, got {d}")
+
+            # [SPEC-PNM-050]: the names check runs at start. With no music
+            # folder it says it could not run -- never an empty, clean result.
+            nc = None
+            for _ in range(40):
+                nc = get_json(port, "/api/system")[1].get("names_check")
+                if nc:
+                    break
+                time.sleep(0.25)
+            check(nc is not None and nc.get("state") == "cannot run" and "no music folder" in nc.get("error", ""),
+                  f"the start-up names check, with no music folder: {nc}")
+            check(os.path.isfile(os.path.join(tmp, "names-check.json")), "its result is kept beside the pair")
 
             status, d = post_json(port, "/api/system/shutdown")
             check(status == 200 and d.get("ok") is True, f"got {status} {d}")

@@ -112,7 +112,7 @@ Four places, so a name is right when made, recorded as it is, adopted where it l
 
 This alone would have placed *Greatest Hits*. It is needed even once the hub is clean: a device's existing folders, and the order bundles arrive in, are its own. Each host keeps one spelling of its own; hosts need not agree with each other. It joins only names equal under the fold, so a host still holding `Bob Dylan/` when the hub sends `Dylan, Bob/` gets a second folder. That is accepted while the fleet waits for the hub `[SPEC-PNM-080]`: the host's own migration merges the two `[SPEC-PNM-070]`.
 
-**`[SPEC-PNM-045]` A bundle never carries two spellings of one folder.** `export_bundle.py` folds every `bundle_path` and refuses a bundle in which two spellings meet, naming them. With the catalogue clean `[SPEC-PNM-075]` none can. So a refusal means the catalogue has drifted, and the check `[SPEC-PNM-050]` will say where. Speakers' bundles (`send_bundle.py`) and members' (`member_bundles.py`) go through it alike.
+**`[SPEC-PNM-045]` A bundle never carries two spellings of one folder.** `export_bundle.py` folds every `bundle_path` and refuses a bundle in which two spellings meet, naming them, before a byte is copied. It refuses the same way a bundle with a file not on disk, which until 2026-12-13 it copied around and failed at the end. With the catalogue clean `[SPEC-PNM-075]` none can. So a refusal means the catalogue has drifted, and the check `[SPEC-PNM-050]` will say where. Speakers' bundles (`send_bundle.py`) and members' (`member_bundles.py`) go through it alike.
 
 **`[SPEC-PNM-050]` The check: a new tool, `check_names`, read-only, on any host's pair.** It reports four things, each by name:
 
@@ -121,13 +121,14 @@ This alone would have placed *Greatest Hits*. It is needed even once the hub is 
 - **disk siblings:** two entries in one music folder equal under the fold. Only a case-sensitive host can hold them, and they are what breaks a card;
 - **artist folders:** an album not under its artist's folder `[SPEC-PNM-105]`, an album left where it is and why, and an artist named from a sort name MusicBrainz did not give `[SPEC-PNM-110]`.
 
-It runs:
-- in the console at start and daily, with its result on the System page;
-- before every export, which it blocks on a catalogue fold;
-- before a star-sync run is promoted, on the hub and on every node's snapshot `[SPEC-STAR-*]`;
-- at the end of every ingest.
+It runs, and **reports without stopping anything** (the maintainer's choice, 2026-12-13):
+- in the console at start and daily, with its result on the System page, kept beside the pair as `names-check.json`;
+- before every export, as one line of the export's log, from that kept result;
+- in every star-sync round's `SUMMARY.md`, as one line, from the hub's kept result. Paths are no part of a round, so the check decides nothing there; checking each node's own disk waits for the fleet's turn and the Rust twin.
 
-A check that cannot run, with no library or the disk unreadable, says so as a failure, never as a clean result `[GDE-DEP-060]`.
+The one refusal is the export's own, of the bundle's files alone `[SPEC-PNM-045]`. Stopping exports or rounds on the whole check was weighed and declined: most findings cost a card nothing, and a gate on what a round does not carry would withhold its patches, as five dangling `id_checks` rows once did `[LOG-LIBW-300]`.
+
+A check that cannot run, with no library or the disk unreadable, says so as a failure, never as a clean result `[GDE-DEP-060]`. A kept result older than two days is said to be stale.
 
 **`[SPEC-PNM-055]` A member's report names what it did not place.** The member's word that it imported a bundle `[REQ-AND-235]` lists by `audio_md5` every file it did not place. The hub leaves those out of what it counts as held, so they are offered again. Until this, a file refused on the device was recorded as delivered and never resent `[SPEC-PNM-001]`. This belongs to SPEC088's channel. It is here because it is the last line of the net: whatever the cause, a file not placed is not forgotten.
 
@@ -173,10 +174,10 @@ Moves are all or nothing per folder, as `[SPEC-NAM-050]`'s are: one that fails p
 **`[SPEC-PNM-900]` Partly built, 2026-12-12, for the hub.** In order, with what stands:
 1. the module, with the fold table and the artist rule (`[SPEC-PNM-010]`..`[SPEC-PNM-015]`, `[SPEC-PNM-100]`..`[SPEC-PNM-120]`): `portable_names.py` and `artist_folders.py`. The Rust twin, `lempi_core::names`, is not built; nothing in Rust composes a hub path yet;
 2. the sort names read from MusicBrainz `[SPEC-PNM-110]`: `artist_folders.py names`;
-3. the check `[SPEC-PNM-050]`: `check_names.py`, run by hand. Not yet in the console, before an export, or before a star-sync run;
+3. the check `[SPEC-PNM-050]`: `check_names.py`; daily in the console and on its System page, and as a line in each export and star-sync round, since 2026-12-13. Not yet at the end of an ingest, nor on a node's own disk;
 4. the migration: `artist_folders.py commit`, journaled, with `resume` and `undo`; run on the hub after a person has read its plan;
 5. the composers `[SPEC-PNM-020]`: the CD import's proposed folder and its add, and induction. `ingest_folder`, `/finish` and retiring are not yet, nor the read-back `[SPEC-PNM-030]`;
-6. the importer `[SPEC-PNM-040]` and the export's refusal `[SPEC-PNM-045]`: not built;
+6. the importer `[SPEC-PNM-040]`: not built. The export's refusal `[SPEC-PNM-045]`: built 2026-12-13;
 7. the member's report `[SPEC-PNM-055]`, which needs an app build: not built.
 
 Steps 5 and 6 hold the hub and members to the rule from then on. Steps 1 to 4 clean what exists.

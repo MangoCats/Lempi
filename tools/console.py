@@ -60,6 +60,8 @@ import analysis_gaps  # noqa: E402  -- the Jobs page's Not analysed list [REQ-LI
 import finish_folder  # noqa: E402  -- the Finish an album page [SPEC-FIN-020]
 import local_edition  # noqa: E402  -- an edition MusicBrainz does not have [SPEC-FIN-080]
 import portable_names  # noqa: E402  -- names every file system holds [SPEC089]
+import artist_folders  # noqa: E402  -- the kept list [SPEC-PNM-120]
+import check_names  # noqa: E402  -- the names check, daily [SPEC-PNM-050]
 
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "console_web")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -193,6 +195,7 @@ FULL_FLAVOR = 71
 # process-wide to put one. `path` is what handlers open their own from.
 STATE = {"path": None, "roots": [], "scan": None, "scanned_at": 0, "jobs": None,
          "build": None, "started_at": None, "port": None,
+         "names_check": None,     # the last names check this process ran [SPEC-PNM-050]
          # The two halves as this process actually has them open, read from
          # `PRAGMA database_list` rather than guessed from a filename or
          # re-sniffed from content `[PI-OWE-010]`. A player Vipunen starts must
@@ -872,6 +875,9 @@ def system_status() -> dict:
         "db_path": STATE["path"],
         "roots": STATE["roots"],
         "active_job": active,
+        # [SPEC-PNM-050]: the last names check, this process's own or, before
+        # its first finishes, the one kept beside the pair.
+        "names_check": STATE.get("names_check") or check_names.load(STATE["library"] or STATE["path"]),
     }
 
 
@@ -894,6 +900,39 @@ def _programme_loop(mdir: str) -> None:
     while True:
         hand_programmes(mdir)
         time.sleep(PROGRAMME_PUSH_S)
+
+
+# [SPEC-PNM-050]: the names check, at start and daily. It reports, on the
+# System page and in `names-check.json` beside the pair, which an export and a
+# star-sync round print as one line; nothing waits on it (the maintainer's
+# choice, 2026-12-13).
+NAMES_CHECK_S = 24 * 3600
+
+
+def run_names_check() -> dict:
+    """One run of the check, kept and said. Never raises."""
+    root = (STATE["roots"] or [""])[0]
+    library = STATE["library"] or STATE["path"]
+    names = os.environ.get("LEMPI_ARTIST_NAMES") or os.path.join(os.path.dirname(os.path.abspath(library)),
+                                                                 "artist_names.db")
+    try:
+        r = check_names.outcome(root, library, names, artist_folders.KEPT)
+    except Exception as e:  # noqa: BLE001 -- a thread's failure is said, not lost
+        r = check_names.shaped(root, library, error=f"{type(e).__name__}: {e}")
+    STATE["names_check"] = r
+    try:
+        check_names.save(r, library)
+    except OSError as e:
+        print(f"names check: could not keep the result beside the pair: {e}", flush=True)
+    print(check_names.summary_line(library) if r.get("state") != "cannot run"
+          else f"names check: COULD NOT RUN -- {r.get('error')}", flush=True)
+    return r
+
+
+def _names_loop() -> None:
+    while True:
+        run_names_check()
+        time.sleep(NAMES_CHECK_S)
 
 
 def _shutdown_soon(httpd) -> None:
@@ -2296,6 +2335,8 @@ def main() -> int:
     if meshmod.initialised(mdir):
         print(f"programmes: handed to the players that lack theirs now, and every {PROGRAMME_PUSH_S // 60} min")
         threading.Thread(target=_programme_loop, args=(mdir,), daemon=True).start()
+    print(f"names:   checked now and every {NAMES_CHECK_S // 3600} h; the System page shows it [SPEC-PNM-050]")
+    threading.Thread(target=_names_loop, daemon=True).start()
     with Server(("127.0.0.1", args.port), Handler) as httpd:
         try:
             httpd.serve_forever()

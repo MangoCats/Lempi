@@ -9,6 +9,7 @@ end to end, which had no test suite before this and is not what changed.
     python tools/test_export_bundle.py
 """
 
+import json
 import os
 import sqlite3
 import sys
@@ -288,7 +289,82 @@ def test_only_the_covers_the_target_lacks():
     check(len(doc["releases"]) == 5, "every release still named, for its album")
 
 
+def _two_file_library(tmp, first: str, second: str, make_second: bool = True):
+    """Two catalogued files under `tmp/Music`, at the relative paths given."""
+    root = os.path.join(tmp, "Music")
+    db_path = os.path.join(tmp, "lempi.db")
+    c = sqlite3.connect(db_path)
+    c.executescript(SCHEMA)
+    for fid, rel, make in ((1, first, True), (2, second, make_second)):
+        p = os.path.join(root, *rel.split("/"))
+        if make:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "wb") as fh:
+                fh.write(f"bytes {fid}".encode())
+        c.execute("INSERT INTO files VALUES (?,?,?,4,1.0,'wav',1000,'t','t')", (fid, f"md5-{fid:027d}", p))
+        c.execute("INSERT INTO passages VALUES (?,?,'radio',0,1000,NULL,NULL,NULL,'x')", (fid, fid))
+        c.execute("INSERT INTO passage_recordings VALUES (?,?,1.0,'s')", (fid, f"m{fid}"))
+        c.execute("INSERT INTO recordings VALUES (?,'Song',NULL,'s')", (f"m{fid}",))
+    c.commit()
+    c.close()
+    return root, db_path
+
+
+def _export(argv):
+    import contextlib
+    import io
+    out, err = io.StringIO(), io.StringIO()
+    old_argv = sys.argv
+    sys.argv = ["export_bundle.py", *argv]
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = eb.main()
+    finally:
+        sys.argv = old_argv
+    return rc, out.getvalue() + err.getvalue()
+
+
+def test_one_name_spelled_two_ways_is_refused_before_copying():
+    """[SPEC-PNM-045]: two spellings of one folder in a bundle lose a file on a
+    card; refused before a byte is copied, naming them."""
+    print("a bundle spelling one folder two ways is refused, nothing copied")
+    tmp = tempfile.mkdtemp()
+    root, db_path = _two_file_library(tmp, "Alice In Chains/a.wav", "Alice in Chains/b.wav")
+    out_dir = os.path.join(tmp, "bundle")
+    rc, out = _export([db_path, "--md5", f"md5-{1:027d}", "--md5", f"md5-{2:027d}", "--root", root, "-o", out_dir])
+    check(rc == 1 and "two spellings of one name" in out and "Alice In Chains | Alice in Chains" in out,
+          f"exit {rc}: {out}")
+    check(not os.path.exists(os.path.join(out_dir, "audio")), "something was copied before the refusal")
+
+
+def test_a_missing_file_is_refused_before_copying():
+    print("a bundle with a file not on disk is refused, nothing copied")
+    tmp = tempfile.mkdtemp()
+    root, db_path = _two_file_library(tmp, "Artist/a.wav", "Artist/gone.wav", make_second=False)
+    out_dir = os.path.join(tmp, "bundle")
+    rc, out = _export([db_path, "--md5", f"md5-{1:027d}", "--md5", f"md5-{2:027d}", "--root", root, "-o", out_dir])
+    check(rc == 1 and "MISSING AUDIO" in out and "gone.wav" in out and "Nothing was copied" in out,
+          f"exit {rc}: {out}")
+    check(not os.path.exists(os.path.join(out_dir, "audio")), "something was copied before the refusal")
+
+
+def test_a_clean_bundle_says_the_names_check_and_is_not_stopped_by_it():
+    """The rest of the names check reports; it never stops an export."""
+    print("a clean bundle prints the last names check, findings and all, and exports")
+    tmp = tempfile.mkdtemp()
+    root, db_path = _two_file_library(tmp, "Artist/a.wav", "Artist/b.wav")
+    rc, out = _export([db_path, "--md5", f"md5-{1:027d}", "--root", root, "-o", os.path.join(tmp, "b1")])
+    check(rc == 0 and "names check: no result on record" in out, f"exit {rc}: {out}")
+    with open(os.path.join(tmp, "names-check.json"), "w", encoding="utf-8") as fh:
+        json.dump({"at": "2026-12-13T12:00:00Z", "state": "findings", "counts": {"artist folders": 3}}, fh)
+    rc, out = _export([db_path, "--md5", f"md5-{1:027d}", "--root", root, "-o", os.path.join(tmp, "b2")])
+    check(rc == 0 and "3 finding(s)" in out and "not blocking" in out, f"findings stopped an export: {rc}: {out}")
+
+
 def main() -> int:
+    test_one_name_spelled_two_ways_is_refused_before_copying()
+    test_a_missing_file_is_refused_before_copying()
+    test_a_clean_bundle_says_the_names_check_and_is_not_stopped_by_it()
     test_only_the_covers_the_target_lacks()
     test_a_file_the_target_has_goes_without_its_audio()
     test_md5_file_selects_the_listed_encodings()

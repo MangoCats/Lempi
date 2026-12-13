@@ -838,6 +838,8 @@ def test_catalogue_moved(tmp):
     summary = open(os.path.join(run, "SUMMARY.md"), encoding="utf-8").read()
     check("catalogue: **none sent**" in summary and "changed on the node" in summary,
           f"the summary says b gets no catalogue, and why: {summary}")
+    check("**Names:** names check: no result on record" in summary,
+          f"[SPEC-PNM-050]: the round says the hub's last names check, here none: {summary}")
     check(os.path.exists(os.path.join(run, "patches", "a", "catalogue.values.json"))
           and not os.path.exists(os.path.join(run, "patches", "b", "catalogue.values.json")),
           "a catalogue patch for a, none for b")

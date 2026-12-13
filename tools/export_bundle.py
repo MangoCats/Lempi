@@ -28,7 +28,23 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lempi_db  # noqa: E402  -- split-aware open [IMPL-DBSPLIT-025]
 import payload as payloadmod  # noqa: E402
+import portable_names  # noqa: E402  -- the fold [SPEC-PNM-010]
+import check_names  # noqa: E402  -- the last names check, as one line [SPEC-PNM-050]
 from byte_hash import sha256_file  # noqa: E402
+
+
+def spelling_clashes(paths: list[str]) -> list[str]:
+    """`[SPEC-PNM-045]`: every folder, and file, the bundle names in two
+    spellings equal under the fold. A case-sensitive staging area unpacks
+    them as two, and a card then holds only one: a file was lost so on
+    2026-12-09 `[SPEC-PNM-001]`."""
+    seen: dict = {}
+    for p in paths:
+        parts = p.split("/")
+        for i in range(1, len(parts) + 1):
+            prefix = "/".join(parts[:i])
+            seen.setdefault(portable_names.fold(prefix), set()).add(prefix)
+    return sorted(" | ".join(sorted(v)) for v in seen.values() if len(v) > 1)
 
 
 def main() -> int:
@@ -130,6 +146,33 @@ def main() -> int:
         for b in bad:
             print(f"  REFUSING: {b}", file=sys.stderr)
         return 1
+
+    # [SPEC-PNM-045]: the bundle's own files, before anything is copied -- the
+    # one check here that stops an export (the maintainer's choice,
+    # 2026-12-13). Two spellings of one folder lose a file on a card; a file
+    # not on disk makes a bundle that is not one.
+    clashes = spelling_clashes([e["bundle_path"] for e in doc["encodings"]])
+    if clashes:
+        for c in clashes[:10]:
+            print(f"  REFUSING: two spellings of one name in this bundle: {c}", file=sys.stderr)
+        print(f"  {len(clashes)} name(s) spelled two ways; a case-sensitive host unpacks them as two and a card "
+              "keeps one [SPEC-PNM-045]. The catalogue has drifted: `check_names.py` says where. "
+              "Nothing was copied.", file=sys.stderr)
+        return 1
+    gone = []
+    for e in doc["encodings"]:
+        if e["audio_md5"] in present:
+            continue            # no audio sent: held there already
+        row = conn.execute("SELECT path FROM files WHERE audio_md5 = ?", (e["audio_md5"],)).fetchone()
+        if row is None or not os.path.isfile(row[0]):
+            gone.append(row[0] if row else e["audio_md5"])
+    if gone:
+        for g in gone[:10]:
+            print(f"  MISSING AUDIO {g}", file=sys.stderr)
+        print(f"  {len(gone)} file(s) of this bundle are not on disk. Nothing was copied.", file=sys.stderr)
+        return 1
+    # The rest of the names check reports and decides nothing here.
+    print(check_names.summary_line(args.db))
 
     # Windows refuses a path past 260 characters in the copy, not in the
     # folder made for it -- so a deep library failed part-way through, as a
