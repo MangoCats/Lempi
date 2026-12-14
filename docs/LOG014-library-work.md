@@ -67,11 +67,45 @@ DATE*, linked from here. §2 stays here.
 | 17 | 9 audio duplicates on `lempi02w`, older than its run `[LOG-LIBW-410]`: **removed 2026-12-13** `[LOG-LIBW-420]` | 2026-12-13 | 8 `_2` copies in `Children's` and `Loverboy/Temp/01 - Turn Me Loose.mp3`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
 | 18 | On `lp3-wifi`, older than its run `[LOG-LIBW-430]`: 9 audio duplicates, **removed 2026-12-13** `[LOG-LIBW-440]`, and two covers of one name, **open** | 2026-12-13 | `Cure, The/Wish` holds `cover.jpg` and `Cover.jpg`, different images (629 and 968 bytes), two names a card holds as one; `check_names`' only finding there. |
 | 19 | 264 to 312 album folders and 15 to 17 file names on each node spelled with `:` or `?`, which the hub's copies drop `[LOG-LIBW-450]` | 2026-12-13 | From the first library of 2026-08-09: `Buffett Live: Tuesdays, Thursdays, Saturdays` on a node, `Buffett Live Tuesdays…` on the hub. The same artist and album folders; a card cannot hold the node's spelling. Not touched: album folder and file names are kept as imported `[SPEC-PNM-120]`. The maintainer's word if wanted. |
-| 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc`, `lempi02w`, `lp3-wifi`, `lrhtpc` and the tablet excepted since 2026-12-13** `[LOG-LIBW-390]` `[LOG-LIBW-410]` `[LOG-LIBW-430]` `[LOG-LIBW-450]` `[LOG-LIBW-460]` | 2026-12-13 | Left: `bose`, `teacherslounge` and the two phones. Paths are each machine's own, so each is moved against its own disk, at the maintainer's word `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
+| 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc`, `lempi02w`, `lp3-wifi`, `lrhtpc`, the tablet and `bose` excepted since 2026-12-13** `[LOG-LIBW-390]` `[LOG-LIBW-410]` `[LOG-LIBW-430]` `[LOG-LIBW-450]` `[LOG-LIBW-460]` `[LOG-LIBW-470]` | 2026-12-13 | Left: `teacherslounge` and the two phones. Paths are each machine's own, so each is moved against its own disk, at the maintainer's word `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
 | 20 | The tablet's own catalogue to follow its moved files `[LOG-LIBW-460]` | 2026-12-13 | Lempi's scan at its next player start rebinds them by byte hash, as "Found where they had moved to". Expected about 2,006; the 41 respelled by case only keep their old spelling there, which the card opens the same, and are counted as second copies, left alone. Unseen until someone reads that screen. |
 | 21 | *Alice in Chains Greatest Hits*, delivered by record but never placed on the tablet `[SPEC-PNM-001]` | 2026-12-09 | The card's folder is now spelled as the hub's, so a second sending would place it. It waits on its delivered record being released `[SPEC-PNM-055]`. |
+| 22 | 9 audio duplicates on `bose`, older than its run `[LOG-LIBW-470]`, **open** | 2026-12-13 | The same 9 as `lempi02w`'s and `lp3-wifi`'s: 8 `_2` copies in `Children's` and `Loverboy/Temp/01 - Turn Me Loose.mp3`, 20,112,895 bytes, each twin on disk and hashing to its row. Removed the same way at the maintainer's word `[LOG-LIBW-420]`, inside a `library-rw` window. |
+| 23 | `bose`'s MPD has saved no index since 2026-09-06 `[LOG-LIBW-470]`, **open** | 2026-12-13 | `mpd.service` runs under `ProtectSystem=yes`, so its own view of `/srv/library` stays read-only even while the host has it open: `Failed to save database: ... Read-only file system`. No reindex by `attended-import.sh` has been kept either. Its memory holds the new layout until it restarts; then it loads the September file, in which about 2,000 paths are gone. A fix: restart MPD inside a `library-rw` window, update, let it save. |
 
 ## 3. Entries, newest first
+
+**`[LOG-LIBW-470]` 2026-12-13: `bose` given the hub's artist folders, its
+loose files placed.** At the maintainer's word, the player playing. Said
+before acting: Pi on trixie, an **overlay root** `[IMPL-BOS-185]`, written to
+nowhere; the music and catalogue on their own ext4 partition, `/srv/library`,
+which minds case and, unlike `lp3-wifi`'s, is mounted **read-only**; the
+catalogue a rollback journal; the listener and the tools on f2fs. 7,449 rows,
+every one on disk as spelled.
+- **How:** both passes in one detached script, as on `lrhtpc` `[LOG-LIBW-450]`,
+  the tools at `fc9ecc7` by `git archive`, the suites passed there. The
+  partition was opened by `lempi-btctl library-rw on` and closed by `off`,
+  as star sync does `[SPEC-NSH-080]`, from a trap that runs however
+  the script ends, and only once the catalogue was read to be a rollback
+  journal still `[BOS-RUN-092]`. 28 minutes.
+- **What changed:** 107 folders renamed, 15 made, 134 entries moved, 35
+  emptied folders removed, 2,027 rows; then 9 folders made and the 86 loose
+  files moved, 86 rows. 401 top-level folders became 385.
+- **Read on the node afterwards:** each pass VERIFIED -- 9,912 files and
+  67,449,348,453 bytes before and after, the moved files hashed alike. The
+  partition `ro` again, the catalogue a rollback journal, `quick_check` ok.
+  `check_names` CLEAN; a second plan, 0 operations; against the hub, no audio
+  loose, 7,168 files in the same place, the rest in another album folder (264)
+  or file name (17), the pattern §2 item 19 describes. `relink` 7,449 matched, none missing or
+  corrupt, and §2 item 22's 9 duplicates. The queue's 5 files on disk; no
+  file check failed since the run began. **The overlay:** with `sudo`, the
+  upper layer holds 68 files, one written since the run began (chrony's
+  drift), none under `home/pi`, `srv/library` or `var/lempi`. Without `sudo`
+  the same `find` read nothing and said 0, which looks the same as clean.
+- **MPD:** asked to reindex while the partition was open; it did, and could
+  not save (§2 item 23).
+- **Backups:** `/srv/library/artist-folders-backups/pre-artist-folders-20261214T031156Z/`
+  and `...T033308Z/` on the node, 1.7 GB each. They go 2027-01-13.
 
 **`[LOG-LIBW-460]` 2026-12-13: the tablet given the hub's artist folders.** At
 the maintainer's word. Said before acting: the Galaxy tablet (`SM-X230`), its
