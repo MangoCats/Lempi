@@ -70,10 +70,28 @@ DATE*, linked from here. §2 stays here.
 | 15 | The fleet's music folders are in the hub's old layout `[LOG-LIBW-370]`, **`smartboardpc`, `lempi02w`, `lp3-wifi`, `lrhtpc`, the tablet and `bose` excepted since 2026-12-13** `[LOG-LIBW-390]` `[LOG-LIBW-410]` `[LOG-LIBW-430]` `[LOG-LIBW-450]` `[LOG-LIBW-460]` `[LOG-LIBW-470]` | 2026-12-13 | Left: `teacherslounge` and the two phones. Paths are each machine's own, so each is moved against its own disk, at the maintainer's word `[SPEC-PNM-080]`; music sent meanwhile may give an artist a second folder there, which that host's own run later merges. |
 | 20 | The tablet's own catalogue to follow its moved files `[LOG-LIBW-460]` | 2026-12-13 | Lempi's scan at its next player start rebinds them by byte hash, as "Found where they had moved to". Expected about 2,006; the 41 respelled by case only keep their old spelling there, which the card opens the same, and are counted as second copies, left alone. Unseen until someone reads that screen. |
 | 21 | *Alice in Chains Greatest Hits*, delivered by record but never placed on the tablet `[SPEC-PNM-001]` | 2026-12-09 | The card's folder is now spelled as the hub's, so a second sending would place it. It waits on its delivered record being released `[SPEC-PNM-055]`. |
-| 22 | 9 audio duplicates on `bose`, older than its run `[LOG-LIBW-470]`, **open** | 2026-12-13 | The same 9 as `lempi02w`'s and `lp3-wifi`'s: 8 `_2` copies in `Children's` and `Loverboy/Temp/01 - Turn Me Loose.mp3`, 20,112,895 bytes, each twin on disk and hashing to its row. Removed the same way at the maintainer's word `[LOG-LIBW-420]`, inside a `library-rw` window. |
-| 23 | `bose`'s MPD has saved no index since 2026-09-06 `[LOG-LIBW-470]`, **open** | 2026-12-13 | `mpd.service` runs under `ProtectSystem=yes`, so its own view of `/srv/library` stays read-only even while the host has it open: `Failed to save database: ... Read-only file system`. No reindex by `attended-import.sh` has been kept either. Its memory holds the new layout until it restarts; then it loads the September file, in which about 2,000 paths are gone. A fix: restart MPD inside a `library-rw` window, update, let it save. |
+| 22 | 9 audio duplicates on `bose`, older than its run `[LOG-LIBW-470]`: **removed 2026-12-13** `[LOG-LIBW-480]` | 2026-12-13 | 8 `_2` copies in `Children's` and `Loverboy/Temp/01 - Turn Me Loose.mp3`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
+| 23 | `bose`'s MPD saved no index from 2026-09-06 to 2026-12-13 `[LOG-LIBW-470]`; **saved 2026-12-13** `[LOG-LIBW-480]`, **the cause open** | 2026-12-13 | `mpd.service` (`ProtectSystem=yes`) has its own copy of the mount, taken when it starts. Started at boot, with `/srv/library` read-only, it keeps a read-only view through any `library-rw on`: `Failed to save database: ... Read-only file system`. So `attended-import.sh`'s reindex is never kept after a reboot. Restarted inside the window, its view is `rw` and the save works. The script's MPD step wants that restart, at the maintainer's word. |
 
 ## 3. Entries, newest first
+
+**`[LOG-LIBW-480]` 2026-12-13: `bose`'s 9 audio duplicates removed, and its
+MPD index saved.** At the maintainer's word, §2 items 22 and 23, in one
+detached script inside one `library-rw` window, closed as in
+`[LOG-LIBW-470]`. MPD was idle (`state: stop`), the player playing.
+- **Duplicates,** by the method of `[LOG-LIBW-420]`: each pair hashed again
+  before its removal; 9 removed, 20,112,895 bytes, and `Loverboy/Temp` with
+  them. No catalogue row changed. Afterwards `relink` 7,449 matched, none
+  moved, missing or corrupt, no duplicate. Record:
+  `/srv/library/artist-folders-backups/removed-duplicates-20261214T042735Z.json`.
+- **MPD:** restarted, its own view of the partition read `rw`; `update` took
+  50 s, and the index file was written for the first time since 2026-09-06,
+  728,582 bytes, 10,107 songs (10,116 less the 9). Then the partition went
+  back to `ro`, the catalogue a rollback journal. The overlay's upper layer
+  holds nothing written since the script began.
+- **Seen, not touched:** `Metallica/Hardwired… to Self‐Destruct/01 - Confusion.mp3`
+  is 0 bytes, from 2025-11-09 and uncatalogued; no copy of that track is
+  catalogued there or on the hub.
 
 **`[LOG-LIBW-470]` 2026-12-13: `bose` given the hub's artist folders, its
 loose files placed.** At the maintainer's word, the player playing. Said
