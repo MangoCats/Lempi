@@ -54,6 +54,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import portable_names as pn  # noqa: E402
+from lempi_db import sqlite_uri  # noqa: E402
 
 VA_MBID = "89ad4ac3-39f7-470e-963a-56509c546377"   # MusicBrainz's Various Artists
 AUDIO = (".mp3", ".flac", ".m4a", ".mp4", ".aac", ".ogg", ".oga", ".opus", ".wav")   # relink's set
@@ -132,7 +133,7 @@ def is_audio(name: str) -> bool:
 
 
 def ro(path: str) -> sqlite3.Connection:
-    return sqlite3.connect("file:" + path.replace("\\", "/") + "?mode=ro", uri=True)
+    return sqlite3.connect(sqlite_uri(path), uri=True)
 
 
 # ------------------------------------------------------------- inventory --
