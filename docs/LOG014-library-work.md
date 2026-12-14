@@ -89,9 +89,11 @@ detached script inside one `library-rw` window, closed as in
   728,582 bytes, 10,107 songs (10,116 less the 9). Then the partition went
   back to `ro`, the catalogue a rollback journal. The overlay's upper layer
   holds nothing written since the script began.
-- **Seen, not touched:** `Metallica/Hardwired… to Self‐Destruct/01 - Confusion.mp3`
-  is 0 bytes, from 2025-11-09 and uncatalogued; no copy of that track is
-  catalogued there or on the hub.
+- **Also removed, at the maintainer's word, in a second window:**
+  `Metallica/Hardwired… to Self‐Destruct/01 - Confusion.mp3`, 0 bytes, from
+  2025-11-09; checked again first, 0 bytes and named by no catalogue row. No
+  copy of that track is catalogued there or on the hub. The partition `ro`
+  again after.
 
 **`[LOG-LIBW-470]` 2026-12-13: `bose` given the hub's artist folders, its
 loose files placed.** At the maintainer's word, the player playing. Said
