@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: MIT
 #
 # The attended-import operation [PI-B-030], [REQ-HW-150], [IMPL-BOS-150]:
-# remount B rw, run one command, sync, remount back to whatever it was
-# before -- never longer open than the command itself takes.
+# remount B rw, run one command, let MPD reindex and save, sync, remount back
+# to whatever it was before -- never longer open than those take.
 #
 # Runs on the development host, over SSH, the same home every other phase
 # script has. B's mount state is read fresh each time, not assumed: this
@@ -101,10 +101,10 @@ say "catalogue $CATALOGUE: journal $(journal_of)"
 step "Plan"
 say "1. $([ "$WAS_RO" = 1 ] && echo "remount B rw (it is currently ro)" || echo "leave B as-is (already rw)")"
 say "2. run: ${CMD[*]}"
-say "3. $([ "$WAS_RO" = 1 ] && echo "catalogue must not be WAL: switch it to DELETE if it is, and keep B rw if that fails [BOS-RUN-092]" || echo "no catalogue check (B stays rw, where WAL is safe)")"
-say "4. sync"
-say "5. $([ "$WAS_RO" = 1 ] && echo "remount B back to ro" || echo "leave B as-is (it started rw)")"
-say "6. $([ "$UPDATE_MPD" = 1 ] && echo "MPD reindex (best-effort)" || echo "skip MPD reindex (--no-mpd-update)")"
+say "3. $([ "$UPDATE_MPD" = 1 ] && echo "MPD reindex while B is open$([ "$WAS_RO" = 1 ] && echo ", MPD restarted first unless a guest is playing"), waited for until saved (best-effort)" || echo "skip MPD reindex (--no-mpd-update)")"
+say "4. $([ "$WAS_RO" = 1 ] && echo "catalogue must not be WAL: switch it to DELETE if it is, and keep B rw if that fails [BOS-RUN-092]" || echo "no catalogue check (B stays rw, where WAL is safe)")"
+say "5. sync"
+say "6. $([ "$WAS_RO" = 1 ] && echo "remount B back to ro" || echo "leave B as-is (it started rw)")"
 
 if [ "$MODE" != "go" ]; then
     say ""
@@ -176,10 +176,76 @@ close_b() {
 }
 trap close_b EXIT INT TERM
 
+# MPD's reindex, inside the window [LOG-LIBW-480]. MPD runs sandboxed
+# (`ProtectSystem=yes`), so it holds its own copy of B's mount, taken when it
+# started; started at boot, that copy is read-only, and stays so through the
+# host's remount. Its reindex then ran in memory and could not be saved --
+# `Failed to save database: ... Read-only file system` -- from 2026-09-06 to
+# 2026-12-13, measured on bose. So, when B was ro: restart MPD now, while B is
+# rw, which gives it an rw copy, then update and wait for the file to be
+# written. Not while a guest is playing through it: that update stays in
+# memory, and says so. The restart keeps a paused guest paused
+# (`restore_paused`).
+mpd_reindex() {
+    ssh "$HOST" python3 - "$WAS_RO" <<'PY'
+import os, socket, subprocess, sys, time
+DB = "/srv/library/mpd/database"
+restart = sys.argv[1] == "1"
+
+def ask(cmd):
+    for _ in range(15):
+        try:
+            s = socket.create_connection(("127.0.0.1", 6600), timeout=10)
+            break
+        except OSError:
+            time.sleep(2)
+    else:
+        raise SystemExit("MPD: not reachable on :6600 -- no reindex")
+    f = s.makefile("rwb")
+    f.readline()
+    f.write(cmd.encode() + b"\n"); f.flush()
+    out = {}
+    while True:
+        line = f.readline().decode().rstrip("\n")
+        if line == "OK" or line.startswith("ACK"):
+            break
+        k, _, v = line.partition(": ")
+        out[k] = v
+    s.close()
+    return out
+
+state = ask("status").get("state")
+before = os.stat(DB).st_mtime if os.path.exists(DB) else 0
+if restart and state == "play":
+    print("MPD: a guest is playing -- not restarted; this update stays in memory, not saved")
+    restart = False
+if restart:
+    rc = subprocess.run(["sudo", "-n", "systemctl", "restart", "mpd"]).returncode
+    print(f"MPD: restarted with B open (exit {rc}), so its view of B is read-write")
+ask("update")
+t0 = time.time()
+while time.time() - t0 < 1500 and "updating_db" in ask("status"):
+    time.sleep(5)
+print(f"MPD: update finished in {time.time() - t0:.0f} s; {ask('stats').get('songs')} songs")
+t1 = time.time()
+while time.time() - t1 < 120 and (os.stat(DB).st_mtime if os.path.exists(DB) else 0) == before:
+    time.sleep(5)
+if os.path.exists(DB) and os.stat(DB).st_mtime != before:
+    print(f"MPD: index saved, {os.path.getsize(DB)} bytes")
+else:
+    print("MPD: index NOT saved -- unchanged since", time.ctime(before))
+PY
+}
+
 step "Running the command"
 "${CMD[@]}"
 CMD_RC=$?
 say "command exited $CMD_RC"
+
+if [ "$CMD_RC" = 0 ] && [ "$UPDATE_MPD" = 1 ]; then
+    step "MPD reindex, while B is open (best-effort)"
+    mpd_reindex || say "MPD reindex did not finish -- B closes regardless"
+fi
 
 close_b
 trap - EXIT INT TERM
@@ -191,18 +257,6 @@ if [ "$CMD_RC" != 0 ]; then
 fi
 if [ "$GUARD_FAILED" = 1 ]; then
     die "the command succeeded, but B was left read-write because the catalogue is not safe on ro media [BOS-RUN-092]"
-fi
-
-if [ "$UPDATE_MPD" = 1 ]; then
-    step "MPD reindex (best-effort -- B's own index changed if the audio did)"
-    # No mpc client installed [provision-bose.sh installs mpd, not mpc] --
-    # bash's own /dev/tcp needs no extra package, speaking MPD's protocol
-    # directly on its control port.
-    if ssh "$HOST" 'bash -c "exec 3<>/dev/tcp/127.0.0.1/6600 && printf \"update\n\" >&3 && head -n2 <&3"' 2>/dev/null; then
-        say "update requested"
-    else
-        say "could not reach MPD to request an update -- check by hand once B settles"
-    fi
 fi
 
 say ""

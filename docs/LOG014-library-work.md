@@ -71,7 +71,7 @@ DATE*, linked from here. §2 stays here.
 | 20 | The tablet's own catalogue to follow its moved files `[LOG-LIBW-460]` | 2026-12-13 | Lempi's scan at its next player start rebinds them by byte hash, as "Found where they had moved to". Expected about 2,006; the 41 respelled by case only keep their old spelling there, which the card opens the same, and are counted as second copies, left alone. Unseen until someone reads that screen. |
 | 21 | *Alice in Chains Greatest Hits*, delivered by record but never placed on the tablet `[SPEC-PNM-001]` | 2026-12-09 | The card's folder is now spelled as the hub's, so a second sending would place it. It waits on its delivered record being released `[SPEC-PNM-055]`. |
 | 22 | 9 audio duplicates on `bose`, older than its run `[LOG-LIBW-470]`: **removed 2026-12-13** `[LOG-LIBW-480]` | 2026-12-13 | 8 `_2` copies in `Children's` and `Loverboy/Temp/01 - Turn Me Loose.mp3`. `relink` there now finds no duplicate. To be removed from this table at the next tidy. |
-| 23 | `bose`'s MPD saved no index from 2026-09-06 to 2026-12-13 `[LOG-LIBW-470]`; **saved 2026-12-13** `[LOG-LIBW-480]`, **the cause open** | 2026-12-13 | `mpd.service` (`ProtectSystem=yes`) has its own copy of the mount, taken when it starts. Started at boot, with `/srv/library` read-only, it keeps a read-only view through any `library-rw on`: `Failed to save database: ... Read-only file system`. So `attended-import.sh`'s reindex is never kept after a reboot. Restarted inside the window, its view is `rw` and the save works. The script's MPD step wants that restart, at the maintainer's word. |
+| 23 | `bose`'s MPD saved no index from 2026-09-06 to 2026-12-13 `[LOG-LIBW-470]`: **saved, and its cause fixed, 2026-12-13** `[LOG-LIBW-480]` | 2026-12-13 | `mpd.service` (`ProtectSystem=yes`) keeps the copy of B's mount it started with, read-only from boot. `BosePi/attended-import.sh` now reindexes inside its window, restarting MPD first unless a guest is playing, and waits for the save. Tried from the boot state: MPD's view `ro`, the script's restart, the index saved, B `ro` again. `lp3-wifi` has no MPD and a read-write B. To be removed from this table at the next tidy. |
 
 ## 3. Entries, newest first
 
@@ -94,6 +94,14 @@ detached script inside one `library-rw` window, closed as in
   2025-11-09; checked again first, 0 bytes and named by no catalogue row. No
   copy of that track is catalogued there or on the hub. The partition `ro`
   again after.
+- **The cause, fixed at the maintainer's word:** `BosePi/attended-import.sh`,
+  which every audio write to `bose` goes through, `send_bundle.py`'s
+  included, asked MPD to reindex only after B had closed. It now does so
+  inside the window, restarting MPD first unless a guest is playing, and
+  waits for the file. Tried for real from the boot state: MPD restarted while
+  B was `ro`, so its view `ro`; then the script with a no-op command -- MPD
+  restarted, its view `rw`, update 15 s, the index saved (729,238 bytes), B
+  `ro` again, player and MPD active.
 
 **`[LOG-LIBW-470]` 2026-12-13: `bose` given the hub's artist folders, its
 loose files placed.** At the maintainer's word, the player playing. Said

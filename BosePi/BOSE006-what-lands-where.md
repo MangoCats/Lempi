@@ -150,21 +150,24 @@ phase script has) closes it:
    `rsync`, a mesh-approved bundle's `audio/` directory, whatever is
    needed. The script has no opinion on what belongs in the window, only
    that the window exists and closes.
-4. `sync`s, then restores exactly the options step 1 captured — via a
+4. Best-effort MPD reindex, while the window is still open (skippable with
+   `--no-mpd-update`) — B's own index changed if the audio did, and every
+   caller adding audio needs this, so it is default-on. MPD is restarted
+   first unless a guest is playing: sandboxed, it keeps the read-only view
+   of B it started with, and from 2026-09-06 to 2026-12-13 no reindex was
+   ever saved `[LOG-LIBW-480]`.
+5. `sync`s, then restores exactly the options step 1 captured — via a
    trap, so a wrapped command that fails or is interrupted still closes
    the window rather than leaving B open indefinitely.
-5. Best-effort MPD reindex afterward (skippable with `--no-mpd-update`) —
-   B's own index changed if the audio did, and every caller adding audio
-   needs this, so it is default-on rather than one more step to remember.
 
 **Run for real against `bose` 2026-09-06, four ways**: a dry run, a
 successful command, and a failing one (confirmed B still closes and nothing
 after it runs) against a hand-simulated `ro`, before `--lock-in` had ever
 run — then a fourth run against `bose`'s own real `--lock-in`'d `ro` once
 it existed, confirming the hand-simulated tests generalized correctly.
-MPD's reindex trick needed no `mpc` client
-(`provision-bose.sh` never installs one) — bash's own `/dev/tcp` speaks the
-control port directly.
+MPD's reindex needs no `mpc` client
+(`provision-bose.sh` never installs one) — it speaks the control port
+directly.
 
 **`[IMPL-BOS-155]` This is the missing half of a mesh-approved import, not a
 separate feature.** `[SPEC035](../docs/spec/SPEC035-mesh-library-sync.md)`'s
